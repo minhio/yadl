@@ -4,6 +4,7 @@
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import tomllib
@@ -192,7 +193,8 @@ class DestructiveGuardShellTest(unittest.TestCase):
 
     def test_missing_python3_warns_on_stderr(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            os.symlink("/bin/cat", os.path.join(tmpdir, "cat"))
+            cat_bin = shutil.which("cat") or "/bin/cat"
+            os.symlink(cat_bin, os.path.join(tmpdir, "cat"))
             proc = subprocess.run(
                 ["/bin/sh", str(GUARD_SCRIPT)],
                 input='{"hook_event_name":"beforeShellExecution","command":"echo hi"}',

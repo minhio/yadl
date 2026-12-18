@@ -8,11 +8,12 @@ This file governs agent edits when `yadl/` itself is opened as the active worksp
 - `agents/verifier.md` — Read-only two-axis adversarial reviewer subagent (`subagent: true`, `mainAgent: false`, `readonly: true`, `tools: [read_file, grep_search, find_by_name, list_dir, Read, Grep, Glob]`, backed by `hooks/claude-hooks.json` `agent_type` gating).
 - `hooks.json` (Antigravity root), `hooks/claude-hooks.json` (Claude Code `PreToolUse`), `hooks/cursor-hooks.json` (Cursor `beforeShellExecution`), `scripts/destructive-guard.sh` (4-protocol stdio guard), `extensions/pi-destructive-guard.ts` (Pi `bash` + `powershell` `tool_call` guard), and `plugins/opencode-destructive-guard.js` (OpenCode V2 `{ id, setup }` + V1 `server()` guard) — edit canonical root files and run `./scripts/sync.sh` to propagate copies into `skills/init-repo/`.
 - `scripts/sync.sh` — Syncs (or checks with `--check`) all 5 self-contained copies under `skills/init-repo/`, Cursor hook template structural parity, and `name`/`version`/`description` parity across all 6 manifests and marketplace catalogs from `plugin.json`.
-- `tests/` — Cross-runtime guard test suite (`tests/guard_fixtures.json`, `tests/guard_test.py`, `tests/js_guards_test.mjs`).
+- `tests/` — Cross-runtime guard & package integrity test suites (`tests/guard_fixtures.json`, `tests/guard_test.py`, `tests/js_guards_test.mjs`, `tests/package_integrity_test.py`).
+- `.github/` (`workflows/ci.yml`, `dependabot.yml`, `CODEOWNERS`, `ISSUE_TEMPLATE/`, `pull_request_template.md`), `SECURITY.md`, `CONTRIBUTING.md` — Public CI, supply-chain pinning, vulnerability reporting, and contributor governance.
 
 ## Canonical Verification Commands
 - **Asset & Manifest Parity Check:** `./scripts/sync.sh --check` (run `./scripts/sync.sh` after editing canonical guards, templates, or `plugin.json`)
-- **Cross-Runtime Guard Test Suite:** `python3 tests/guard_test.py && node tests/js_guards_test.mjs`
+- **Cross-Runtime Guard & Package Integrity Suite:** `python3 tests/package_integrity_test.py && python3 tests/guard_test.py && node tests/js_guards_test.mjs`
 - **Antigravity Strict Check:** `agy plugin validate . --strict`
 - **Claude Code Strict Check:** `claude plugin validate . --strict`
 - **4-Protocol Hook Smoke Test (Antigravity, Claude Code, OpenAI Codex, Cursor):**

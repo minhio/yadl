@@ -2,6 +2,9 @@
 
 # YADL (`yadl`) — Yet Another Dev Loop
 
+[![CI](https://github.com/minhio/yadl/actions/workflows/ci.yml/badge.svg)](https://github.com/minhio/yadl/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 **Right-sized rigor from Day-0 idea to production: `quick` for micro-edits, `spec` → `ship` for real features—zero mid-flight babysitting.**
 
 `yadl` (*Yet Another Dev Loop*) is a universal, multi-harness plugin and skill package for **Google Antigravity (`agy`)**, **Claude Code**, **OpenAI Codex**, **Cursor**, **OpenCode**, **Pi (`pi.dev`)**, **GitHub Copilot**, and any **`npx skills add`** harness (**Windsurf, Cline, Roo Code, Amp, Goose**). It replaces 25-prompt correction loops—and heavyweight 6-command spec ceremonies—with a **right-sized engineering workflow** backed by grounded contracts, live desktop/mobile Browser QA, a 4-tier progressive repo memory loop, and a fresh-context two-axis blast-radius verifier.
@@ -256,9 +259,12 @@ Protected command tiers across all active guards:
 ```text
 yadl/
 ├── LICENSE                                         # MIT License
+├── SECURITY.md                                     # Vulnerability disclosure & guard threat model
+├── CONTRIBUTING.md                                 # Contributor guide & cross-harness invariants
 ├── plugin.json                                     # Antigravity plugin manifest (v1.0.0)
 ├── .claude-plugin/                                 # Claude Code plugin & marketplace manifests
 ├── .cursor-plugin/                                 # Cursor plugin & marketplace manifests
+├── .github/                                        # Hardened CI workflow, Dependabot, CODEOWNERS & templates
 ├── package.json                                    # Pi package manifest (`pi install`, 0 npm deps)
 ├── .agents/rules/maintainer.md                     # Workspace-only maintainer rules (0 plugin tokens)
 ├── hooks.json                                      # Antigravity PreToolUse hook manifest
@@ -293,7 +299,7 @@ yadl/
 - **Validate Package Across Tests, Parity & Strict Validators (Local or CI):**
   ```bash
   ./scripts/sync.sh --check
-  python3 tests/guard_test.py && node tests/js_guards_test.mjs
+  python3 tests/package_integrity_test.py && python3 tests/guard_test.py && node tests/js_guards_test.mjs
   agy plugin validate . --strict
   claude plugin validate . --strict
   ```

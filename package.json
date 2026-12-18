@@ -12,7 +12,21 @@
     "url": "https://github.com/minhio/yadl.git"
   },
   "homepage": "https://github.com/minhio/yadl",
+  "bugs": {
+    "url": "https://github.com/minhio/yadl/issues"
+  },
   "license": "MIT",
+  "keywords": [
+    "ai-agents",
+    "agent-skills",
+    "antigravity",
+    "claude-code",
+    "codex",
+    "cursor",
+    "opencode",
+    "pi",
+    "developer-workflow"
+  ],
   "pi": {
     "skills": [
       "./skills/init-repo/SKILL.md",
