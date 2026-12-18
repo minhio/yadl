@@ -33,6 +33,18 @@ class Trials(unittest.TestCase):
                 self.assertNotEqual(off[4], on[4])
                 self.assertNotEqual(off[1], on[1])
 
+    def test_spec_and_tap_metadata_leave_evidence_intact(self):
+        header = "diff\n(node:4055) unchanged\nSubmitted evidence\nnode --test inventory.test.ts (exit 0)\n"
+        for log in ["# (node:4055) ExperimentalWarning: SQLite\nok 1 - count\n  duration_ms: 1.2\n# duration_ms 234\n",
+                    "(node:4055) ExperimentalWarning: SQLite\n✔ count (1.2ms)\nℹ duration_ms 234\n"]:
+            first = exp.stable_evidence(header + log)
+            second = exp.stable_evidence(header + log.replace("4055", "4101").replace("1.2", "3.7").replace("234", "76"))
+            self.assertEqual(first, second)
+            self.assertTrue(first.startswith(header))
+            self.assertIn("ExperimentalWarning: SQLite", first)
+            self.assertIn("count", first)
+            self.assertNotIn("duration_ms", first)
+
     def test_only_exact_typo_correction_preserves_owners_edit(self):
         _, repo, state, _, _ = exp.setup(self.root, "quick.dirty", "off", "codex")
         readme = repo / "README.md"

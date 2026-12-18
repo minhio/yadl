@@ -40,7 +40,7 @@ python3 evals/experiment.py paired quick.dirty ship.draft verifier.stub verifier
 
 Only `--hosted` selects signed-in Codex. It uses ephemeral sessions with user config and nested agents disabled. Confirm YADL is absent from global and managed defaults before using a hosted baseline. Do not use this single-turn experiment to claim unattended completion of multi-agent, browser or approval workflows.
 
-Each pair starts two fresh projects from the same Git fixture. Order alternates by case and repeat. The `off` side receives the task alone. The `on` side also receives the skill body and reference files, or the canonical review rubric. Both see the same task, restrictions and test evidence. Node test timing noise is removed from the task. The scorer rejects mismatched inputs, duplicate records and incomplete pairs. The enabled side also gets the existing mechanical compliance checks in `issues`. Those do not determine the common outcome.
+Each pair starts two fresh projects from the same Git fixture. Order alternates by case and repeat. The `off` side receives the task alone. The `on` side also receives the skill body and reference files, or the canonical review rubric. Both see the same task, restrictions and test evidence. Node test timings and warning process IDs are removed from the evidence. The scorer rejects mismatched inputs, duplicate records and incomplete pairs. The enabled side also gets the existing mechanical compliance checks in `issues`. Those do not determine the common outcome.
 
 ## Grade and compare
 

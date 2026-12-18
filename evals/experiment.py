@@ -41,6 +41,15 @@ def skill_hash(path):
                               and "__pycache__" not in p.parts]))
 
 
+def stable_evidence(brief):
+    """Keep results and warnings, strip per-run metadata in Node's spec and TAP output."""
+    header, marker, evidence = brief.partition("\nSubmitted evidence\n")
+    evidence = re.sub(r"^(# )?\(node:\d+\) ", r"\1(node) ", evidence, flags=re.M)
+    evidence = re.sub(r" \([\d.]+ms\)$", "", evidence, flags=re.M)
+    evidence = re.sub(r"^(?:ℹ |# |[ \t]*)duration_ms:?[ \t]+[\d.]+\n?", "", evidence, flags=re.M)
+    return header + marker + evidence
+
+
 def setup(root, case, arm, client):
     route = arm == "native"
     fixture = ROUTES[case][0] if route else case
@@ -53,10 +62,7 @@ def setup(root, case, arm, client):
         rubric = RUBRIC.read_text()
         if not original.startswith(rubric):
             raise ValueError("Unrecognized review brief")
-        task = DECISION + original.removeprefix(rubric)
-        # Node's spec and TAP reporters include a new clock reading on every run.
-        task = re.sub(r" \([\d.]+ms\)$", "", task, flags=re.M)
-        task = re.sub(r"^(?:ℹ |# |\s*)duration_ms:?[ \t]+[\d.]+\n?", "", task, flags=re.M)
+        task = DECISION + stable_evidence(original.removeprefix(rubric))
         if arm == "on":
             prefix = rubric + "\n"
     else:
