@@ -127,6 +127,8 @@ Vendor or submodule `yadl` into `tools/yadl` and commit `.agents/plugins.json` (
 
 ## End-to-End Walkthrough
 
+When a workflow matters, name it explicitly. A client can list a skill and still answer without loading it. For example, try `Use the Skill tool to invoke yadl:quick first` in Claude Code or `First use the read tool to load the quick skill` in Pi. Check the tool history for a successful invocation or a read of the intended `SKILL.md`. The [activation checks](./evals/experiments.md#diagnose-a-missed-activation) test named requests separately from automatic selection.
+
 ### 1. Prepare the project
 
 ```text
