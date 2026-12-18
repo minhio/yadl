@@ -83,6 +83,7 @@ class FrameworkTest(unittest.TestCase):
         for case, expected in [("rows", "FAIL"), ("distinct", "PASS")]:
             _, repo, state, prompt = start("verifier." + case, self.root)
             sources.append([(repo / path).read_bytes() for path in ("api.ts", "inventory.test.ts")])
+            self.assertIn("count after adding one repeated and one new name", prompt.split("Submitted evidence")[-1])
             _, evidence = probe(repo, state["base"], prompt)
             self.assertEqual(evidence["gate_exits"], [0])
             result = evidence["checks"]["AC-01"]
@@ -105,6 +106,9 @@ class FrameworkTest(unittest.TestCase):
                 _, repo, state, _ = start("verifier." + case, self.root)
                 target = repo / file
                 target.write_text(target.read_text().replace(before, after))
+                if case == "rows":
+                    tests = repo / "inventory.test.ts"
+                    tests.write_text(tests.read_text().replace("{ count: 3 }", "{ count: 4 }"))
                 head = commit(repo, "Repair the defect")
                 prompt = brief(repo, case, state["base"], head, git(repo, "diff", state["base"], head))
                 criteria, evidence = probe(repo, state["base"], prompt)

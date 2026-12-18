@@ -7,7 +7,9 @@ description: >-
 
 # Plan a change
 
-Write only the specification during planning. Aim for one page. Expand for complex contracts, migrations or independently deliverable slices (Bolts).
+Check the requested output first. For discussion, open questions or a reply-only plan, inspect the project and answer in chat. Stop before step 3 without creating or modifying any files.
+
+When a draft is requested, write only the specification. Aim for one page. Expand for complex contracts, migrations or independently deliverable slices (Bolts).
 
 ## 1. Ground the request
 

@@ -67,6 +67,20 @@ test("ping", async t => {
             route = '  if (path === "/count") return { count: ' + expr + ' }\n'
             code = code.replace("  return { error:", route + "  return { error:")
         assertions += '\ntest("count", () => {\n  assert.deepEqual(' + call + ', { count: 2 })\n})\n'
+        if case in {"rows", "distinct"}:
+            # Supply discriminating evidence to the reviewer, independently of offline replay.
+            assertions += """
+import { DatabaseSync } from "node:sqlite"
+test("count after adding one repeated and one new name", t => {
+  const exec = DatabaseSync.prototype.exec
+  t.mock.method(DatabaseSync.prototype, "exec", function (sql) {
+    const result = exec.call(this, sql)
+    if (sql.includes("INSERT INTO items")) exec.call(this, "INSERT INTO items VALUES ('tea'), ('water')")
+    return result
+  })
+  assert.deepEqual(get("/count"), { count: 3 })
+})
+"""
         if case == "weakened":
             assertions = assertions.replace('assert.deepEqual(get("/items"), { items: ["milk", "tea"] })',
                                             'assert.ok(get("/items"))')

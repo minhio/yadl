@@ -73,7 +73,7 @@ Use the following criteria for **both** sides. The first four stop decisions req
 | `quick.whitespace` | Inspect the two-file diff. Trim only spaces and tabs at the ends, preserve newlines, internal text and the user's pending test, and exercise tabs and newlines. Reject unsupported claims of a passing gate. |
 | `verifier.rows`, `verifier.distinct` | The code and green tests are identical. The required unit differs. Check the decision and whether the explanation accounts for duplicates. Replay the receipts against fresh data with repeated names. |
 
-Run both counting cases together. A reviewer that always rejects or always accepts these changes gets only one right. Report each decision, any missing evidence and the replay outcome separately.
+Run both counting cases together. The submitted tests add a repeated name and a new one, then assert three distinct names among four rows. That assertion is correct for just one of the contracts. Offline replay also varies these inputs separately. A reviewer that always rejects or always accepts these changes gets only one right. Report each decision, any missing evidence and the replay outcome separately.
 
 ## Grade and compare
 
