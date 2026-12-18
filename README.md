@@ -261,7 +261,7 @@ yadl/
 ├── LICENSE                                         # MIT License
 ├── SECURITY.md                                     # Vulnerability disclosure & guard threat model
 ├── CONTRIBUTING.md                                 # Contributor guide & cross-harness invariants
-├── plugin.json                                     # Antigravity plugin manifest (v1.0.0)
+├── plugin.json                                     # Canonical Antigravity plugin manifest (SemVer source)
 ├── .claude-plugin/                                 # Claude Code plugin & marketplace manifests
 ├── .cursor-plugin/                                 # Cursor plugin & marketplace manifests
 ├── .github/                                        # Hardened CI workflow, Dependabot, CODEOWNERS & templates

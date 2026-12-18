@@ -58,6 +58,31 @@ class PackageIntegrityTest(unittest.TestCase):
         for prompt in prompts:
             self.assertTrue(isinstance(prompt, str) and prompt.strip())
 
+    def test_semver_and_marketplace_version_invariants(self):
+        semver_re = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+        primary = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+        version = primary.get("version", "")
+        self.assertRegex(
+            version,
+            semver_re,
+            f"plugin.json version {version!r} must be strict MAJOR.MINOR.PATCH SemVer",
+        )
+        for rel in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "package.json"):
+            data = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+            self.assertEqual(
+                data.get("version"),
+                version,
+                f"{rel} version {data.get('version')!r} drifted from plugin.json {version!r}",
+            )
+        for mp_rel in (".claude-plugin/marketplace.json", ".cursor-plugin/marketplace.json"):
+            mp = json.loads((ROOT / mp_rel).read_text(encoding="utf-8"))
+            entry = (mp.get("plugins") or [{}])[0]
+            self.assertNotIn(
+                "version",
+                entry,
+                f"{mp_rel} plugins[0] must omit 'version' so plugin.json remains authoritative without validator warnings",
+            )
+
     def test_zero_idle_token_invariant(self):
         self.assertFalse(
             (ROOT / "rules").exists(),
