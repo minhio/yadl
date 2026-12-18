@@ -17,7 +17,7 @@ body:
         - OpenAI Codex
         - Cursor
         - Pi (pi.dev)
-        - OpenCode (2.x / 1.x)
+        - OpenCode (2.x)
         - GitHub Copilot / npx skills CLI
         - Other
     validations:

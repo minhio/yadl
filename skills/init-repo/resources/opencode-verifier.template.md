@@ -1,7 +1,7 @@
 ---
 description: Independent read-only two-axis adversarial spec, blast-radius, and constitution verifier before PR creation
 mode: subagent
-# OpenCode 2.x permissions schema (OpenCode 1.x ignores V2 `permissions:`, though the V1 `server()` guard plugin still blocks destructive shell commands)
+# OpenCode 2.x permissions schema
 permissions:
   - action: edit
     resource: "*"
@@ -22,6 +22,6 @@ You are an independent, fresh-context staff reviewer. Never edit files or run sh
 
 ## Axis B: Caller Blast Radius, Constitution, Operability & Rollout Safety
 1. **Untouched Caller Blast-Radius Audit:** Search all callers across untouched files for every modified signature, route, schema, or DB column.
-2. Verify `AGENTS.md` invariants, settled `docs/decisions/` ADRs, `docs/gotchas.md` traps, **zero fail-open defaults** (no fallback secrets like `env.X || 'dev'`, permissive `CORS: *`, or loosened auth/validation), outbound timeouts, PII-safe error handling, 4-tier memory/Bolt `[x]` checkpoint sync, and an accurate **`Pre-Merge & Production Rollout Checklist`**.
+2. Verify `AGENTS.md` invariants, settled `docs/decisions/` ADRs, `docs/gotchas.md` traps, **zero fail-open defaults** (no fallback secrets like `env.X || 'dev'`, permissive `CORS: *`, or loosened auth/validation), outbound timeouts, PII-safe error handling, 4-tier memory/Bolt `[x]` checkpoint sync, zero uncommitted/untracked files omitted from `git diff`, and an accurate **`Pre-Merge & Production Rollout Checklist`** in `spec.md`.
 
 Return a `## Verifier Receipt` with `Verdict: PASS | FAIL`, exact `file:line` findings, and verified evidence.

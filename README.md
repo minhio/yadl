@@ -76,7 +76,7 @@ git clone https://github.com/minhio/yadl.git ~/.gemini/config/plugins/yadl
 pi install git:github.com/minhio/yadl
 # (or from a local checkout: pi install ./yadl)
 
-# OpenCode (2.x + 1.x fallback): install skills globally + pre-execution shell guard plugin
+# OpenCode 2.x: install skills globally + pre-execution shell guard plugin
 npx skills add minhio/yadl -a opencode -g
 mkdir -p ~/.config/opencode/plugins && cp ./yadl/plugins/opencode-destructive-guard.js ~/.config/opencode/plugins/yadl-guard.js
 ```
@@ -229,17 +229,17 @@ Whenever UI files change, `ship` tests existing token reuse, `empty / loading / 
 
 ### 6. Multi-Harness Pre-Execution Safety Guards & Verifier Isolation
 Consistent destructive-command policies are enforced across **six runtime engines**:
-- **Antigravity (`hooks.json`, or `.agents/hooks.json` via `init-repo`), Claude Code (`hooks/claude-hooks.json`), Cursor (`hooks/cursor-hooks.json` on `beforeShellExecution`), and OpenAI Codex (`.codex/hooks.json` via `init-repo`):** Powered by `scripts/destructive-guard.sh` (requires `python3` in `PATH`; emits a stderr warning and allows if `python3` is missing). Outputs nothing/`{}` on allow so normal user permission flows are never auto-bypassed. Because Codex `PreToolUse` does not support `"ask"`, confirm-tier commands on Codex return `"deny"` with an instruction to ask the user first.
-- **Pi (`extensions/pi-destructive-guard.ts`):** Loaded automatically via `pi install`; intercepts `tool_call` across both `bash` and `powershell`, prompts via `ctx.ui.confirm()` in TUI, and fails closed in headless `-p` runs.
-- **OpenCode 2.x + 1.x (`plugins/opencode-destructive-guard.js`):** Zero-dependency V2 plugin (`{ id, setup }` using `ctx.permission.hook("evaluate", ...)` on `"shell"` for native `deny`/`ask` prompts, backed by `ctx.tool.hook("execute.before", ...)` and a V1 `server()` `"tool.execute.before"` fallback that blocks both tiers when interactive permission hooks are unavailable).
+- **Antigravity (`hooks.json`, or `.agents/hooks.json` via `init-repo`), Claude Code (`hooks/claude-hooks.json`), Cursor (`hooks/cursor-hooks.json` on `beforeShellExecution`), and OpenAI Codex (`hooks/claude-hooks.json` via `codex plugin add`, or `.codex/hooks.json` via `init-repo`):** Powered by `scripts/destructive-guard.sh` (requires POSIX `sh` and `python3` in `PATH` on macOS, Linux, WSL, or Windows Git Bash; emits a stderr warning and allows if `python3` is missing). Outputs nothing/`{}` on allow so normal user permission flows are never auto-bypassed. Because Codex `PreToolUse` does not support `"ask"`, confirm-tier commands on Codex return `"deny"` with an instruction to ask the user first.
+- **Pi (`extensions/pi-destructive-guard.ts`):** Loaded automatically via `pi install`; intercepts `tool_call` across both `bash` and `powershell` (with dialect-aware PowerShell parsing for backtick escapes/continuations, `Remove-Item`, and Windows paths), prompts via `ctx.ui.confirm()` in TUI, and fails closed in headless `-p` runs.
+- **OpenCode 2.x (`plugins/opencode-destructive-guard.js`):** Zero-dependency OpenCode 2.x plugin (`{ id, setup }` using `ctx.permission.hook("evaluate", ...)` on `"shell"` / `"bash"` / `"powershell"` for native `deny`/`ask` prompts, backed by `ctx.tool.hook("execute.before", ...)`).
 - **Verifier Isolation & Harness Caveats:**
   - `agents/verifier.md` declares `subagent: true`, `mainAgent: false`, `readonly: true`, and `tools: [read_file, grep_search, find_by_name, list_dir, Read, Grep, Glob]` (further enforced at runtime on Claude Code via `hooks/claude-hooks.json` `agent_type` gating), while GitHub Copilot's verifier restricts tools directly.
-  - *OpenCode 2.x vs. 1.x:* `.opencode/agents/verifier.md` uses OpenCode 2.x `permissions:` array syntax to deny `edit` and `shell` (OpenCode 1.x ignores V2 `permissions:`, though the V1 `server()` guard plugin still blocks destructive shell commands).
-  - *OpenAI Codex Roles:* `.codex/agents/verifier.toml` disables `shell_tool` and `request_permissions_tool` (and Self-Contained `.codex/hooks.json` matches `Bash|Write|Edit` to block `apply_patch` when `agent_type == "verifier"`), though Codex custom roles otherwise inherit the parent session's sandbox (`codex-rs/core/src/agent/role.rs`); use `codex exec -s read-only` (Tier C) when OS-enforced read-only isolation is required.
+  - *OpenCode 2.x:* `.opencode/agents/verifier.md` uses OpenCode 2.x `permissions:` array syntax to deny `edit` and `shell`.
+  - *OpenAI Codex Roles:* When initialized via `init-repo` Self-Contained mode, `.codex/agents/verifier.toml` disables `shell_tool` and `request_permissions_tool` (and `.codex/hooks.json` matches `Bash|Write|Edit` to block `apply_patch` when `agent_type == "verifier"`), though Codex custom roles otherwise inherit the parent session's sandbox (`codex-rs/core/src/agent/role.rs`); for marketplace plugin or Lean Repo setups, use `codex exec -s read-only` (Tier C) when OS-enforced read-only isolation is required.
 
 Protected command tiers across all active guards:
-- **Hard `deny`:** Recursive force-delete (`rm -rf`, `rm -fr`, `rm -Rf`, `rm -r -f`, `rm --recursive --force`, including `sudo`/env prefixes) targeting `/` (`/*`) or `~` / `$HOME`; force-pushes (`--force`, `-f`, `-fu`, `+main`, `HEAD:main`, including `git -C <dir> push`) targeting `main` or `master`.
-- **Interactive `ask` / `force_ask` / confirm (or `deny`-with-prompt on Codex / V1 OpenCode):** `git reset --hard`, `git clean -f` / `--force`, feature-branch force-pushes, SQL `DROP` / `TRUNCATE TABLE`, ORM resets (`prisma migrate reset`, `supabase db reset`, `drizzle-kit drop`, `rails db:drop|reset`), and direct local prod deploys (`wrangler deploy` without `--dry-run`, `vercel ... --prod`, `fly deploy`, `supabase db push` without `--local`/`--dry-run`).
+- **Hard `deny`:** Recursive force-delete (`rm -rf`, `rm -fr`, `rm -Rf`, `rm -r -f`, `rm --recursive --force`, PowerShell `Remove-Item -Recurse -Force` / `rm -Recurse -Force`, including `sudo`/`env`/`command --`/`bash -o ... -c` prefixes) targeting `/` (`/*`, `C:\`) or `~` / `$HOME` / `$env:USERPROFILE` / expanded runtime `$HOME`; force-pushes (`--force`, `-f`, `-fu`, `+main`, `HEAD:main`) or remote branch deletions (`--delete`, `-d`, `:main`) targeting `main` or `master`.
+- **Interactive `ask` / `force_ask` / confirm (or `deny`-with-prompt on Codex):** `git reset --hard`, `git clean -f` / `--force`, feature-branch force-pushes, SQL `DROP` / `TRUNCATE`, ORM resets (`prisma migrate reset`, `supabase db reset`, `drizzle-kit drop`, `rails`/`rake db:drop|reset|migrate:reset`), and direct local prod deploys (`wrangler deploy` / `pages deploy` / `d1 migrations apply --remote` without `--dry-run`, `vercel ... --prod`, `fly deploy`, `supabase db push` without `--local`/`--dry-run`).
 
 ---
 
@@ -275,7 +275,7 @@ yadl/
 │   ├── destructive-guard.sh                        # Universal 4-protocol stdio safety guard
 │   └── sync.sh                                     # Maintainer sync & parity check (`--check`)
 ├── extensions/pi-destructive-guard.ts              # Pi `bash` + `powershell` TUI safety guard
-├── plugins/opencode-destructive-guard.js           # OpenCode V2 (`{ id, setup }`) + V1 safety plugin
+├── plugins/opencode-destructive-guard.js           # OpenCode 2.x (`{ id, setup }`) safety plugin
 ├── tests/                                          # Cross-runtime guard test suite (Python + Node)
 ├── assets/logo.svg                                 # Plugin icon
 ├── agents/verifier.md                              # Read-only Two-Axis blast-radius verifier

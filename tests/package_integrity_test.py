@@ -82,6 +82,19 @@ class PackageIntegrityTest(unittest.TestCase):
                 entry,
                 f"{mp_rel} plugins[0] must omit 'version' so plugin.json remains authoritative without validator warnings",
             )
+        major = version.split(".", 1)[0]
+        security_md = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        self.assertIn(
+            f"`{major}.x` (`main`)",
+            security_md,
+            f"SECURITY.md supported-versions table must match current major version `{major}.x`",
+        )
+        opencode_js = (ROOT / "plugins" / "opencode-destructive-guard.js").read_text(encoding="utf-8")
+        self.assertNotIn(
+            "async server(",
+            opencode_js,
+            "OpenCode guard must target OpenCode 2.x only (no legacy 1.x server() export)",
+        )
 
     def test_zero_idle_token_invariant(self):
         self.assertFalse(

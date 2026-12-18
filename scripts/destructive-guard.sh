@@ -43,6 +43,7 @@ import json, os, re, shlex, sys
 
 REASON_RM_ROOT_HOME = "Blocked catastrophic recursive delete targeting root or home directory."
 REASON_FORCE_PUSH_MAIN = "Blocked force-push to main/master branch."
+REASON_DELETE_MAIN = "Blocked deleting remote main/master branch."
 REASON_GIT_RESET_HARD = "Destructive git reset --hard discards uncommitted work; confirm explicitly."
 REASON_GIT_CLEAN = "Destructive git clean deletes untracked files; confirm explicitly."
 REASON_FORCE_PUSH_BRANCH = "Force-pushing rewrites remote history; confirm explicitly."
@@ -53,9 +54,13 @@ REASON_PROD_DEPLOY = "Direct production deployment/migration CLI detected outsid
 REASON_VERIFIER_READONLY = "Verifier agent is strictly read-only and cannot modify files or run mutating commands."
 
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
-HOME_PARAM_RE = re.compile(r"^\$\{HOME(?:[:?=-][^}]*)?\}")
+HOME_PARAM_RE = re.compile(
+    r"^(?:\$\{HOME(?:[:?=-][^}]*)?\}|\$(?:env:(?:HOME|USERPROFILE)|\{env:(?:HOME|USERPROFILE)\}))",
+    re.IGNORECASE,
+)
 SQL_DROP_RE = re.compile(r"\bDROP\s+(?:DATABASE|SCHEMA|TABLE)\b", re.IGNORECASE)
 SQL_TRUNCATE_RE = re.compile(r"\bTRUNCATE\s+TABLE\b", re.IGNORECASE)
+SQL_PG_TRUNCATE_RE = re.compile(r"\bTRUNCATE\s+(?:ONLY\s+)?[A-Za-z_\"][A-Za-z0-9_.\"$]*", re.IGNORECASE)
 
 HOME_OR_ROOT_TARGETS = {
     "/",
@@ -73,6 +78,19 @@ HOME_OR_ROOT_TARGETS = {
     "$HOME/.",
     "$HOME/..",
 }
+
+DRIVE_ROOT_TARGETS = {
+    "c:",
+    "c:/",
+    "c:/*",
+    "c:/.",
+    "c:/..",
+    "$env:systemdrive",
+    "$env:systemdrive/",
+    "$env:systemdrive/*",
+}
+
+POWERSHELL_RM_CMDS = {"remove-item", "ri", "rd", "rmdir", "del", "erase"}
 
 GIT_GLOBAL_OPTS_WITH_ARG = {
     "-C",
@@ -108,6 +126,23 @@ XARGS_OPTS_WITH_ARG = {
     "--process-slot-var",
 }
 
+POSIX_SHELL_OPTS_WITH_ARG = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
+PWSH_OPTS_WITH_ARG = {
+    "-executionpolicy",
+    "-ep",
+    "-ex",
+    "-inputformat",
+    "-if",
+    "-outputformat",
+    "-of",
+    "-windowstyle",
+    "-ws",
+    "-configurationname",
+    "-config",
+    "-workingdirectory",
+    "-wd",
+}
+
 SHELL_CONTROL_KEYWORDS = {"!", "{", "}", "then", "do", "else", "elif", "if", "while", "until"}
 
 SQL_SAFE_NON_EXEC_CMDS = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "git"}
@@ -135,6 +170,37 @@ VERIFIER_SAFE_GIT_SUBCOMMANDS = {
     "grep",
     "blame",
     "branch",
+}
+
+VERIFIER_SAFE_BRANCH_ZERO_ARG_FLAGS = {
+    "-a",
+    "--all",
+    "-r",
+    "--remotes",
+    "-l",
+    "--list",
+    "-v",
+    "-vv",
+    "--verbose",
+    "--show-current",
+    "--no-color",
+    "--color",
+    "--column",
+    "--no-column",
+    "-i",
+    "--ignore-case",
+    "--abbrev",
+    "--no-abbrev",
+}
+
+VERIFIER_SAFE_BRANCH_ARG_FLAGS = {
+    "--contains",
+    "--no-contains",
+    "--merged",
+    "--no-merged",
+    "--points-at",
+    "--sort",
+    "--format",
 }
 
 VERIFIER_SAFE_COMMANDS = {
@@ -181,13 +247,18 @@ def is_group_brace(cmd, idx):
     return prev_ok and next_ok
 
 
-def scan_dollar_paren(cmd, inner_start):
+def is_comment_start(cmd, idx):
+    return idx == 0 or cmd[idx - 1] in " \t\n\r;&|()"
+
+
+def scan_dollar_paren(cmd, inner_start, is_powershell=False):
     depth = 1
     j = inner_start
     n = len(cmd)
     sub_single = False
     sub_double = False
     sub_escaped = False
+    esc_char = "`" if is_powershell else "\\"
 
     while j < n and depth > 0:
         c = cmd[j]
@@ -195,7 +266,7 @@ def scan_dollar_paren(cmd, inner_start):
             sub_escaped = False
             j += 1
             continue
-        if c == "\\" and not sub_single:
+        if c == esc_char and not sub_single:
             sub_escaped = True
             j += 1
             continue
@@ -208,6 +279,10 @@ def scan_dollar_paren(cmd, inner_start):
             j += 1
             continue
         if not sub_single and not sub_double:
+            if c == "#" and is_comment_start(cmd, j):
+                while j < n and cmd[j] not in ("\n", "\r"):
+                    j += 1
+                continue
             if c == "(":
                 depth += 1
             elif c == ")":
@@ -231,13 +306,14 @@ def scan_backtick(cmd, inner_start, in_double):
                 j += 2
                 continue
         if c == "`":
-            return "".join(chars), j + 1
+            return "".join(chars), j + 1, True
         chars.append(c)
         j += 1
-    return "".join(chars), j
+    return "".join(chars), j, False
 
 
-def split_segments(cmd):
+def split_segments(cmd, dialect="posix"):
+    is_powershell = dialect == "powershell"
     segments = []
     buf = []
     in_single = False
@@ -254,7 +330,10 @@ def split_segments(cmd):
             i += 1
             continue
 
-        if ch == "\\" and not in_single:
+        if not is_powershell and ch == "\\" and not in_single:
+            if not in_double and i + 1 < n and (cmd[i + 1] == "\n" or (cmd[i + 1] == "\r" and i + 2 < n and cmd[i + 2] == "\n")):
+                i += 3 if cmd[i + 1] == "\r" else 2
+                continue
             escaped = True
             buf.append(ch)
             i += 1
@@ -272,23 +351,44 @@ def split_segments(cmd):
             i += 1
             continue
 
+        if not in_single and not in_double and ch == "#" and is_comment_start(cmd, i):
+            while i < n and cmd[i] not in ("\n", "\r"):
+                i += 1
+            continue
+
         if not in_single:
             if ch == "$" and i + 1 < n and cmd[i + 1] == "(":
-                inner, next_i = scan_dollar_paren(cmd, i + 2)
+                inner, next_i = scan_dollar_paren(cmd, i + 2, is_powershell)
                 inner_stripped = inner.strip()
                 if inner_stripped:
-                    segments.extend(split_segments(inner_stripped))
+                    segments.extend(split_segments(inner_stripped, dialect))
                 buf.append("__SUBST__")
                 i = next_i
                 continue
             if ch == "`":
-                inner, next_i = scan_backtick(cmd, i + 1, in_double)
-                inner_stripped = inner.strip()
-                if inner_stripped:
-                    segments.extend(split_segments(inner_stripped))
-                buf.append("__SUBST__")
-                i = next_i
-                continue
+                if is_powershell:
+                    if not in_double and i + 1 < n and cmd[i + 1] in ("\n", "\r"):
+                        i += 3 if (cmd[i + 1] == "\r" and i + 2 < n and cmd[i + 2] == "\n") else 2
+                        buf.append(" ")
+                        continue
+                    inner, next_i, closed = scan_backtick(cmd, i + 1, in_double)
+                    if closed and "\n" not in inner and "\r" not in inner and any(c.isspace() for c in inner.strip()):
+                        segments.extend(split_segments(inner.strip(), dialect))
+                        buf.append("__SUBST__")
+                        i = next_i
+                        continue
+                    escaped = True
+                    buf.append(ch)
+                    i += 1
+                    continue
+                inner, next_i, closed = scan_backtick(cmd, i + 1, in_double)
+                if closed:
+                    inner_stripped = inner.strip()
+                    if inner_stripped:
+                        segments.extend(split_segments(inner_stripped, dialect))
+                    buf.append("__SUBST__")
+                    i = next_i
+                    continue
 
         if not in_single and not in_double:
             if ch in (";", "\n", "\r", "(", ")") or (ch in ("{", "}") and is_group_brace(cmd, i)):
@@ -318,7 +418,9 @@ def split_segments(cmd):
     return segments
 
 
-def tokenize_segment(seg):
+def tokenize_segment(seg, dialect="posix"):
+    is_powershell = dialect == "powershell"
+    esc_char = "`" if is_powershell else "\\"
     tokens = []
     cur = []
     has_token = False
@@ -332,7 +434,7 @@ def tokenize_segment(seg):
             has_token = True
             escaped = False
             continue
-        if ch == "\\" and not in_single:
+        if ch == esc_char and not in_single:
             escaped = True
             has_token = True
             continue
@@ -359,7 +461,12 @@ def tokenize_segment(seg):
 
 
 def basename_cmd(tok):
-    return tok.rsplit("/", 1)[-1]
+    base = re.split(r"[\\/]", tok)[-1]
+    lower = base.lower()
+    for ext in (".exe", ".cmd", ".bat"):
+        if lower.endswith(ext) and len(base) > len(ext):
+            return base[: -len(ext)]
+    return base
 
 
 def strip_pkg_version(name):
@@ -367,7 +474,7 @@ def strip_pkg_version(name):
     return name[:at_idx] if at_idx > 0 else name
 
 
-def unwrap_prefixes(raw_tokens):
+def unwrap_prefixes(raw_tokens, dialect="posix"):
     tokens = list(raw_tokens)
     while tokens and tokens[-1] == "}":
         tokens.pop()
@@ -381,7 +488,7 @@ def unwrap_prefixes(raw_tokens):
         if tok in SHELL_CONTROL_KEYWORDS or ENV_ASSIGN_RE.match(tok):
             idx += 1
             continue
-        base = basename_cmd(tok)
+        base = basename_cmd(tok).lower()
         if base == "sudo":
             idx += 1
             while idx < n:
@@ -422,19 +529,19 @@ def unwrap_prefixes(raw_tokens):
                     break
                 if t in ("-S", "--split-string"):
                     split_arg = tokens[idx + 1] if idx + 1 < n else ""
-                    tokens = tokenize_segment(split_arg) + tokens[idx + 2 :]
+                    tokens = tokenize_segment(split_arg, dialect) + tokens[idx + 2 :]
                     idx = 0
                     resumed = True
                     break
                 if t.startswith("--split-string="):
                     split_arg = t[len("--split-string=") :]
-                    tokens = tokenize_segment(split_arg) + tokens[idx + 1 :]
+                    tokens = tokenize_segment(split_arg, dialect) + tokens[idx + 1 :]
                     idx = 0
                     resumed = True
                     break
                 if t.startswith("-S") and len(t) > 2:
                     split_arg = t[2:]
-                    tokens = tokenize_segment(split_arg) + tokens[idx + 1 :]
+                    tokens = tokenize_segment(split_arg, dialect) + tokens[idx + 1 :]
                     idx = 0
                     resumed = True
                     break
@@ -499,8 +606,17 @@ def unwrap_prefixes(raw_tokens):
             if idx + 1 < n and tokens[idx + 1] in ("-v", "-V"):
                 return tokens[idx:]
             idx += 1
-            while idx < n and tokens[idx] == "-p":
-                idx += 1
+            while idx < n:
+                t = tokens[idx]
+                if t == "--":
+                    idx += 1
+                    break
+                if t.startswith("-") and len(t) > 1:
+                    if "v" in t[1:] or "V" in t[1:]:
+                        return tokens[idx - 1 :]
+                    idx += 1
+                    continue
+                break
             continue
         if base in ("nohup", "time"):
             idx += 1
@@ -536,7 +652,7 @@ def skip_runner_flags(tokens, idx, opts_with_arg=("-p", "--package")):
 def unwrap_pkg_runner(tokens):
     if not tokens:
         return tokens
-    base = basename_cmd(tokens[0])
+    base = basename_cmd(tokens[0]).lower()
     idx = 1
     n = len(tokens)
     if base in ("npx", "pnpx", "bunx"):
@@ -586,14 +702,39 @@ def unwrap_pkg_runner(tokens):
 def normalize_rm_target(target):
     if not target:
         return ""
-    norm = HOME_PARAM_RE.sub("$HOME", target)
+    norm = target.replace("\\", "/")
+    norm = HOME_PARAM_RE.sub("$HOME", norm)
     norm = re.sub(r"/+", "/", norm)
     return norm
 
 
+def is_home_or_root_target(target):
+    norm = normalize_rm_target(target)
+    if not norm:
+        return False
+    if norm in HOME_OR_ROOT_TARGETS or norm.lower() in DRIVE_ROOT_TARGETS:
+        return True
+    for raw_home in (os.environ.get("HOME"), os.environ.get("USERPROFILE")):
+        if not raw_home:
+            continue
+        h = re.sub(r"/+", "/", raw_home.replace("\\", "/")).rstrip("/")
+        if not h or h == "/":
+            continue
+        candidates = {h, f"{h}/", f"{h}/*", f"{h}/.", f"{h}/.."}
+        if norm in candidates or norm.lower() in {c.lower() for c in candidates}:
+            return True
+    return False
+
+
 def check_rm_deny(tokens):
-    if not tokens or basename_cmd(tokens[0]) != "rm":
+    if not tokens:
         return None
+    cmd_lower = basename_cmd(tokens[0]).lower()
+    is_posix_rm = cmd_lower == "rm"
+    is_pwsh_rm = cmd_lower in POWERSHELL_RM_CMDS
+    if not is_posix_rm and not is_pwsh_rm:
+        return None
+
     has_recursive = False
     has_force = False
     targets = []
@@ -606,31 +747,46 @@ def check_rm_deny(tokens):
         if tok == "--":
             after_double_dash = True
             continue
-        if tok.startswith("--") and len(tok) > 2:
-            if tok == "--recursive":
-                has_recursive = True
-            elif tok == "--force":
-                has_force = True
+        tok_lower = tok.lower()
+        if (
+            tok_lower in ("-recurse", "-recurse:$true", "-recurse:true")
+            or (is_pwsh_rm and (tok_lower == "-r" or tok_lower.startswith("-rec")))
+        ):
+            has_recursive = True
             continue
-        if tok.startswith("-") and len(tok) > 1:
-            flags = tok[1:]
-            if "r" in flags or "R" in flags:
-                has_recursive = True
-            if "f" in flags:
-                has_force = True
+        if (
+            tok_lower in ("-force", "-fo", "-force:$true", "-force:true")
+            or (is_pwsh_rm and tok_lower.startswith("-for"))
+        ):
+            has_force = True
+            continue
+        if is_posix_rm:
+            if tok.startswith("--") and len(tok) > 2:
+                if tok == "--recursive":
+                    has_recursive = True
+                elif tok == "--force":
+                    has_force = True
+                continue
+            if tok.startswith("-") and len(tok) > 1:
+                flags = tok[1:]
+                if "r" in flags or "R" in flags:
+                    has_recursive = True
+                if "f" in flags:
+                    has_force = True
+                continue
+        elif tok.startswith("-") and len(tok) > 1:
             continue
         targets.append(tok)
 
     if has_recursive and has_force:
         for t in targets:
-            norm = normalize_rm_target(t)
-            if norm in HOME_OR_ROOT_TARGETS:
+            if is_home_or_root_target(t):
                 return REASON_RM_ROOT_HOME
     return None
 
 
 def parse_git_subcommand(tokens):
-    if not tokens or basename_cmd(tokens[0]) != "git":
+    if not tokens or basename_cmd(tokens[0]).lower() != "git":
         return None, []
     idx = 1
     n = len(tokens)
@@ -676,6 +832,7 @@ def check_git(tokens):
     if sub == "push":
         has_hard_force_flag = False
         has_any_force_flag = False
+        has_delete_flag = False
         positional = []
         after_dd = False
         i = 0
@@ -695,6 +852,10 @@ def check_git(tokens):
             if any(tok.startswith(opt + "=") for opt in GIT_PUSH_OPTS_WITH_ARG if opt.startswith("--")):
                 i += 1
                 continue
+            if tok == "--delete":
+                has_delete_flag = True
+                i += 1
+                continue
             if tok == "--force":
                 has_hard_force_flag = True
                 has_any_force_flag = True
@@ -708,19 +869,39 @@ def check_git(tokens):
                 i += 1
                 continue
             if tok.startswith("-") and len(tok) > 1:
-                if "f" in tok[1:]:
+                short_flags = tok[1:]
+                if "f" in short_flags:
                     has_hard_force_flag = True
                     has_any_force_flag = True
+                if "d" in short_flags:
+                    has_delete_flag = True
                 i += 1
                 continue
             positional.append(tok)
             i += 1
 
-        refspecs = positional[1:] if len(positional) >= 2 else (positional if len(positional) == 1 and positional[0] in ("main", "master", "+main", "+master") else [])
+        refspecs = (
+            positional[1:]
+            if len(positional) >= 2
+            else (
+                positional
+                if len(positional) == 1 and positional[0] in ("main", "master", "+main", "+master", ":main", ":master")
+                else []
+            )
+        )
         plus_refspecs = [r for r in positional[1:] if r.startswith("+")] + (
             [positional[0]] if len(positional) == 1 and positional[0].startswith("+") else []
         )
+        colon_delete_refspecs = []
+        for r in refspecs:
+            stripped = r[1:] if r.startswith("+") else r
+            if stripped.startswith(":") and len(stripped) > 1:
+                colon_delete_refspecs.append(r)
 
+        if (has_delete_flag and any(refspec_targets_main_or_master(r) for r in refspecs)) or any(
+            refspec_targets_main_or_master(r) for r in colon_delete_refspecs
+        ):
+            return "deny", REASON_DELETE_MAIN
         if has_hard_force_flag and any(refspec_targets_main_or_master(r) for r in refspecs):
             return "deny", REASON_FORCE_PUSH_MAIN
         if any(refspec_targets_main_or_master(r) for r in plus_refspecs):
@@ -759,6 +940,23 @@ def check_git(tokens):
     return None, None
 
 
+def strip_leading_cli_opts(args_lower, opts_with_arg):
+    i = 0
+    while i < len(args_lower):
+        t = args_lower[i]
+        if t == "--":
+            i += 1
+            break
+        if t in opts_with_arg:
+            i += 2
+            continue
+        if t.startswith("-"):
+            i += 1
+            continue
+        break
+    return args_lower[i:]
+
+
 def check_db_and_deploy_ask(tokens):
     unwrapped = unwrap_pkg_runner(tokens)
     if not unwrapped:
@@ -766,82 +964,142 @@ def check_db_and_deploy_ask(tokens):
     base = strip_pkg_version(basename_cmd(unwrapped[0])).lower()
     rest_lower = [t.lower() for t in unwrapped[1:]]
 
-    if base == "prisma" and len(rest_lower) >= 2:
-        if rest_lower[0] == "migrate" and rest_lower[1] == "reset":
+    if base == "prisma":
+        sub = strip_leading_cli_opts(rest_lower, {"--schema"})
+        if len(sub) >= 2:
+            if sub[0] == "migrate" and sub[1] == "reset":
+                return REASON_DB_RESET
+            if sub[0] == "db" and sub[1] == "push" and "--force-reset" in rest_lower:
+                return REASON_DB_RESET
+    if base == "supabase":
+        sub = strip_leading_cli_opts(rest_lower, {"--workdir", "--network-id"})
+        if len(sub) >= 2 and sub[0] == "db":
+            db_sub = strip_leading_cli_opts(sub[1:], {"--workdir", "--db-url"})
+            if db_sub and db_sub[0] == "reset":
+                return REASON_DB_RESET
+            if db_sub and db_sub[0] == "push" and "--dry-run" not in rest_lower and "--local" not in rest_lower:
+                return REASON_PROD_DEPLOY
+    if base == "drizzle-kit":
+        sub = strip_leading_cli_opts(rest_lower, {"--config"})
+        if sub and sub[0] == "drop":
             return REASON_DB_RESET
-        if rest_lower[0] == "db" and rest_lower[1] == "push" and "--force-reset" in rest_lower:
+    if base in ("rails", "rake"):
+        sub = strip_leading_cli_opts(rest_lower, {"-e", "--environment", "-f", "--rakefile"})
+        if sub and sub[0] in ("db:drop", "db:reset", "db:migrate:reset"):
             return REASON_DB_RESET
-    if base == "supabase" and len(rest_lower) >= 2 and rest_lower[0] == "db":
-        if rest_lower[1] == "reset":
-            return REASON_DB_RESET
-        if rest_lower[1] == "push" and "--dry-run" not in rest_lower and "--local" not in rest_lower:
-            return REASON_PROD_DEPLOY
-    if base == "drizzle-kit" and rest_lower and rest_lower[0] == "drop":
-        return REASON_DB_RESET
-    if base == "rails" and rest_lower and rest_lower[0] in ("db:drop", "db:reset"):
-        return REASON_DB_RESET
     if base == "wrangler" and "--dry-run" not in rest_lower:
-        if rest_lower and rest_lower[0] in ("deploy", "publish"):
+        sub = strip_leading_cli_opts(rest_lower, {"-c", "--config", "-e", "--env", "--cwd"})
+        if sub and sub[0] in ("deploy", "publish"):
             return REASON_PROD_DEPLOY
-        if len(rest_lower) >= 2 and rest_lower[0] == "versions" and rest_lower[1] == "deploy":
+        if len(sub) >= 2 and sub[0] == "versions" and sub[1] == "deploy":
+            return REASON_PROD_DEPLOY
+        if len(sub) >= 2 and sub[0] == "pages" and sub[1] in ("deploy", "publish"):
+            return REASON_PROD_DEPLOY
+        if len(sub) >= 3 and sub[0] == "d1" and sub[1] == "migrations" and sub[2] == "apply" and "--remote" in rest_lower:
             return REASON_PROD_DEPLOY
     if base == "vercel" and ("--prod" in rest_lower or "--production" in rest_lower):
         return REASON_PROD_DEPLOY
-    if base in ("fly", "flyctl") and rest_lower and rest_lower[0] == "deploy":
-        return REASON_PROD_DEPLOY
+    if base in ("fly", "flyctl"):
+        sub = strip_leading_cli_opts(
+            rest_lower,
+            {"-a", "--app", "-c", "--config", "-t", "--access-token", "--context", "-o", "--org", "-r", "--region"},
+        )
+        if sub and sub[0] == "deploy":
+            return REASON_PROD_DEPLOY
     return None
 
 
 def extract_inner_command(tokens):
     if not tokens:
-        return None
-    base = basename_cmd(tokens[0])
+        return None, None
+    base = basename_cmd(tokens[0]).lower()
     if base == "eval":
         start = 2 if len(tokens) > 1 and tokens[1] == "--" else 1
         joined = " ".join(tokens[start:]).strip()
-        return joined or None
+        return (joined, None) if joined else (None, None)
+    if base in ("pwsh", "powershell"):
+        i = 1
+        while i < len(tokens):
+            t = tokens[i]
+            tl = t.lower()
+            if tl == "--":
+                break
+            if tl in ("-c", "-command"):
+                joined = " ".join(tokens[i + 1 :]).strip()
+                return (joined, "powershell") if joined else (None, None)
+            if tl in PWSH_OPTS_WITH_ARG:
+                i += 2
+                continue
+            if tl.startswith("-"):
+                i += 1
+                continue
+            break
+        return None, None
     if base not in ("sh", "bash", "zsh", "dash", "ksh"):
-        return None
+        return None, None
     i = 1
     while i < len(tokens):
         t = tokens[i]
+        if t == "--":
+            break
+        if t in POSIX_SHELL_OPTS_WITH_ARG:
+            i += 2
+            continue
         if t == "-c" and i + 1 < len(tokens):
-            return tokens[i + 1]
-        if t.startswith("-") and not t.startswith("--") and "c" in t[1:] and i + 1 < len(tokens):
-            return tokens[i + 1]
-        if t.startswith("-"):
+            return tokens[i + 1], "posix"
+        if (
+            t.startswith("-")
+            and not t.startswith("--")
+            and not t.startswith("-o")
+            and not t.startswith("-O")
+            and "c" in t[1:]
+            and i + 1 < len(tokens)
+        ):
+            return tokens[i + 1], "posix"
+        if t.startswith("-") or t.startswith("+"):
             i += 1
             continue
         break
-    return None
+    return None, None
 
 
-def evaluate_command(cmd, depth=0):
+def segment_invokes_db_cli(tokens):
+    if not tokens:
+        return False
+    cmd_base = strip_pkg_version(basename_cmd(tokens[0])).lower()
+    pkg_tokens = unwrap_pkg_runner(tokens)
+    pkg_base = strip_pkg_version(basename_cmd(pkg_tokens[0])).lower() if pkg_tokens else ""
+    if cmd_base in DB_SQL_CLI_CMDS or pkg_base in DB_SQL_CLI_CMDS:
+        return True
+    if cmd_base in ("docker", "podman", "kubectl", "docker-compose"):
+        rest_bases = [strip_pkg_version(basename_cmd(t)).lower() for t in tokens[1:]]
+        if "exec" in rest_bases and any(b in DB_SQL_CLI_CMDS for b in rest_bases):
+            return True
+    return False
+
+
+def evaluate_command(cmd, depth=0, dialect="posix"):
     if not cmd or not cmd.strip() or depth > 5:
         return "allow", ""
 
     ask_reason = ""
-    segments = split_segments(cmd)
+    segments = split_segments(cmd, dialect)
     parsed_segments = []
     has_db_cli_segment = False
 
     for seg in segments:
-        tokens = unwrap_prefixes(tokenize_segment(seg))
+        tokens = unwrap_prefixes(tokenize_segment(seg, dialect), dialect)
         parsed_segments.append((seg, tokens))
-        if tokens:
-            cmd_base = strip_pkg_version(basename_cmd(tokens[0])).lower()
-            pkg_tokens = unwrap_pkg_runner(tokens)
-            pkg_base = strip_pkg_version(basename_cmd(pkg_tokens[0])).lower() if pkg_tokens else ""
-            if cmd_base in DB_SQL_CLI_CMDS or pkg_base in DB_SQL_CLI_CMDS:
-                has_db_cli_segment = True
+        if segment_invokes_db_cli(tokens):
+            has_db_cli_segment = True
 
     for seg, tokens in parsed_segments:
         if not tokens:
             continue
 
-        inner = extract_inner_command(tokens)
+        inner, inner_dialect = extract_inner_command(tokens)
         if inner:
-            inner_level, inner_reason = evaluate_command(inner, depth + 1)
+            inner_level, inner_reason = evaluate_command(inner, depth + 1, inner_dialect or dialect)
             if inner_level == "deny":
                 return "deny", inner_reason
             if inner_level == "ask" and not ask_reason:
@@ -865,12 +1123,14 @@ def evaluate_command(cmd, depth=0):
         if not ask_reason:
             cmd_base = basename_cmd(tokens[0]).lower()
             skip_sql_re = cmd_base in SQL_SAFE_NON_EXEC_CMDS or (
-                cmd_base in ("echo", "printf") and not has_db_cli_segment
+                cmd_base in ("echo", "printf", "write-output", "write-host") and not has_db_cli_segment
             )
             if not skip_sql_re:
                 if SQL_DROP_RE.search(seg):
                     ask_reason = REASON_SQL_DROP
-                elif SQL_TRUNCATE_RE.search(seg):
+                elif SQL_TRUNCATE_RE.search(seg) or (
+                    has_db_cli_segment and cmd_base != "truncate" and SQL_PG_TRUNCATE_RE.search(seg)
+                ):
                     ask_reason = REASON_SQL_TRUNCATE
 
     if ask_reason:
@@ -882,22 +1142,93 @@ def has_unquoted_redirection(cmd):
     in_single = False
     in_double = False
     escaped = False
-    for ch in cmd:
+    i = 0
+    n = len(cmd)
+    while i < n:
+        ch = cmd[i]
         if escaped:
             escaped = False
+            i += 1
             continue
         if ch == "\\" and not in_single:
             escaped = True
+            i += 1
             continue
         if ch == "\x27" and not in_double:
             in_single = not in_single
+            i += 1
             continue
         if ch == "\"" and not in_single:
             in_double = not in_double
+            i += 1
             continue
-        if not in_single and not in_double and ch == ">":
-            return True
+        if not in_single and not in_double:
+            if ch == "#" and is_comment_start(cmd, i):
+                while i < n and cmd[i] not in ("\n", "\r"):
+                    i += 1
+                continue
+            if ch == ">":
+                return True
+        i += 1
     return False
+
+
+def has_unsafe_verifier_git_global_opts(tokens):
+    idx = 1
+    n = len(tokens)
+    while idx < n:
+        t = tokens[idx]
+        if t == "--":
+            break
+        if t in ("-c", "--config-env", "--exec-path"):
+            return True
+        if t.startswith("-c") and len(t) > 2:
+            return True
+        if t.startswith("--config-env=") or t.startswith("--exec-path="):
+            return True
+        if t in GIT_GLOBAL_OPTS_WITH_ARG:
+            idx += 2
+            continue
+        if t.startswith("-C") and len(t) > 2:
+            idx += 1
+            continue
+        if t.startswith("-"):
+            idx += 1
+            continue
+        break
+    return False
+
+
+def is_verifier_readonly_git_branch(args):
+    explicit_list = False
+    has_positional = False
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == "--":
+            if i + 1 < len(args):
+                has_positional = True
+            break
+        if tok in VERIFIER_SAFE_BRANCH_ZERO_ARG_FLAGS:
+            if tok in ("-l", "--list"):
+                explicit_list = True
+            i += 1
+            continue
+        if tok in VERIFIER_SAFE_BRANCH_ARG_FLAGS:
+            if i + 1 >= len(args):
+                return False
+            i += 2
+            continue
+        if any(tok.startswith(opt + "=") for opt in VERIFIER_SAFE_BRANCH_ARG_FLAGS) or tok.startswith("--color=") or tok.startswith("--abbrev="):
+            i += 1
+            continue
+        if tok.startswith("-"):
+            return False
+        has_positional = True
+        i += 1
+    if has_positional and not explicit_list:
+        return False
+    return True
 
 
 def is_verifier_readonly_bash(cmd):
@@ -914,15 +1245,15 @@ def is_verifier_readonly_bash(cmd):
         tokens = unwrap_prefixes(tokenize_segment(seg))
         if not tokens:
             continue
-        base = basename_cmd(tokens[0])
+        base = basename_cmd(tokens[0]).lower()
         if base == "git":
+            if has_unsafe_verifier_git_global_opts(tokens):
+                return False
             sub, args = parse_git_subcommand(tokens)
             if sub not in VERIFIER_SAFE_GIT_SUBCOMMANDS:
                 return False
-            if sub == "branch":
-                for tok in args:
-                    if tok in ("-d", "-D", "-m", "-M", "-c", "-C", "--delete", "--move", "--copy"):
-                        return False
+            if sub == "branch" and not is_verifier_readonly_git_branch(args):
+                return False
             if any(tok.startswith("--output") for tok in args):
                 return False
             continue

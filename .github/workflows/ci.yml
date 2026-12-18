@@ -7,13 +7,14 @@ on:
   pull_request:
     branches:
       - main
+  merge_group:
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name != 'merge_group' }}
 
 jobs:
   verify:
@@ -48,12 +49,35 @@ jobs:
       - name: Enforce SemVer bump on distributed asset changes (PR)
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
+          FALLBACK_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, subprocess, sys
+          import json, os, pathlib, re, subprocess, sys
 
-          base_sha = os.environ["BASE_SHA"]
+          SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+          def git_rev_parse(rev):
+              try:
+                  return subprocess.check_output(
+                      ["git", "rev-parse", "--verify", "--quiet", rev],
+                      text=True,
+                      stderr=subprocess.DEVNULL,
+                  ).strip()
+              except subprocess.CalledProcessError:
+                  return ""
+
+          # On pull_request events, actions/checkout checks out refs/pull/<PR>/merge (a merge commit
+          # whose HEAD^1 parent is the live base branch tip). Prefer HEAD^1 (or origin/$BASE_REF)
+          # over github.event.pull_request.base.sha, which stays frozen on job re-runs.
+          base_ref = os.environ.get("BASE_REF", "").strip()
+          if git_rev_parse("HEAD^2"):
+              base_sha = git_rev_parse("HEAD^1")
+          elif base_ref and git_rev_parse(f"origin/{base_ref}"):
+              base_sha = git_rev_parse(f"origin/{base_ref}")
+          else:
+              base_sha = os.environ["FALLBACK_BASE_SHA"]
+
           changed = subprocess.check_output(
               ["git", "diff", "--name-only", f"{base_sha}...HEAD"], text=True
           ).splitlines()
@@ -92,14 +116,14 @@ jobs:
               print("✔ Base ref has no plugin.json; skipping SemVer comparison.")
               sys.exit(0)
 
-          base_ver = json.loads(base_raw)["version"]
-          head_ver = json.loads(pathlib.Path("plugin.json").read_text())["version"]
+          base_ver = str(json.loads(base_raw).get("version", ""))
+          head_ver = str(json.loads(pathlib.Path("plugin.json").read_text()).get("version", ""))
 
           def parse_semver(v):
-              parts = str(v).split(".")
-              if len(parts) != 3 or not all(p.isdigit() for p in parts):
-                  raise ValueError(f"Invalid MAJOR.MINOR.PATCH SemVer: {v!r}")
-              return tuple(int(part) for part in parts)
+              m = SEMVER_RE.match(v)
+              if not m:
+                  raise ValueError(f"Invalid strict MAJOR.MINOR.PATCH SemVer: {v!r}")
+              return tuple(int(part) for part in m.groups())
 
           if parse_semver(head_ver) <= parse_semver(base_ver):
               print(
@@ -123,5 +147,5 @@ jobs:
       - name: Run 4-protocol stdio destructive-guard suite
         run: python3 tests/guard_test.py
 
-      - name: Run Pi & OpenCode destructive-guard suite
+      - name: Run Pi & OpenCode 2.x destructive-guard suite
         run: node tests/js_guards_test.mjs
