@@ -1,8 +1,9 @@
 ---
 name: spec
 description: >-
-  Plan a feature, bug fix or refactor with measurable acceptance criteria,
-  grounded contracts and explicit approval before implementation.
+  Load this skill first when asked to plan a change, draft requirements, design
+  a feature or write acceptance criteria. Start with read-only discovery. Skip
+  summaries and implementation of approved plans.
 ---
 
 # Plan a change

@@ -1,8 +1,9 @@
 ---
 name: quick
 description: >-
-  Handle a low-risk micro-edit or small bug fix in up to two source, test or
-  config files with full verification. Escalate contract or rollout changes.
+  Load this skill first when asked to make a small edit, fix a typo, add a
+  comment or correct a minor bug. Check the two-file limit and verify the edit.
+  Skip explanations, planning and setup.
 ---
 
 # Quick

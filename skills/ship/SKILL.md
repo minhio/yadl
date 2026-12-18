@@ -1,8 +1,9 @@
 ---
 name: ship
 description: >-
-  Implement an approved specification or a named Bolt of a multi-PR feature.
-  Verify acceptance criteria, obtain independent review and prepare delivery.
+  Load this skill first when asked to implement, build or deliver an approved
+  specification, revision or slice (Bolt). Start by checking approval and scope.
+  Skip requests to explain or summarize.
 ---
 
 # Ship a specification

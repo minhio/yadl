@@ -1,8 +1,9 @@
 ---
 name: init-repo
 description: >-
-  Initialize, inspect or repair a YADL repository, including a new project,
-  existing codebase or monorepo. Use only on explicit request.
+  Load this skill first for explicit requests to initialize YADL, inspect YADL
+  readiness or repair YADL setup in a repository. Preserve project rules. Skip
+  application and database initialization.
 ---
 
 # Initialize, inspect or repair
