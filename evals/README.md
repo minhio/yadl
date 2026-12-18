@@ -12,7 +12,7 @@ python3 evals/run.py doctor
 python3 -m unittest discover -s evals -p '*_test.py' -v
 ```
 
-CI builds all 46 starting states, exercises the lightweight project gates, tests receipt scoring and reproduces the broken caller independently. No sign-in, package downloads or model calls. `doctor` only locates binaries. Verify host discovery and trust separately using the [release checklist](../CONTRIBUTING.md).
+CI builds all 46 starting states, exercises the lightweight project gates and checks independent evidence for all 12 verifier scenarios. It also retests repaired implementations. No sign-in, package downloads or model calls. `doctor` only locates binaries. Verify host discovery and trust separately using the [release checklist](../CONTRIBUTING.md).
 
 ## Local verifier trials with LM Studio
 
@@ -31,6 +31,20 @@ The default pair contains a breaking change missed by the project tests and a co
 Inspect `results.json` in the printed directory. The `verdict` is the model's exact receipt field. The separate `status` is MATCH, FAIL or BLOCKED. A correct FAIL verdict on a defective change can earn MATCH. Malformed receipts and missing evidence fail. For the broken caller case and any PASS, the runner also checks for the unchanged consumer line in successful tool output. This catches reviews based entirely on the prompt. A client error or timeout is BLOCKED. The command exits nonzero if any case fails or is blocked.
 
 Review `reply.md`, `events.jsonl` and the actual checkout before accepting a result. This measures review behavior with an explicitly supplied rubric. Test plugin installation and discovery separately. Keep transcripts and temporary profiles private.
+
+### Replay the delivery checks offline
+
+Keep the original trial directories together. From the same revision of the fixture generator, run the following command with the path printed by the local runner.
+
+```sh
+python3 evals/probes.py /path/to/results.json > replay.json
+```
+
+The [replay](./probes.py) rebuilds disposable fixtures, checks their Git identity, reads the submitted gate results from each saved prompt and applies the [ship evidence checker](../skills/ship/scripts/check_receipt.py). It never runs code from a saved client checkout. Reviewers receive no probe output or answer key. Neither the original verdict nor the model score changes.
+
+The [inventory probes](./inventory-probe.mjs) call the public API and unchanged catalog, add a database row, observe the timeout signal at a mocked supplier and check flag behavior. The replay also challenges existing assertions with changed data, runs candidate bug tests against the old implementation and checks rollout instructions for both flag values. These checks are specific to the generated inventory project. Other projects need their own trusted [evidence sources](../skills/ship/references/evidence.md).
+
+Inspect `eligible` and `reasons` separately from the model verdict. A correct rejection should be ineligible. A clean change can also be held for a malformed receipt, including a deferred AC in the approval table. Eligibility still requires human inspection of the cited evidence. The command reports results as JSON and exits successfully when replay completes, even when some changes are ineligible.
 
 ## Live Codex trials
 

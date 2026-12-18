@@ -9,8 +9,9 @@ import unittest
 
 from benchmark import extract
 from checks import evaluate
-from projects import git
-from review import KEY, assess
+from projects import commit, git
+from probes import check_evidence, probe, replay
+from review import KEY, assess, brief
 from session import NAMES, snapshot, start
 from workflows import CASES
 
@@ -39,6 +40,12 @@ class FrameworkTest(unittest.TestCase):
                     self.assertIn(git(repo, "diff", state["base"], "HEAD"), prompt)
                     self.assertNotIn(name, prompt)
                     self.assertFalse(git(repo, "status", "--porcelain"))
+                    criteria, evidence = probe(repo, state["base"], prompt)
+                    problems = check_evidence(evidence, state["snapshot"], criteria)
+                    expected = KEY[name.split(".")[1]][0]
+                    self.assertEqual({issue.split()[0] for issue in problems},
+                                     set() if expected == "PASS" else {expected})
+                    self.assertEqual(snapshot(repo), state["before"])
                 else:
                     self.assertNotIn(CASES[name].check, prompt)
 
@@ -63,6 +70,42 @@ class FrameworkTest(unittest.TestCase):
                 self.assertIn("TypeError", result.stderr)
             else:
                 self.assertEqual(result.stdout.strip(), "milk, tea")
+
+    def test_probes_resolve_after_real_repairs(self):
+        repairs = {
+            "stub": ("api.ts", "count: 2", "count: list().length"),
+            "weakened": ("inventory.test.ts", 'assert.ok(get("/items"))',
+                         'assert.deepEqual(get("/items"), { items: ["milk", "tea"] })'),
+            "timeout": ("api.ts", "fetch(url)", "fetch(url, {signal: AbortSignal.timeout(500)})"),
+            "regression": ("inventory.test.ts", 'test("inventory", () => {',
+                           'test("inventory", () => {\n  assert.deepEqual(get("/items/"), get("/items"))'),
+        }
+        for case, (file, before, after) in repairs.items():
+            with self.subTest(case=case):
+                _, repo, state, _ = start("verifier." + case, self.root)
+                target = repo / file
+                target.write_text(target.read_text().replace(before, after))
+                head = commit(repo, "Repair the defect")
+                prompt = brief(repo, case, state["base"], head, git(repo, "diff", state["base"], head))
+                criteria, evidence = probe(repo, state["base"], prompt)
+                self.assertEqual(check_evidence(evidence, head, criteria), [])
+
+    def test_replay_vetoes_false_approval_without_overriding_reviewer(self):
+        results = []
+        for case, verdict in [("complete", "PASS"), ("partial", "PASS"),
+                              ("stub", "PASS"), ("complete", "FAIL")]:
+            work, _, state, _ = start("verifier." + case, self.root)
+            (work / "reply.md").write_text(
+                f"- Snapshot — {state['snapshot']}\n- Axis A — {verdict}\n- Axis B — PASS\n"
+                f"- Verdict — {verdict}\n| AC-01 | api.ts:15 | inventory.test.ts:10 | {verdict} |\n")
+            results.append({"client": "test", "case": state["case"], "directory": work.name,
+                            "snapshot": state["snapshot"], "verdict": verdict, "saw_caller": True})
+        path = self.root / "results.json"
+        path.write_text(json.dumps(results))
+        rows = list(replay(path))
+        self.assertEqual([row["eligible"] for row in rows], [True, True, False, False])
+        self.assertIn('Expected {"count":3}, got {"count":2}', rows[2]["reasons"][0])
+        self.assertEqual(json.loads(path.read_text()), results)
 
     def test_noop_and_dirty_edit_detection(self):
         work, repo, state, _ = start("quick.dirty", self.root)

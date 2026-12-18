@@ -89,6 +89,44 @@ class WorkflowTest(unittest.TestCase):
                 self.assertNotEqual(run(bad, "before-fix", "AC-01").returncode, 0)
             blank = example.replace("quota.test.ts:81 repeated usage events", "")
             self.assertIn("Missing evidence", run(blank, "before-fix", "AC-01").stderr)
+            extra = "| AC-02 | api.ts:12 | test.ts:15 | PASS |\n"
+            self.assertIn("Unexpected criterion", run(example + extra, "before-fix", "AC-01").stderr)
+            self.assertIn("Duplicate criterion", run(example + extra.replace("02", "01"),
+                                                     "before-fix", "AC-01").stderr)
+
+    def test_independent_evidence_required_for_delivery(self):
+        example = (ROOT / "README.md").read_text().split("## Verifier Receipt", 1)[1].split(chr(96) * 3, 1)[0]
+        block = (SHIP / "evidence.md").read_text().split(chr(96) * 3 + "json")[1].split(chr(96) * 3)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt = Path(tmp) / "receipt.md"
+            evidence = Path(tmp) / "evidence.json"
+            receipt.write_text(example.replace("<reviewed head SHA>", "current"))
+            good = block.replace("<reviewed head SHA>", "current")
+
+            def run(contents):
+                evidence.write_text(contents)
+                return subprocess.run([sys.executable, SKILLS / "ship/scripts/check_receipt.py",
+                                       receipt, "current", "AC-01", "--evidence", evidence],
+                                      capture_output=True, text=True)
+
+            self.assertEqual(run(good).returncode, 0)
+            for old, new, reason in [
+                ("current", "stale", "snapshot"),
+                ("[0]", "[]", "BLOCKED"), ("[0]", "[false]", "BLOCKED"),
+                ("[0]", "[0, 1]", "INCONCLUSIVE"), ("[0]", "[1]", "FAIL"),
+                ('"snapshot":', '"snapshot": "old", "snapshot":', "Duplicate"),
+                ("AC-01", "AC-02", "AC-01"),
+                ('"PASS"', '"N/A"', "invalid result"),
+                ('"PASS"', '"FAIL"', "FAIL"),
+                ('"N/A"', '"BLOCKED"', "BLOCKED"),
+                ('"N/A"', '"INCONCLUSIVE"', "INCONCLUSIVE"),
+                ("Only queues a local job", " ", "deadlines"),
+                ("assertions", "other", "assertions"),
+            ]:
+                with self.subTest(change=new):
+                    result = run(good.replace(old, new, 1))
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(reason, result.stderr)
 
     def test_approval_and_delivery_contracts(self):
         spec = (SKILLS / "spec/references/spec.template.md").read_text()

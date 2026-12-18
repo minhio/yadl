@@ -27,6 +27,8 @@ Run the full gate and, when UI is affected, the [browser checks](./references/br
 
 Prepare a reviewable snapshot with all intended files including new tests and docs. When commits are authorized, commit scoped changes and verify clean status. For local-only work supply a complete working diff and new file contents, identifying unrelated changes explicitly. Never stage unrelated work.
 
+Collect [independent evidence](./references/evidence.md) for that snapshot before review. Exercise each public behavior, vary data-dependent inputs and verify caller compatibility, assertion strength, bug reproduction, deadlines and rollout where applicable. Keep the full gate logs.
+
 ## 4. Obtain independent review
 
 Use a fresh, read-only reviewer. Confirm its effective tools can read files and search unchanged callers. Prefer the mounted verifier if these conditions hold. Otherwise use a restricted reader such as OpenCode `@explore`, Claude Explore or an isolated CLI with [the same rubric](./references/verifier-rubric.md). Examples include `codex exec -s read-only` in a restricted environment or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p` with the review brief. Codex roles inherit parent sandbox settings. When isolation or independent review cannot be provided, report BLOCKED.
@@ -35,7 +37,9 @@ Supply the approved spec and revision, target Bolt and ACs, applicable instructi
 
 Before accepting PASS, verify the cited caller locations against the checkout and inspect the reviewer tool history when available. A reviewer that assumed unchanged files were compatible, skipped inspection or supplied no search evidence must repeat the review. Report BLOCKED if inspection is unavailable.
 
-For a saved Markdown receipt, optionally check freshness and coverage with [check_receipt.py](./scripts/check_receipt.py) using `python3 <script> <receipt.md> <reviewed-snapshot> AC-01 AC-02`. Supply the current snapshot and actual in-scope IDs from the approved spec. This format check cannot judge the evidence. On FAIL repair and repeat steps 3–4 including affected live QA. Limit review to three rounds. On BLOCKED or INCONCLUSIVE follow the recovery protocol. Never self-certify.
+Before delivery run [check_receipt.py](./scripts/check_receipt.py) with `--evidence` as described in the evidence guide. Supply the current snapshot and exact in-scope IDs from the approved spec. Where Python or file access is unavailable, independently check the same fields and record the limitation. Missing, failing or contradictory evidence stops delivery even when the reviewer says PASS.
+
+On FAIL repair and repeat steps 3–4 including affected live QA. Limit review to three rounds. On BLOCKED or INCONCLUSIVE follow the recovery protocol. Never self-certify.
 
 ## 5. Deliver every verified slice
 
