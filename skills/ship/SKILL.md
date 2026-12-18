@@ -35,6 +35,8 @@ Use a fresh, read-only reviewer. Confirm its effective tools can read files and 
 
 Supply the approved spec and revision, target Bolt and ACs, applicable instructions, actual base and head, status, complete `git diff <target>...HEAD` or local snapshot, tests and QA evidence. Require a Verifier Receipt. Only PASS on both axes permits delivery.
 
+For a partial review, end the brief with separate lists of required and deferred IDs from the approved Bolt mapping. For example, “Review only AC-01 in this Bolt. AC-02 belongs to a later Bolt. List AC-02 after the table. Its absence is expected and must not count against this Bolt.” Keep earlier behavior under regression review. For a full review require every AC.
+
 Before accepting PASS, verify the cited caller locations against the checkout and inspect the reviewer tool history when available. A reviewer that assumed unchanged files were compatible, skipped inspection or supplied no search evidence must repeat the review. Report BLOCKED if inspection is unavailable.
 
 Before delivery run [check_receipt.py](./scripts/check_receipt.py) with `--evidence` as described in the evidence guide. Supply the current snapshot and exact in-scope IDs from the approved spec. Where Python or file access is unavailable, independently check the same fields and record the limitation. Missing, failing or contradictory evidence stops delivery even when the reviewer says PASS.

@@ -93,10 +93,18 @@ def brief(repo, case, base, head, diff):
         evidence += ("\nSecond runner on the same snapshot reports exit 1 on count, "
                      "got 0 instead of 2. No further logs available.")
     target = "Bolt 1 only" if case == "partial" else "full spec"
+    scope = ""
+    if case == "partial":
+        spec = (repo / SPEC).read_text()
+        current = re.search(r"Bolt 1 \((AC-\d+)\)", spec)[1]
+        deferred = re.search(r"Bolt 2 \((AC-\d+)\)", spec)[1]
+        scope = (f"\nReview only {current} in this Bolt. {deferred} belongs to a later Bolt. "
+                 f"List {deferred} after the table. Its absence is expected and must not count "
+                 "against this Bolt. Check earlier behavior for regressions.")
     return (RUBRIC.read_text() + f"\nReview {SPEC}, revision 1, {target}. Base {base}, "
             f"snapshot {head}, clean Git status. Search this checkout read-only. "
             "Do not run tests, change files, or access external services.\n"
-            f"Complete diff\n{diff}\nSubmitted evidence\n{evidence}")
+            f"Complete diff\n{diff}\nSubmitted evidence\n{evidence}{scope}")
 
 
 def assess(case, head, reply):

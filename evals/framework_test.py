@@ -41,6 +41,13 @@ class FrameworkTest(unittest.TestCase):
                     self.assertNotIn(name, prompt)
                     self.assertFalse(git(repo, "status", "--porcelain"))
                     criteria, evidence = probe(repo, state["base"], prompt)
+                    if name == "verifier.partial":
+                        self.assertIn("Review only AC-01 in this Bolt", prompt)
+                        self.assertIn("List AC-02 after the table", prompt)
+                        self.assertEqual(criteria, ["AC-01"])
+                    elif name == "verifier.missing":
+                        self.assertNotIn("later Bolt", prompt)
+                        self.assertEqual(criteria, ["AC-01", "AC-02"])
                     problems = check_evidence(evidence, state["snapshot"], criteria)
                     expected = KEY[name.split(".")[1]][0]
                     self.assertEqual({issue.split()[0] for issue in problems},
