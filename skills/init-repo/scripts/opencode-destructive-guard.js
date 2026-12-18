@@ -1,0 +1,982 @@
+// Zero-dependency OpenCode V2 (+ V1 fallback) plugin (`opencode.ai`) enforcing YADL destructive-command guardrails.
+// Place in `.opencode/plugins/yadl-guard.js` (project) or `~/.config/opencode/plugins/yadl-guard.js` (global).
+
+const REASON_RM_ROOT_HOME = "Blocked catastrophic recursive delete targeting root or home directory.";
+const REASON_FORCE_PUSH_MAIN = "Blocked force-push to main/master branch.";
+const REASON_GIT_RESET_HARD = "Destructive git reset --hard discards uncommitted work.";
+const REASON_GIT_CLEAN = "Destructive git clean deletes untracked files.";
+const REASON_FORCE_PUSH_BRANCH = "Force-pushing rewrites remote history.";
+const REASON_SQL_DROP = "Destructive SQL DROP statement detected.";
+const REASON_SQL_TRUNCATE = "Destructive SQL TRUNCATE TABLE statement detected.";
+const REASON_DB_RESET = "Destructive database reset/drop CLI command detected.";
+const REASON_PROD_DEPLOY = "Direct production deployment/migration CLI detected outside CI.";
+
+const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=.*$/;
+const HOME_PARAM_RE = /^\$\{HOME(?:[:?=-][^}]*)?\}/;
+const SQL_DROP_RE = /\bDROP\s+(?:DATABASE|SCHEMA|TABLE)\b/i;
+const SQL_TRUNCATE_RE = /\bTRUNCATE\s+TABLE\b/i;
+
+const HOME_OR_ROOT_TARGETS = new Set([
+  "/",
+  "/*",
+  "/.",
+  "/..",
+  "~",
+  "~/",
+  "~/*",
+  "~/.",
+  "~/..",
+  "$HOME",
+  "$HOME/",
+  "$HOME/*",
+  "$HOME/.",
+  "$HOME/..",
+]);
+
+const GIT_GLOBAL_OPTS_WITH_ARG = new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--super-prefix",
+  "--config-env",
+]);
+
+const GIT_PUSH_OPTS_WITH_ARG = new Set(["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+const SUDO_OPTS_WITH_ARG = new Set(["-u", "-g", "-C", "-D", "-R", "-T", "-h", "-p", "-r", "-t"]);
+const DOAS_OPTS_WITH_ARG = new Set(["-u", "-C", "-a"]);
+const XARGS_OPTS_WITH_ARG = new Set([
+  "-a",
+  "--arg-file",
+  "-d",
+  "--delimiter",
+  "-E",
+  "-e",
+  "-I",
+  "-i",
+  "-L",
+  "-l",
+  "--max-lines",
+  "-n",
+  "--max-args",
+  "-P",
+  "--max-procs",
+  "-s",
+  "--max-chars",
+  "--process-slot-var",
+]);
+
+const SHELL_CONTROL_KEYWORDS = new Set(["!", "{", "}", "then", "do", "else", "elif", "if", "while", "until"]);
+const SQL_SAFE_NON_EXEC_CMDS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "git"]);
+const DB_SQL_CLI_CMDS = new Set([
+  "psql",
+  "mysql",
+  "mariadb",
+  "sqlite3",
+  "sqlcmd",
+  "duckdb",
+  "cockroach",
+  "clickhouse-client",
+  "snowsql",
+  "usql",
+]);
+
+function shellQuote(arg) {
+  if (/^[A-Za-z0-9_./:@%+=-]+$/.test(arg)) return arg;
+  return `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
+function coerceCommand(val) {
+  if (typeof val === "string") return val;
+  if (Array.isArray(val)) {
+    const parts = [];
+    for (const item of val) {
+      if (typeof item === "string" || typeof item === "number") {
+        parts.push(shellQuote(String(item)));
+      } else {
+        return "";
+      }
+    }
+    return parts.join(" ");
+  }
+  if (val && typeof val === "object") {
+    return coerceCommand(val.command ?? val.cmd);
+  }
+  return "";
+}
+
+function isGroupBrace(cmd, idx) {
+  const prevOk = idx === 0 || " \t\n\r;&|()".includes(cmd[idx - 1]);
+  const nextOk = idx + 1 === cmd.length || " \t\n\r;&|()".includes(cmd[idx + 1]);
+  return prevOk && nextOk;
+}
+
+function scanDollarParen(cmd, innerStart) {
+  let depth = 1;
+  let j = innerStart;
+  const n = cmd.length;
+  let subSingle = false;
+  let subDouble = false;
+  let subEscaped = false;
+
+  while (j < n && depth > 0) {
+    const c = cmd[j];
+    if (subEscaped) {
+      subEscaped = false;
+      j += 1;
+      continue;
+    }
+    if (c === "\\" && !subSingle) {
+      subEscaped = true;
+      j += 1;
+      continue;
+    }
+    if (c === "'" && !subDouble) {
+      subSingle = !subSingle;
+      j += 1;
+      continue;
+    }
+    if (c === '"' && !subSingle) {
+      subDouble = !subDouble;
+      j += 1;
+      continue;
+    }
+    if (!subSingle && !subDouble) {
+      if (c === "(") depth += 1;
+      else if (c === ")") {
+        depth -= 1;
+        if (depth === 0) return [cmd.slice(innerStart, j), j + 1];
+      }
+    }
+    j += 1;
+  }
+  return [cmd.slice(innerStart, j), j];
+}
+
+function scanBacktick(cmd, innerStart, inDouble) {
+  let j = innerStart;
+  const n = cmd.length;
+  let out = "";
+  while (j < n) {
+    const c = cmd[j];
+    if (c === "\\" && j + 1 < n) {
+      const nxt = cmd[j + 1];
+      if (nxt === "`" || nxt === "\\" || nxt === "$" || (inDouble && nxt === '"')) {
+        out += nxt;
+        j += 2;
+        continue;
+      }
+    }
+    if (c === "`") return [out, j + 1];
+    out += c;
+    j += 1;
+  }
+  return [out, j];
+}
+
+function splitSegments(cmd) {
+  const segments = [];
+  let buf = "";
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+  let i = 0;
+  const n = cmd.length;
+
+  while (i < n) {
+    const ch = cmd[i];
+    if (escaped) {
+      buf += ch;
+      escaped = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "\\" && !inSingle) {
+      escaped = true;
+      buf += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      buf += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      buf += ch;
+      i += 1;
+      continue;
+    }
+    if (!inSingle) {
+      if (ch === "$" && i + 1 < n && cmd[i + 1] === "(") {
+        const [inner, nextI] = scanDollarParen(cmd, i + 2);
+        const trimmed = inner.trim();
+        if (trimmed) segments.push(...splitSegments(trimmed));
+        buf += "__SUBST__";
+        i = nextI;
+        continue;
+      }
+      if (ch === "`") {
+        const [inner, nextI] = scanBacktick(cmd, i + 1, inDouble);
+        const trimmed = inner.trim();
+        if (trimmed) segments.push(...splitSegments(trimmed));
+        buf += "__SUBST__";
+        i = nextI;
+        continue;
+      }
+    }
+    if (!inSingle && !inDouble) {
+      if (
+        ch === ";" ||
+        ch === "\n" ||
+        ch === "\r" ||
+        ch === "(" ||
+        ch === ")" ||
+        ((ch === "{" || ch === "}") && isGroupBrace(cmd, i))
+      ) {
+        const seg = buf.trim();
+        if (seg) segments.push(seg);
+        buf = "";
+        i += 1;
+        continue;
+      }
+      if (ch === "&" || ch === "|") {
+        i += i + 1 < n && cmd[i + 1] === ch ? 2 : 1;
+        const seg = buf.trim();
+        if (seg) segments.push(seg);
+        buf = "";
+        continue;
+      }
+    }
+    buf += ch;
+    i += 1;
+  }
+
+  const tail = buf.trim();
+  if (tail) segments.push(tail);
+  return segments;
+}
+
+function tokenizeSegment(seg) {
+  const tokens = [];
+  let cur = "";
+  let hasToken = false;
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+
+  for (const ch of seg) {
+    if (escaped) {
+      cur += ch;
+      hasToken = true;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && !inSingle) {
+      escaped = true;
+      hasToken = true;
+      continue;
+    }
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      hasToken = true;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      hasToken = true;
+      continue;
+    }
+    if (!inSingle && !inDouble && (ch === " " || ch === "\t")) {
+      if (hasToken) {
+        tokens.push(cur);
+        cur = "";
+        hasToken = false;
+      }
+      continue;
+    }
+    cur += ch;
+    hasToken = true;
+  }
+
+  if (hasToken) tokens.push(cur);
+  return tokens;
+}
+
+function basenameCmd(tok) {
+  const idx = tok.lastIndexOf("/");
+  return idx >= 0 ? tok.slice(idx + 1) : tok;
+}
+
+function stripPkgVersion(name) {
+  const atIdx = name.indexOf("@", 1);
+  return atIdx > 0 ? name.slice(0, atIdx) : name;
+}
+
+function unwrapPrefixes(rawTokens) {
+  let tokens = rawTokens.slice();
+  while (tokens.length > 0 && tokens[tokens.length - 1] === "}") {
+    tokens.pop();
+  }
+
+  let idx = 0;
+  let steps = 0;
+  while (idx < tokens.length && steps < 32) {
+    steps += 1;
+    const n = tokens.length;
+    const tok = tokens[idx];
+    if (SHELL_CONTROL_KEYWORDS.has(tok) || ENV_ASSIGN_RE.test(tok)) {
+      idx += 1;
+      continue;
+    }
+    const base = basenameCmd(tok);
+    if (base === "sudo") {
+      idx += 1;
+      while (idx < n) {
+        const t = tokens[idx];
+        if (t === "--") {
+          idx += 1;
+          break;
+        }
+        if (SUDO_OPTS_WITH_ARG.has(t)) {
+          idx += 2;
+          continue;
+        }
+        if (t.startsWith("-")) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (base === "doas") {
+      idx += 1;
+      while (idx < n) {
+        const t = tokens[idx];
+        if (t === "--") {
+          idx += 1;
+          break;
+        }
+        if (DOAS_OPTS_WITH_ARG.has(t)) {
+          idx += 2;
+          continue;
+        }
+        if (t.startsWith("-")) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (base === "env") {
+      idx += 1;
+      let resumed = false;
+      while (idx < n) {
+        const t = tokens[idx];
+        if (t === "--") {
+          idx += 1;
+          break;
+        }
+        if (t === "-S" || t === "--split-string") {
+          const splitArg = idx + 1 < n ? tokens[idx + 1] : "";
+          tokens = [...tokenizeSegment(splitArg), ...tokens.slice(idx + 2)];
+          idx = 0;
+          resumed = true;
+          break;
+        }
+        if (t.startsWith("--split-string=")) {
+          const splitArg = t.slice("--split-string=".length);
+          tokens = [...tokenizeSegment(splitArg), ...tokens.slice(idx + 1)];
+          idx = 0;
+          resumed = true;
+          break;
+        }
+        if (t.startsWith("-S") && t.length > 2) {
+          const splitArg = t.slice(2);
+          tokens = [...tokenizeSegment(splitArg), ...tokens.slice(idx + 1)];
+          idx = 0;
+          resumed = true;
+          break;
+        }
+        if (t === "-u" || t === "--unset" || t === "-C" || t === "--chdir") {
+          idx += 2;
+          continue;
+        }
+        if (t.startsWith("-") || ENV_ASSIGN_RE.test(t)) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      if (resumed) continue;
+      continue;
+    }
+    if (base === "exec") {
+      idx += 1;
+      while (idx < n) {
+        const t = tokens[idx];
+        if (t === "--") {
+          idx += 1;
+          break;
+        }
+        if (t === "-a") {
+          idx += 2;
+          continue;
+        }
+        if (t.startsWith("-")) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (base === "timeout" || base === "gtimeout") {
+      idx += 1;
+      while (idx < n) {
+        const t = tokens[idx];
+        if (t === "--") {
+          idx += 1;
+          break;
+        }
+        if (t === "-k" || t === "--kill-after" || t === "-s" || t === "--signal") {
+          idx += 2;
+          continue;
+        }
+        if (t.startsWith("-")) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      if (idx < n) idx += 1;
+      continue;
+    }
+    if (base === "xargs") {
+      idx += 1;
+      while (idx < n) {
+        const t = tokens[idx];
+        if (t === "--") {
+          idx += 1;
+          break;
+        }
+        if (XARGS_OPTS_WITH_ARG.has(t)) {
+          idx += 2;
+          continue;
+        }
+        if (t.startsWith("-")) {
+          idx += 1;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (base === "command") {
+      if (idx + 1 < n && (tokens[idx + 1] === "-v" || tokens[idx + 1] === "-V")) {
+        return tokens.slice(idx);
+      }
+      idx += 1;
+      while (idx < n && tokens[idx] === "-p") idx += 1;
+      continue;
+    }
+    if (base === "nohup" || base === "time") {
+      idx += 1;
+      continue;
+    }
+    if (base === "nice") {
+      idx += 1;
+      if (idx < n && tokens[idx] === "-n") idx += 2;
+      else if (idx < n && tokens[idx].startsWith("-")) idx += 1;
+      continue;
+    }
+    break;
+  }
+  return tokens.slice(idx);
+}
+
+function skipRunnerFlags(tokens, startIdx) {
+  let idx = startIdx;
+  const n = tokens.length;
+  while (idx < n) {
+    const t = tokens[idx];
+    if (t === "--") {
+      idx += 1;
+      break;
+    }
+    if (t === "-p" || t === "--package") {
+      idx += 2;
+      continue;
+    }
+    if (t.startsWith("-")) {
+      idx += 1;
+      continue;
+    }
+    break;
+  }
+  return idx;
+}
+
+function unwrapPkgRunner(tokens) {
+  if (tokens.length === 0) return tokens;
+  const base = basenameCmd(tokens[0]);
+  let idx = 1;
+  const n = tokens.length;
+  if (base === "npx" || base === "pnpx" || base === "bunx") {
+    idx = skipRunnerFlags(tokens, idx);
+    return tokens.slice(idx);
+  }
+  if (base === "bun") {
+    while (idx < n && tokens[idx].startsWith("-")) idx += 1;
+    if (idx < n && (tokens[idx] === "x" || tokens[idx] === "run")) {
+      idx = skipRunnerFlags(tokens, idx + 1);
+      return tokens.slice(idx);
+    }
+    return tokens;
+  }
+  if (base === "pnpm") {
+    while (idx < n) {
+      const t = tokens[idx];
+      if (t === "--filter" || t === "-F" || t === "--dir" || t === "-C") {
+        idx += 2;
+        continue;
+      }
+      if (t.startsWith("-")) {
+        idx += 1;
+        continue;
+      }
+      break;
+    }
+    if (idx < n && (tokens[idx] === "dlx" || tokens[idx] === "exec" || tokens[idx] === "run")) {
+      idx = skipRunnerFlags(tokens, idx + 1);
+    }
+    return idx < n ? tokens.slice(idx) : tokens;
+  }
+  if (base === "yarn") {
+    while (idx < n) {
+      const t = tokens[idx];
+      if (t === "--cwd") {
+        idx += 2;
+        continue;
+      }
+      if (t.startsWith("-")) {
+        idx += 1;
+        continue;
+      }
+      break;
+    }
+    if (idx < n && (tokens[idx] === "dlx" || tokens[idx] === "exec" || tokens[idx] === "run")) {
+      idx = skipRunnerFlags(tokens, idx + 1);
+    }
+    return idx < n ? tokens.slice(idx) : tokens;
+  }
+  if (base === "npm" && idx < n && tokens[idx] === "exec") {
+    idx = skipRunnerFlags(tokens, idx + 1);
+    return tokens.slice(idx);
+  }
+  if (base === "bundle" && idx < n && tokens[idx] === "exec") {
+    return tokens.slice(idx + 1);
+  }
+  return tokens;
+}
+
+function normalizeRmTarget(target) {
+  if (!target) return "";
+  return target.replace(HOME_PARAM_RE, "$HOME").replace(/\/+/g, "/");
+}
+
+function checkRmDeny(tokens) {
+  if (tokens.length === 0 || basenameCmd(tokens[0]) !== "rm") return null;
+  let hasRecursive = false;
+  let hasForce = false;
+  const targets = [];
+  let afterDoubleDash = false;
+
+  for (const tok of tokens.slice(1)) {
+    if (afterDoubleDash) {
+      targets.push(tok);
+      continue;
+    }
+    if (tok === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (tok.startsWith("--") && tok.length > 2) {
+      if (tok === "--recursive") hasRecursive = true;
+      else if (tok === "--force") hasForce = true;
+      continue;
+    }
+    if (tok.startsWith("-") && tok.length > 1) {
+      const flags = tok.slice(1);
+      if (flags.includes("r") || flags.includes("R")) hasRecursive = true;
+      if (flags.includes("f")) hasForce = true;
+      continue;
+    }
+    targets.push(tok);
+  }
+
+  if (hasRecursive && hasForce) {
+    for (const t of targets) {
+      const norm = normalizeRmTarget(t);
+      if (HOME_OR_ROOT_TARGETS.has(norm)) return REASON_RM_ROOT_HOME;
+    }
+  }
+  return null;
+}
+
+function parseGitSubcommand(tokens) {
+  if (tokens.length === 0 || basenameCmd(tokens[0]) !== "git") return [null, []];
+  let idx = 1;
+  const n = tokens.length;
+  while (idx < n) {
+    const t = tokens[idx];
+    if (t === "--") {
+      idx += 1;
+      break;
+    }
+    if (GIT_GLOBAL_OPTS_WITH_ARG.has(t)) {
+      idx += 2;
+      continue;
+    }
+    if ((t.startsWith("-C") || t.startsWith("-c")) && t.length > 2) {
+      idx += 1;
+      continue;
+    }
+    if (
+      t.startsWith("--git-dir=") ||
+      t.startsWith("--work-tree=") ||
+      t.startsWith("--namespace=") ||
+      t.startsWith("--exec-path")
+    ) {
+      idx += 1;
+      continue;
+    }
+    if (t.startsWith("-")) {
+      idx += 1;
+      continue;
+    }
+    return [t, tokens.slice(idx + 1)];
+  }
+  return [null, []];
+}
+
+function refspecTargetsMainOrMaster(ref) {
+  const clean = ref.startsWith("+") ? ref.slice(1) : ref;
+  if (!clean) return false;
+  const colonIdx = clean.indexOf(":");
+  let dst = colonIdx >= 0 ? clean.slice(colonIdx + 1) : clean;
+  if (dst.startsWith("refs/heads/")) dst = dst.slice("refs/heads/".length);
+  return dst === "main" || dst === "master";
+}
+
+function checkGit(tokens) {
+  const [sub, args] = parseGitSubcommand(tokens);
+  if (!sub) return [null, null];
+
+  if (sub === "push") {
+    let hasHardForceFlag = false;
+    let hasAnyForceFlag = false;
+    const positional = [];
+    let afterDd = false;
+    let i = 0;
+    while (i < args.length) {
+      const tok = args[i];
+      if (afterDd) {
+        positional.push(tok);
+        i += 1;
+        continue;
+      }
+      if (tok === "--") {
+        afterDd = true;
+        i += 1;
+        continue;
+      }
+      if (GIT_PUSH_OPTS_WITH_ARG.has(tok)) {
+        i += 2;
+        continue;
+      }
+      if (
+        tok.startsWith("--push-option=") ||
+        tok.startsWith("--repo=") ||
+        tok.startsWith("--receive-pack=") ||
+        tok.startsWith("--exec=")
+      ) {
+        i += 1;
+        continue;
+      }
+      if (tok === "--force") {
+        hasHardForceFlag = true;
+        hasAnyForceFlag = true;
+        i += 1;
+        continue;
+      }
+      if (tok === "--force-with-lease" || tok.startsWith("--force-with-lease=") || tok === "--force-if-includes") {
+        hasAnyForceFlag = true;
+        i += 1;
+        continue;
+      }
+      if (tok.startsWith("--")) {
+        i += 1;
+        continue;
+      }
+      if (tok.startsWith("-") && tok.length > 1) {
+        if (tok.slice(1).includes("f")) {
+          hasHardForceFlag = true;
+          hasAnyForceFlag = true;
+        }
+        i += 1;
+        continue;
+      }
+      positional.push(tok);
+      i += 1;
+    }
+
+    const refspecs =
+      positional.length >= 2
+        ? positional.slice(1)
+        : positional.length === 1 && ["main", "master", "+main", "+master"].includes(positional[0])
+          ? positional
+          : [];
+    const plusRefspecs = [
+      ...positional.slice(1).filter((r) => r.startsWith("+")),
+      ...(positional.length === 1 && positional[0].startsWith("+") ? [positional[0]] : []),
+    ];
+
+    if (hasHardForceFlag && refspecs.some(refspecTargetsMainOrMaster)) {
+      return ["deny", REASON_FORCE_PUSH_MAIN];
+    }
+    if (plusRefspecs.some(refspecTargetsMainOrMaster)) {
+      return ["deny", REASON_FORCE_PUSH_MAIN];
+    }
+    if (hasAnyForceFlag || plusRefspecs.length > 0) {
+      return ["ask", REASON_FORCE_PUSH_BRANCH];
+    }
+    return [null, null];
+  }
+
+  if (sub === "reset") {
+    for (const tok of args) {
+      if (tok === "--") break;
+      if (tok === "--hard") return ["ask", REASON_GIT_RESET_HARD];
+    }
+    return [null, null];
+  }
+
+  if (sub === "clean") {
+    let hasForce = false;
+    let hasDryRun = false;
+    for (const tok of args) {
+      if (tok === "--") break;
+      if (tok === "--force") hasForce = true;
+      else if (tok === "--dry-run" || tok === "-n") hasDryRun = true;
+      else if (tok.startsWith("-") && !tok.startsWith("--") && tok.length > 1) {
+        if (tok.slice(1).includes("f")) hasForce = true;
+        if (tok.slice(1).includes("n")) hasDryRun = true;
+      }
+    }
+    if (hasForce && !hasDryRun) return ["ask", REASON_GIT_CLEAN];
+    return [null, null];
+  }
+
+  return [null, null];
+}
+
+function checkDbAndDeployAsk(tokens) {
+  const unwrapped = unwrapPkgRunner(tokens);
+  if (unwrapped.length === 0) return null;
+  const base = stripPkgVersion(basenameCmd(unwrapped[0])).toLowerCase();
+  const restLower = unwrapped.slice(1).map((t) => t.toLowerCase());
+
+  if (base === "prisma" && restLower.length >= 2) {
+    if (restLower[0] === "migrate" && restLower[1] === "reset") return REASON_DB_RESET;
+    if (restLower[0] === "db" && restLower[1] === "push" && restLower.includes("--force-reset")) {
+      return REASON_DB_RESET;
+    }
+  }
+  if (base === "supabase" && restLower.length >= 2 && restLower[0] === "db") {
+    if (restLower[1] === "reset") return REASON_DB_RESET;
+    if (restLower[1] === "push" && !restLower.includes("--dry-run") && !restLower.includes("--local")) {
+      return REASON_PROD_DEPLOY;
+    }
+  }
+  if (base === "drizzle-kit" && restLower[0] === "drop") {
+    return REASON_DB_RESET;
+  }
+  if (base === "rails" && (restLower[0] === "db:drop" || restLower[0] === "db:reset")) {
+    return REASON_DB_RESET;
+  }
+  if (base === "wrangler" && !restLower.includes("--dry-run")) {
+    if (restLower[0] === "deploy" || restLower[0] === "publish") return REASON_PROD_DEPLOY;
+    if (restLower.length >= 2 && restLower[0] === "versions" && restLower[1] === "deploy") {
+      return REASON_PROD_DEPLOY;
+    }
+  }
+  if (base === "vercel" && (restLower.includes("--prod") || restLower.includes("--production"))) {
+    return REASON_PROD_DEPLOY;
+  }
+  if ((base === "fly" || base === "flyctl") && restLower[0] === "deploy") {
+    return REASON_PROD_DEPLOY;
+  }
+  return null;
+}
+
+function extractInnerCommand(tokens) {
+  if (tokens.length === 0) return null;
+  const base = basenameCmd(tokens[0]);
+  if (base === "eval") {
+    const start = tokens.length > 1 && tokens[1] === "--" ? 2 : 1;
+    const joined = tokens.slice(start).join(" ").trim();
+    return joined || null;
+  }
+  if (!["sh", "bash", "zsh", "dash", "ksh"].includes(base)) return null;
+  let i = 1;
+  while (i < tokens.length) {
+    const t = tokens[i];
+    if (t === "-c" && i + 1 < tokens.length) return tokens[i + 1];
+    if (t.startsWith("-") && !t.startsWith("--") && t.slice(1).includes("c") && i + 1 < tokens.length) {
+      return tokens[i + 1];
+    }
+    if (t.startsWith("-")) {
+      i += 1;
+      continue;
+    }
+    break;
+  }
+  return null;
+}
+
+function evaluateCommand(cmd, depth = 0) {
+  if (!cmd || !cmd.trim() || depth > 5) return { level: "allow", reason: "" };
+
+  let askReason = "";
+  const segments = splitSegments(cmd);
+  const parsedSegments = [];
+  let hasDbCliSegment = false;
+
+  for (const seg of segments) {
+    const tokens = unwrapPrefixes(tokenizeSegment(seg));
+    parsedSegments.push([seg, tokens]);
+    if (tokens.length > 0) {
+      const cmdBase = stripPkgVersion(basenameCmd(tokens[0])).toLowerCase();
+      const pkgTokens = unwrapPkgRunner(tokens);
+      const pkgBase = pkgTokens.length > 0 ? stripPkgVersion(basenameCmd(pkgTokens[0])).toLowerCase() : "";
+      if (DB_SQL_CLI_CMDS.has(cmdBase) || DB_SQL_CLI_CMDS.has(pkgBase)) {
+        hasDbCliSegment = true;
+      }
+    }
+  }
+
+  for (const [seg, tokens] of parsedSegments) {
+    if (tokens.length === 0) continue;
+
+    const inner = extractInnerCommand(tokens);
+    if (inner) {
+      const innerRes = evaluateCommand(inner, depth + 1);
+      if (innerRes.level === "deny") return innerRes;
+      if (innerRes.level === "ask" && !askReason) askReason = innerRes.reason;
+    }
+
+    const rmReason = checkRmDeny(tokens);
+    if (rmReason) return { level: "deny", reason: rmReason };
+
+    const [gitLevel, gitReason] = checkGit(tokens);
+    if (gitLevel === "deny" && gitReason) return { level: "deny", reason: gitReason };
+    if (gitLevel === "ask" && gitReason && !askReason) askReason = gitReason;
+
+    if (!askReason) {
+      const dbDeployReason = checkDbAndDeployAsk(tokens);
+      if (dbDeployReason) askReason = dbDeployReason;
+    }
+
+    if (!askReason) {
+      const cmdBase = basenameCmd(tokens[0]).toLowerCase();
+      const skipSqlRe =
+        SQL_SAFE_NON_EXEC_CMDS.has(cmdBase) ||
+        ((cmdBase === "echo" || cmdBase === "printf") && !hasDbCliSegment);
+      if (!skipSqlRe) {
+        if (SQL_DROP_RE.test(seg)) askReason = REASON_SQL_DROP;
+        else if (SQL_TRUNCATE_RE.test(seg)) askReason = REASON_SQL_TRUNCATE;
+      }
+    }
+  }
+
+  if (askReason) return { level: "ask", reason: askReason };
+  return { level: "allow", reason: "" };
+}
+
+function isShellAction(name) {
+  const lowered = String(name ?? "").toLowerCase();
+  return lowered === "shell" || lowered === "bash" || lowered === "powershell";
+}
+
+export default {
+  id: "yadl-destructive-guard",
+  async setup(ctx) {
+    const hasPermissionHook = typeof ctx?.permission?.hook === "function";
+
+    if (hasPermissionHook) {
+      await ctx.permission.hook("evaluate", async (event) => {
+        if (!isShellAction(event?.action)) return;
+        const resources = Array.isArray(event?.resources) ? event.resources : [];
+        let askReason = "";
+        for (const res of resources) {
+          const cmd = coerceCommand(res);
+          if (!cmd) continue;
+          const { level, reason } = evaluateCommand(cmd);
+          if (level === "deny") {
+            event.effect = "deny";
+            event.message = `[YADL Guard] ${reason}`;
+            return;
+          }
+          if (level === "ask" && !askReason) {
+            askReason = reason;
+          }
+        }
+        if (askReason && event.effect !== "deny") {
+          event.effect = "ask";
+          event.message = `[YADL Guard] ${askReason}`;
+        }
+      });
+    }
+
+    if (typeof ctx?.tool?.hook === "function") {
+      await ctx.tool.hook("execute.before", async (event) => {
+        if (!isShellAction(event?.tool)) return;
+        const cmd = coerceCommand(event?.input);
+        if (!cmd) return;
+        const { level, reason } = evaluateCommand(cmd);
+        if (level === "deny") {
+          throw new Error(`[YADL Guard] ${reason}`);
+        }
+        if (level === "ask" && !hasPermissionHook) {
+          throw new Error(
+            `[YADL Guard] ${reason} Ask the user to run this command manually after confirming intent.`
+          );
+        }
+      });
+    }
+  },
+  async server() {
+    return {
+      "tool.execute.before": async (input, output) => {
+        if (!isShellAction(input?.tool)) return;
+        const cmd = coerceCommand(output?.args ?? input?.args);
+        if (!cmd) return;
+        const { level, reason } = evaluateCommand(cmd);
+        if (level === "deny") {
+          throw new Error(`[YADL Guard] ${reason}`);
+        }
+        if (level === "ask") {
+          throw new Error(
+            `[YADL Guard] ${reason} Ask the user to run this command manually after confirming intent.`
+          );
+        }
+      },
+    };
+  },
+};

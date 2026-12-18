@@ -1,0 +1,29 @@
+# YADL Maintainer Constitution
+
+This file governs agent edits when `yadl/` itself is opened as the active workspace.
+
+## Package Map
+- `plugin.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `package.json` (`pi`), `.claude-plugin/marketplace.json`, `.cursor-plugin/marketplace.json` — Multi-harness manifests & catalogs (keep `name`, `version`, `author`, and `description` synchronized).
+- `skills/{init-repo,quick,spec,ship}/SKILL.md` — Progressive-disclosure workflow skills shared across all harnesses (must remain self-contained when installed standalone via `npx skills add`).
+- `agents/verifier.md` — Read-only two-axis adversarial reviewer subagent (`subagent: true`, `mainAgent: false`, `readonly: true`, `tools: [read_file, grep_search, find_by_name, list_dir, Read, Grep, Glob]`, backed by `hooks/claude-hooks.json` `agent_type` gating).
+- `hooks.json` (Antigravity root), `hooks/claude-hooks.json` (Claude Code `PreToolUse`), `hooks/cursor-hooks.json` (Cursor `beforeShellExecution`), `scripts/destructive-guard.sh` (4-protocol stdio guard), `extensions/pi-destructive-guard.ts` (Pi `bash` + `powershell` `tool_call` guard), and `plugins/opencode-destructive-guard.js` (OpenCode V2 `{ id, setup }` + V1 `server()` guard) — edit canonical root files and run `./scripts/sync.sh` to propagate copies into `skills/init-repo/`.
+- `scripts/sync.sh` — Syncs (or checks with `--check`) all 5 self-contained copies under `skills/init-repo/`, Cursor hook template structural parity, and `name`/`version`/`description` parity across all 6 manifests and marketplace catalogs from `plugin.json`.
+- `tests/` — Cross-runtime guard test suite (`tests/guard_fixtures.json`, `tests/guard_test.py`, `tests/js_guards_test.mjs`).
+
+## Canonical Verification Commands
+- **Asset & Manifest Parity Check:** `./scripts/sync.sh --check` (run `./scripts/sync.sh` after editing canonical guards, templates, or `plugin.json`)
+- **Cross-Runtime Guard Test Suite:** `python3 tests/guard_test.py && node tests/js_guards_test.mjs`
+- **Antigravity Strict Check:** `agy plugin validate . --strict`
+- **Claude Code Strict Check:** `claude plugin validate . --strict`
+- **4-Protocol Hook Smoke Test (Antigravity, Claude Code, OpenAI Codex, Cursor):**
+  ```bash
+  ./scripts/destructive-guard.sh <<< '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"git push --force origin main"}}}'
+  ./scripts/destructive-guard.sh <<< '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push --force origin main"}}'
+  ./scripts/destructive-guard.sh <<< '{"hook_event_name":"PreToolUse","model":"gpt-5-codex","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"git reset --hard"}}'
+  ./scripts/destructive-guard.sh <<< '{"hook_event_name":"beforeShellExecution","command":"git push --force origin main","cwd":"."}'
+  ```
+
+## Hard Invariants
+1. **Zero Idle Token Cost:** Never add `rules/AGENTS.md` to this plugin—keep workflow instructions inside `skills/` so installed users pay zero always-on rule tokens in unrelated chats.
+2. **True Cross-Harness Parity:** Every component (skills, read-only verifier, safety hooks, and question/worktree/browser tools) must work across Google Antigravity, Claude Code, OpenAI Codex, Cursor, Pi, OpenCode, and `npx skills add` without broken relative paths outside each skill directory.
+3. **Strict Dual-Validator Gate:** Do not place `hooks/hooks.json` (unprefixed) alongside root `hooks.json`—use `hooks/claude-hooks.json` referenced from `.claude-plugin/plugin.json` so both `agy plugin validate . --strict` and `claude plugin validate . --strict` pass with zero warnings.

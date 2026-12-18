@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "\"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.agents/hooks/destructive-guard.sh\"",
+        "timeout": 5,
+        "failClosed": false
+      }
+    ]
+  }
+}

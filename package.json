@@ -1,0 +1,27 @@
+{
+  "name": "yadl",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Yet Another Dev Loop: right-sized Idea-to-Production workflow with Day-0 or brownfield bootstrap (init-repo), Size-0 fast-path (quick), grounded one-way-door specs (spec), and zero-babysitting playbook shipping with 2-axis blast-radius verification (ship).",
+  "author": {
+    "name": "Minh Nguyen",
+    "url": "https://github.com/minhio"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/minhio/yadl.git"
+  },
+  "homepage": "https://github.com/minhio/yadl",
+  "license": "MIT",
+  "pi": {
+    "skills": [
+      "./skills/init-repo/SKILL.md",
+      "./skills/quick/SKILL.md",
+      "./skills/spec/SKILL.md",
+      "./skills/ship/SKILL.md"
+    ],
+    "extensions": [
+      "./extensions/pi-destructive-guard.ts"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "yadl",
+  "version": "1.0.0",
+  "author": {
+    "name": "Minh Nguyen",
+    "url": "https://github.com/minhio"
+  },
+  "repository": "https://github.com/minhio/yadl",
+  "homepage": "https://github.com/minhio/yadl",
+  "license": "MIT",
+  "description": "Yet Another Dev Loop: right-sized Idea-to-Production workflow with Day-0 or brownfield bootstrap (init-repo), Size-0 fast-path (quick), grounded one-way-door specs (spec), and zero-babysitting playbook shipping with 2-axis blast-radius verification (ship).",
+  "logo": "assets/logo.svg",
+  "skills": "./skills/",
+  "agents": "./agents/",
+  "hooks": "./hooks/cursor-hooks.json"
+}
