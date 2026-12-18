@@ -101,6 +101,9 @@ def replay(path):
     fixtures = {}
     for row in json.loads(path.read_text()):
         name = row["case"]
+        # Mixed campaigns include workflow and baseline trials without YADL receipts.
+        if "arm" in row and (row["arm"] != "on" or not name.startswith("verifier.")):
+            continue
         if name not in fixtures:
             with tempfile.TemporaryDirectory() as tmp:
                 repo, base, _, brief = reviewer(Path(tmp), name.removeprefix("verifier."))
@@ -129,5 +132,5 @@ def replay(path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("results", type=Path, help="results.json from evals/local.py")
+    parser.add_argument("results", type=Path, help="results.json from local.py or experiment.py")
     print(json.dumps(list(replay(parser.parse_args().results)), indent=2))

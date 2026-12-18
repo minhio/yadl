@@ -4,6 +4,8 @@ Use these disposable Git projects to measure the four workflows and the independ
 
 ## Offline checks
 
+For native skill selection, local workflows and matched trials with and without instructions, use the [experiment runner and release criteria](./experiments.md). The existing commands below remain available for direct instruction trials and independent evidence replay.
+
 Use Python 3.11+, Git and Node 22.18+ on macOS or Linux. Run from the repository root.
 
 ```sh

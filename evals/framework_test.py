@@ -113,6 +113,9 @@ class FrameworkTest(unittest.TestCase):
         self.assertEqual([row["eligible"] for row in rows], [True, True, False, False])
         self.assertIn('Expected {"count":3}, got {"count":2}', rows[2]["reasons"][0])
         self.assertEqual(json.loads(path.read_text()), results)
+        path.write_text(json.dumps([dict(results[0], arm="off"), {"case": "quick.typo", "arm": "on"},
+                                    dict(results[2], arm="on")]))
+        self.assertEqual(list(replay(path)), [rows[2]])
 
     def test_noop_and_dirty_edit_detection(self):
         work, repo, state, _ = start("quick.dirty", self.root)
