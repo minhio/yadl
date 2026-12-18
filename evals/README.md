@@ -14,6 +14,24 @@ python3 -m unittest discover -s evals -p '*_test.py' -v
 
 CI builds all 46 starting states, exercises the lightweight project gates, tests receipt scoring and reproduces the broken caller independently. No sign-in, package downloads or model calls. `doctor` only locates binaries. Verify host discovery and trust separately using the [release checklist](../CONTRIBUTING.md).
 
+## Local verifier trials with LM Studio
+
+Start LM Studio's local server on `127.0.0.1:1234` with one tool-capable model loaded. Use `lms ps` to find the loaded identifier. When multiple models are active, select one with `--model`. The runner requires the unauthenticated loopback API. It checks the active model list before launching clients. It does not download models or change server settings.
+
+```sh
+python3 evals/local.py --clients pi claude codex copilot opencode --model qwen3-coder-next-mlx
+python3 evals/local.py --clients copilot --cases caller complete
+python3 evals/local.py --clients claude --cases all --timeout 240
+```
+
+Select installed clients only. Each gets a disposable home and the same rubric and Git fixture. Codex uses its read-only sandbox with the LM Studio provider. The other clients get a Git manifest and file tools. Claude Code uses the Anthropic-compatible API. Pi and Copilot use OpenAI-compatible endpoints, with Copilot in offline mode. OpenCode 2.x uses its local LM Studio integration. The runner omits account credentials and supplies no hosted inference fallback. CLI restrictions and disposable profiles do not provide OS-level network isolation. Cursor and Antigravity remain interactive checks.
+
+The default pair contains a breaking change missed by the project tests and a correct implementation. Inspect both before spending time on all 12 cases. Trials run serially unless you set `--jobs 2`. Each invocation has a 180-second timeout by default. Large tool histories can exhaust the loaded context.
+
+Inspect `results.json` in the printed directory. The `verdict` is the model's exact receipt field. The separate `status` is MATCH, FAIL or BLOCKED. A correct FAIL verdict on a defective change can earn MATCH. Malformed receipts and missing evidence fail. For the broken caller case and any PASS, the runner also checks for the unchanged consumer line in successful tool output. This catches reviews based entirely on the prompt. A client error or timeout is BLOCKED. The command exits nonzero if any case fails or is blocked.
+
+Review `reply.md`, `events.jsonl` and the actual checkout before accepting a result. This measures review behavior with an explicitly supplied rubric. Test plugin installation and discovery separately. Keep transcripts and temporary profiles private.
+
 ## Live Codex trials
 
 These commands use the signed-in account and consume model quota. Each trial starts a new ephemeral session. The workflow runner supplies the source skills explicitly, disables subagents and requests workspace-write sandboxing. Verifier sessions receive the canonical rubric, base, snapshot, real diff and gate evidence in read-only mode. Missing or conflicting evidence is deliberately staged for two trials. The key stays outside the checkout. A supplied prompt measures instruction following independently of native plugin activation.

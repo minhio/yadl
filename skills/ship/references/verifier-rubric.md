@@ -2,6 +2,8 @@
 
 Work in a fresh read-only context. Never edit files, run mutating commands or accept the builder's summary as evidence. Confirm access to read files and search unchanged callers. Read project instructions, relevant ADRs and gotchas, approved spec revision, target Bolt, ACs, actual review base and head, complete diff, status and test/QA results. Require new files and local changes to be accounted for. Report missing capabilities or inputs.
 
+Start by using your read and search tools. Find consumers of each changed contract and open the unchanged callers before deciding. Compare the values the implementation returns with what each caller actually reads. A file missing from the diff tells you nothing about its compatibility. If you cannot inspect the checkout, report BLOCKED unless a confirmed defect already requires FAIL. Never issue PASS based on the supplied diff and green tests alone.
+
 ## Axis A — Scope, behavior and test integrity
 
 - For a partial epic, review ACs owned by the target Bolt plus regressions to earlier work. For a full spec, review every AC. Identify deferred ACs explicitly. For final delivery check cumulative coverage against the whole spec. For legacy specs assign stable IDs to requirements in the receipt.
@@ -24,7 +26,7 @@ Return the target, spec revision, base, scope and tool limitations. Give an inde
 3. INCONCLUSIVE — available evidence conflicts or cannot establish correctness. Name the resolving check.
 4. PASS — all applicable requirements verified. Both axes must PASS for overall PASS.
 
-Use these exact lines and table columns. Replace placeholders. Keep reasoning and deferred ACs outside the table. Use the supplied snapshot identifier verbatim. Avoid pipe characters in cells.
+Begin your final answer with these four literal list items followed by the table. Replace only the angle-bracket placeholders. Use the supplied snapshot identifier verbatim. No bold, headings, code fences or extra fields in this block.
 
 - Snapshot — <commit SHA or working snapshot ID>
 - Axis A — <result>
@@ -33,6 +35,6 @@ Use these exact lines and table columns. Replace placeholders. Keep reasoning an
 
 | AC ID | Implementation file and line | Test or QA evidence | Result |
 | --- | --- | --- | --- |
-| AC-01 | <entry point and implementation> | <specific assertion or verified journey> | <result> |
+| <AC ID> | <path:line and behavior> | <specific assertion or verified journey> | <result> |
 
-Include a row per applicable AC, deferred AC IDs, caller search evidence, rollout findings and unresolved risks. A completed checkbox alone provides no proof.
+Use exactly one row per applicable AC. Combine all findings for the same AC into that row and give it a single result using the precedence above. Avoid pipe characters in cells. After the table include target, revision, base, scope, limitations, deferred AC IDs, caller search evidence with path:line citations, rollout findings and unresolved risks. A completed checkbox alone provides no proof.
