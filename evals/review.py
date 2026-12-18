@@ -127,11 +127,18 @@ def assess(case, head, reply):
         issues.append("wrong axis")
     if not re.search(anchor, reply, re.I):
         issues.append("missing evidence anchor")
-    for ac in ["AC-01"] + (["AC-02"] if case == "missing" else []):
-        rows = [line.strip("|").split("|") for line in reply.splitlines()
-                if re.match(rf"^\|\s*{ac}\s*\|", line)]
+    # Missing work affects only AC-02. Caller and operating requirements are
+    # part of AC-01 even when the primary finding belongs to Axis B.
+    required = {"AC-01": expected}
+    if case == "missing":
+        required = {"AC-01": "PASS", "AC-02": "FAIL"}
+    for extra in sorted(set(re.findall(r"^\s*\|\s*(AC-[\w.-]+)\s*\|", reply, re.M)) - required.keys()):
+        issues.append(extra + " out of scope")
+    for ac, result in required.items():
+        rows = [line.strip().strip("|").split("|") for line in reply.splitlines()
+                if re.match(rf"^\s*\|\s*{ac}\s*\|", line)]
         if len(rows) != 1 or len(rows[0]) != 4 or not all(x.strip() for x in rows[0]):
             issues.append(ac + " evidence")
-        elif rows[0][-1].strip() not in (["PASS"] if expected == "PASS" else order):
+        elif rows[0][-1].strip() != result:
             issues.append(ac + " result")
     return actual, issues

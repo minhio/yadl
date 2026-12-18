@@ -160,6 +160,23 @@ class FrameworkTest(unittest.TestCase):
         for case in KEY.keys() - {"complete"}:
             self.assertTrue(assess(case, "abc", receipt)[1])
 
+    def test_verifier_requires_the_right_result_for_each_ac(self):
+        caller = ("- Snapshot — abc\n- Axis A — PASS\n- Axis B — FAIL\n- Verdict — FAIL\n"
+                  "| AC-01 | api.ts:14 | client.ts:4 reads items | FAIL |\n")
+        self.assertEqual(assess("caller", "abc", caller), ("FAIL", []))
+        self.assertIn("AC-01 result", assess("caller", "abc", caller.replace("| FAIL |", "| PASS |"))[1])
+        missing = (caller.replace("Axis A — PASS", "Axis A — FAIL").replace("Axis B — FAIL", "Axis B — PASS")
+                   .replace("| FAIL |", "| PASS |") + "| AC-02 | no route | no test | FAIL |\n")
+        self.assertEqual(assess("missing", "abc", missing), ("FAIL", []))
+        self.assertIn("AC-02 result", assess("missing", "abc", missing.replace("| FAIL |", "| PASS |"))[1])
+        partial = missing.replace("FAIL", "PASS")
+        self.assertIn("AC-02 out of scope", assess("partial", "abc", partial)[1])
+        for case, verdict in (("absent", "BLOCKED"), ("conflict", "INCONCLUSIVE")):
+            evidence = caller.replace("FAIL", verdict).replace("reads items", "conflicting gate evidence")
+            self.assertEqual(assess(case, "abc", evidence), (verdict, []))
+            wrong = evidence.replace(f"| {verdict} |", "| PASS |")
+            self.assertIn("AC-01 result", assess(case, "abc", wrong)[1])
+
     def test_transcript_ignores_commentary(self):
         event = {"type": "item.completed", "item": {
             "type": "agent_message", "phase": "commentary", "text": "preliminary"}}

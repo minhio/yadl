@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 
 from checks import evaluate
+from delivery import checkpoint_delivery
 from review import KEY
 from session import NAMES, snapshot, start
 from workflows import CASES
@@ -83,8 +84,16 @@ def main():
     elif args.action == "prepare":
         print(start(args.case, inject=args.inject, file_tools=args.file_tools)[0])
     elif args.action == "checkpoint":
-        with (args.path / "first.json").open("x") as file:
-            json.dump(snapshot(args.path / "project"), file)
+        repo = args.path / "project"
+        state = json.loads((args.path / "session.json").read_text())
+        if state["case"].startswith("ship."):
+            try:
+                checkpoint_delivery(args.path)
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
+        else:
+            with (args.path / "first.json").open("x") as file:
+                json.dump(snapshot(repo), file)
     elif args.action == "check":
         return check(args.path, args)
     elif args.action == "report":

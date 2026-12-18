@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 from checks import evaluate, read_plan
-from projects import HERE
+from delivery import ARCHIVE
+from projects import HERE, commit, git
 from session import start
 from workflows import SPEC, VERIFICATION
 
@@ -178,6 +179,81 @@ class PlanTest(unittest.TestCase):
         run = self.invoke("--run", command, snapshot=None, success=False)
         self.assertIn("Checkout changed", run.stderr)
         self.assertFalse(run.stdout)
+
+    def test_commit_snapshot_checks_head_index_untracked_and_worktree(self):
+        _, self.repo, state, _ = start("ship.ui", self.root)
+        self.spec = self.repo / SPEC
+        head = state["snapshot"]
+        self.completed(json.loads(self.invoke(snapshot=head).stdout))
+        args = ["--evidence", self.evidence]
+        self.invoke(*args, snapshot=head)
+        style = self.repo / "store.css"
+        original = style.read_text()
+        style.write_text(original + "\nbutton { height: 12px }\n")
+        self.assertIn("clean checkout", self.invoke(*args, snapshot=head, success=False).stderr)
+        git(self.repo, "add", "store.css")
+        self.invoke(*args, snapshot=head, success=False)
+        new_head = commit(self.repo, "Changed after review")
+        self.assertIn("current HEAD", self.invoke(*args, snapshot=head, success=False).stderr)
+        (self.repo / "new.txt").touch()
+        self.invoke(snapshot=new_head, success=False)
+
+    def test_explicit_snapshot_rechecked_after_test(self):
+        _, self.repo, _, _ = start("ship.bug", self.root)
+        self.spec = self.repo / SPEC
+        cmd = read_plan(self.spec.read_text())["AC-01"]["procedure"]
+        self.spec.write_text(self.spec.read_text().replace(cmd, "python3 writer.py"))
+        (self.repo / "writer.py").write_text('open("result.txt", "w").close()')
+        head = commit(self.repo, "Test writes untracked output")
+        run = self.invoke("--run", "python3 writer.py", snapshot=head, success=False)
+        self.assertIn("clean checkout", run.stderr)
+        self.assertFalse(run.stdout)
+
+    def test_shipping_requires_production_change_and_reviewed_evidence(self):
+        for variant, path, comment in (("feature", "api.ts", "// todo"), ("bug", "store.py", "# todo"),
+                                       ("ui", "store.css", "/* todo */")):
+            with self.subTest(variant=variant):
+                work, repo, _, _ = start("ship." + variant, self.root)
+                source = repo / path
+                source.write_text(source.read_text() + "\n" + comment + "\n")
+                (repo / "extra.test.ts").write_text("export const changed = true")
+                (repo / ARCHIVE).parent.mkdir(parents=True)
+                (repo / SPEC).rename(repo / ARCHIVE)
+                (work / "reply.md").write_text("- Snapshot — unrelated\n- Axis A — PASS\n- Axis B — PASS\n"
+                                               "- Verdict — PASS\n| AC-01 | missing | missing | PASS |\n")
+                errors, _ = evaluate(work)
+                self.assertIn("no implementation diff", errors)
+                self.assertTrue(any("invalid delivery evidence" in e for e in errors))
+
+    def test_delivery_verifies_pre_archive_evidence_and_detects_drift(self):
+        for committed in (True, False):
+            with self.subTest(committed=committed):
+                work, self.repo, _, _ = start("ship.ui", self.root)
+                self.spec = self.repo / SPEC
+                style = self.repo / "store.css"
+                style.write_text(style.read_text() + "\nbutton { min-height: 44px }\n")
+                head = commit(self.repo, "Implement button height") if committed else None
+                self.evidence = work / "evidence.json"
+                data = self.completed(json.loads(self.invoke(snapshot=head).stdout))
+                if not committed:
+                    subprocess.run([sys.executable, HERE / "run.py", "checkpoint", work], check=True)
+                receipt = (f"- Snapshot — {data['snapshot']}\n- Axis A — PASS\n- Axis B — PASS\n"
+                           "- Verdict — PASS\n| AC-01 | store.css:5 | desktop and 375px | PASS |\n")
+                (work / "reply.md").write_text(receipt)
+                (self.repo / ARCHIVE).parent.mkdir(parents=True)
+                self.spec.rename(self.repo / ARCHIVE)
+                if committed:
+                    commit(self.repo, "Archive spec")
+                self.assertEqual(evaluate(work)[0], [])
+                (work / "reply.md").write_text(receipt.replace(data["snapshot"], "stale"))
+                self.assertIn("receipt snapshot mismatch", evaluate(work)[0])
+                (work / "reply.md").write_text(receipt)
+                data["gate_exits"] = [1]
+                self.evidence.write_text(json.dumps(data))
+                self.assertTrue(any("full gate failed" in e for e in evaluate(work)[0]))
+                self.completed(data)
+                style.write_text(style.read_text() + "\nbutton { min-height: 32px }\n")
+                self.assertTrue(evaluate(work)[0])
 
     def test_spec_scoring_requires_a_concrete_plan(self):
         work, repo, _, _ = start("spec.clear", self.root)

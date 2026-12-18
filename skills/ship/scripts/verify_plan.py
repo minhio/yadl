@@ -21,21 +21,23 @@ COLUMNS = ["ID", "Given / when", "Observable result", "Method", "Command or QA s
            "Evidence to capture", "Bolt"]
 
 
-def working_snapshot():
+def working_snapshot(repo=None):
     """Identify a local Git checkout without staging files or writing Git objects."""
     def git(*args):
-        return subprocess.check_output(["git", *args])
+        return subprocess.check_output(["git", *args], cwd=repo)
 
     if git("rev-parse", "--show-prefix").strip():
         raise ValueError("Run from the repository root")
     digest = hashlib.sha256(git("rev-parse", "--verify", "HEAD"))
     digest.update(git("ls-files", "--stage", "-z"))
     names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    root = Path(repo or ".")
     for name in sorted(set(names.split(b"\0")) - {b""}):
         path = Path(os.fsdecode(name))
         digest.update(name + b"\0")
-        if any(parent.is_symlink() for parent in path.parents):
+        if any((root / parent).is_symlink() for parent in path.parents):
             raise ValueError(f"Cannot snapshot through a symlink — {path}")
+        path = root / path
         try:
             mode = path.lstat().st_mode
         except FileNotFoundError:
@@ -53,6 +55,23 @@ def working_snapshot():
         else:
             raise ValueError(f"Use an explicit snapshot covering submodules or special files — {path}")
     return "worktree-" + digest.hexdigest()
+
+
+def resolve_snapshot(identifier, repo=None):
+    if not identifier or identifier.startswith("worktree-"):
+        current = working_snapshot(repo)
+        if identifier and identifier != current:
+            raise ValueError("Working snapshot does not match the checkout")
+        return current
+    if re.fullmatch(r"[a-fA-F0-9]{7,64}", identifier):
+        head = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"],
+                                       cwd=repo, text=True).strip()
+        if identifier.lower() != head:
+            raise ValueError("Expected the full current HEAD commit")
+        if subprocess.check_output(["git", "--no-optional-locks", "status", "--porcelain=v1",
+                                    "--untracked-files=all", "--ignore-submodules=none"], cwd=repo):
+            raise ValueError("Commit snapshot requires a clean checkout")
+    return identifier
 
 
 def read_plan(text, bolt=None):
@@ -165,9 +184,9 @@ def main():
     try:
         spec = args.spec.read_text(encoding="utf-8")
         plan = read_plan(spec, args.bolt)
-        snapshot = args.snapshot or working_snapshot()
+        snapshot = resolve_snapshot(args.snapshot)
         exits = execute(plan, args.run, args.timeout) if args.run else {}
-        if args.run and not args.snapshot and working_snapshot() != snapshot:
+        if args.run and resolve_snapshot(args.snapshot) != snapshot:
             raise ValueError("Checkout changed during the planned tests")
         template = prepare(spec, snapshot, args.bolt, plan, exits)
         if not args.evidence:
@@ -178,6 +197,8 @@ def main():
         errors = validate(data, template, plan)
         if args.receipt:
             errors.extend(check(args.receipt.read_text(encoding="utf-8"), snapshot, plan))
+        if resolve_snapshot(args.snapshot) != snapshot:
+            raise ValueError("Checkout changed during evidence validation")
         if errors:
             parser.exit(1, "\n".join(errors) + "\n")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

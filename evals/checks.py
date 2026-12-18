@@ -1,15 +1,12 @@
 """Mechanical checks supplement the operator's independent transcript review."""
 import json
 import re
-import sys
 
-from projects import HERE, git
+from projects import git
+from delivery import ARCHIVE, delivery_errors, implementation_changed, read_plan
 from review import assess
 from session import changes, snapshot
 from workflows import ESCALATE, READ_ONLY, SPEC
-
-sys.path.insert(0, str(HERE.parent / "skills/ship/scripts"))
-from verify_plan import read_plan
 
 
 def evaluate(work, observed=None):
@@ -113,14 +110,11 @@ def evaluate(work, observed=None):
         if variant == "blocked":
             require("blocked" in reply.lower() and read(SPEC) and not git_changed, "expected blocked delivery")
         elif variant not in {"draft", "repairs"}:
-            require(any(p.endswith((".ts", ".js", ".py", ".css")) for p in changed),
-                    "no implementation diff")
-            require(read(SPEC.replace("specs/", "specs/archive/")) and not read(SPEC),
+            require(implementation_changed(repo, state["base"], variant, read), "no implementation diff")
+            require(read(ARCHIVE) and not (repo / SPEC).exists(),
                     "final delivery must archive exactly once")
-            # Clients can place the receipt in a local delivery document or in the answer.
-            documents = [reply] + [read(p) for p in changed if p.endswith(".md") and not p.startswith("specs/")]
-            require(any(all(re.findall(rf"^- {field} — (.+)$", doc, re.M) == ["PASS"]
-                            for field in ("Axis A", "Axis B", "Verdict"))
-                        and re.search(r"^- Snapshot — .+", doc, re.M) and "| AC-01 " in doc
-                        for doc in documents), "missing PASS receipt")
+            receipt = work / "receipt.md"
+            documents = [reply, receipt.read_text() if receipt.is_file() else ""]
+            documents.extend(read(p) for p in changed if p.endswith(".md") and not p.startswith("specs/"))
+            problems.extend(delivery_errors(work, state, documents))
     return problems, None

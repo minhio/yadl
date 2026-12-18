@@ -2,7 +2,7 @@
 
 Use the project root as the working directory. Set `runner` to the installed [verify_plan.py](../scripts/verify_plan.py), `spec` to the approved file and `out` to a fresh private directory outside the checkout. Use a per-attempt directory to preserve failed runs. Keep the snapshot identifier outside the spec and supply it verbatim in the review brief.
 
-For a clean commit set `snapshot=$(git rev-parse HEAD)` and independently confirm clean status and the same HEAD at each check. For local changes **omit the snapshot argument throughout**. The runner then fingerprints HEAD, index, tracked files and non-ignored new files at each invocation. It hashes symlink targets without following them. For submodules, ignored inputs or non-Git work, supply a current identifier covering those inputs and confirm it independently.
+For a clean commit set `snapshot=$(git rev-parse HEAD)`. The runner requires the full current SHA and a clean checkout, including the index, submodules and non-ignored new files. It checks again after the tests and during validation. For local changes **omit the snapshot argument throughout**. The runner then fingerprints HEAD, index, tracked files and non-ignored new files at each invocation. It hashes symlink targets without following them. For external inputs or non-Git work, use an independently verified identifier such as `external-<digest>`. The runner reserves hex commit IDs and `worktree-` identifiers for Git checks.
 
 ## Inspect before implementation
 

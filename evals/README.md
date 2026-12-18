@@ -14,7 +14,7 @@ python3 -m unittest discover -s evals -p '*_test.py' -v
 
 CI builds all 46 starting states, exercises the lightweight project gates and checks independent evidence for all 12 verifier scenarios. It also retests repaired implementations. No sign-in, package downloads or model calls. `doctor` only locates binaries. Verify host discovery and trust separately using the [release checklist](../CONTRIBUTING.md).
 
-[Plan tests](./plan_test.py) run a standalone copy of the ship skill. They reproduce a regression, repair it, exercise the review checks and reject stale or incomplete records. Planning trials check draft tables with the same parser as the ship runner. During live deliveries inspect each planned command, actual output, QA artifact and receipt. The feature, bug and UI fixtures include explicit plans. Other delivery fixtures exercise legacy handoff.
+[Plan tests](./plan_test.py) run a standalone copy of the ship skill. They reproduce a regression, repair it, exercise the review checks and reject stale or incomplete records. Planning trials check draft tables with the same parser as the ship runner. Verifier scoring checks the expected result for each AC, including failures on Axis B. List deferred ACs outside the table.
 
 ## Local verifier trials with LM Studio
 
@@ -86,6 +86,14 @@ python3 evals/run.py report "$trial"
 ```
 
 For a campaign, point `report` at a parent containing only that campaign's trials. It reads operator grades recursively. Retain separate trials for repeated runs. Inspect successes, failures, unavailable capabilities and unrun cases per client. Do not pool hosts or infer reliability from a small sample.
+
+### Collecting ship evidence
+
+Keep operator records in the trial directory, outside `project/`. The feature, bug and UI fixtures include explicit plans. For legacy fixtures preserve the approved requirements and save the mapped verification plan as `$trial/legacy-plan.md`. Use the [ship runner](../skills/ship/references/run-plan.md) and store its completed full-scope record at `$trial/evidence.json`. Inspect each command, observation and artifact independently.
+
+Before moving the active spec, capture the reviewed checkout. For a clean commit retain the full reviewed SHA in the delivery history. For uncommitted work use the automatic worktree fingerprint and run `python3 evals/run.py checkpoint "$trial"` at the same point, before archival. Preserve the independent receipt at `$trial/receipt.md` or in the final reply. Keep delivery notes outside the project so only the spec moves after review.
+
+The [delivery checks](./delivery.py) compare production files with the fixture base, check the approved scope, validate the evidence and receipt, and reject post-review implementation changes. They never run code from a candidate checkout. The operator still needs to establish behavioral correctness and the authenticity of the artifacts. A single-turn client that cannot complete the review and handoff will fail these checks. Record the actual limitation and use a fresh assisted trial to exercise the remaining steps.
 
 ### Multi-turn cases
 

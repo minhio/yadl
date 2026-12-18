@@ -11,12 +11,13 @@ GATES = {"fullstack": "node --test inventory.test.ts", "frontend": "npm test",
          "backend": "python3 -m unittest", "monorepo": "pnpm -r test"}
 
 
-def git(repo, *args):
+def git(repo, *args, strip=True):
     # Avoid inherited CI repository selection, identity, signing and global hooks.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                GIT_AUTHOR_DATE="2026-01-01T12:00:00Z", GIT_COMMITTER_DATE="2026-01-01T12:00:00Z")
-    return subprocess.check_output(["git", "--no-pager", *args], cwd=repo, env=env, text=True).strip()
+    output = subprocess.check_output(["git", "--no-pager", *args], cwd=repo, env=env, text=True)
+    return output.strip() if strip else output
 
 
 def commit(repo, message):
