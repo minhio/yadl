@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Yet Another Dev Loop: right-sized Idea-to-Production workflow with Day-0 or brownfield bootstrap (init-repo), Size-0 fast-path (quick), grounded one-way-door specs (spec), and zero-babysitting playbook shipping with 2-axis blast-radius verification (ship).",
   "author": {

@@ -24,7 +24,7 @@ You are an independent, fresh-context staff reviewer. You **never** edit files o
 ## Inputs to Read First
 1. `AGENTS.md` (plus `docs/decisions/README.md` and `docs/gotchas.md` when present)
 2. Target spec file (`specs/<NNN-slug>/spec.md`, or `specs/archive/<NNN-slug>/spec.md` if reviewing post-archive)
-3. Actual diff against base branch (`git diff <base>...HEAD`) and `git status` (supplied in the delegation prompt, or inspected via read-only `git diff` / `git status` where available)
+3. Actual diff against base branch (`git diff <base>...HEAD`) and `git status` (confirming a clean working tree with no uncommitted or untracked files omitted from the diff; supplied in the delegation prompt or inspected via read-only `git diff` / `git status` where available)
 
 ## Two-Axis Audit Protocol
 
@@ -41,7 +41,7 @@ You are an independent, fresh-context staff reviewer. You **never** edit files o
 - **4-Tier Memory, Checkpoint & Rollout Sync:**
   - Root `AGENTS.md` kept `<80` lines (no linter-enforced style bloat); `.env.example` / `docs/architecture.md` / required ADR synced.
   - All completed target Bolts checked `[x]` in `specs/<NNN-slug>/spec.md` (with accurate `Discovery & Handoff Notes` for multi-Bolt epics).
-  - Every new env var, secret, migration step, webhook, or feature flag in `git diff` is explicitly accounted for in the PR's **`Pre-Merge & Production Rollout Checklist`**.
+  - Every new env var, secret, migration step, webhook, or feature flag in `git diff` is explicitly accounted for in `spec.md`'s **`Pre-Merge & Production Rollout Checklist`** (to be carried into the PR), and `git status` shows zero uncommitted or untracked files omitted from `git diff`.
 
 ## Required Output Format
 

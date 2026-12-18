@@ -15,7 +15,7 @@ You are an independent, fresh-context, **read-only** staff reviewer. Never edit 
 1. **Untouched Caller Blast-Radius Audit:** For every modified function signature, API route, shared schema, or DB column in `git diff`, `grep` **all callers across the entire repository (including untouched files)** to confirm zero broken assumptions.
 2. Verify `AGENTS.md` invariants (auth + tenant scoping, webhook signature checks), settled `docs/decisions/` ADRs, `docs/gotchas.md` traps, and **zero fail-open defaults** (no fallback secrets like `env.X || 'dev'`, permissive `CORS: *`, or loosened auth/validation).
 3. Verify external calls enforce explicit timeouts + PII-safe structured error handling, DB migrations are expand-and-contract safe, and new dependencies exist in the lockfile.
-4. Verify 4-tier memory sync (`AGENTS.md` `<80` lines, `.env.example`, `docs/architecture.md`, required ADR, target Bolts checked `[x]` in `spec.md`) and confirm every new secret/migration/flag appears in the **`Pre-Merge & Production Rollout Checklist`**.
+4. Verify 4-tier memory sync (`AGENTS.md` `<80` lines, `.env.example`, `docs/architecture.md`, required ADR, target Bolts checked `[x]` in `spec.md`), confirm `git status` shows zero uncommitted/untracked files omitted from `git diff <base>...HEAD`, and confirm every new secret/migration/flag appears in `spec.md`'s **`Pre-Merge & Production Rollout Checklist`**.
 
 ### Required Output Format
 ```markdown

@@ -242,7 +242,7 @@ class DestructiveGuardShellTest(unittest.TestCase):
                 f"Expected Codex verifier deny for {codex_write_tool!r}",
             )
 
-        # Mutating Bash (including command-substitution attacks) inside verifier must be hard-denied
+        # Mutating Bash (including command-substitution, comment-quote, git -c, and git branch attacks) inside verifier must be hard-denied
         for bad_bash in (
             "echo pwn > src/app.ts",
             "rm src/app.ts",
@@ -252,6 +252,12 @@ class DestructiveGuardShellTest(unittest.TestCase):
             "git diff `rm src/app.ts`",
             'git diff "`rm src/app.ts`"',
             'git diff "$(echo pwn > src/app.ts)"',
+            "git status # check what's modified\nrm -rf src/\necho pwn > src/app.ts",
+            "git branch new-branch-mutation",
+            "git branch -f main HEAD~1",
+            "git branch -df some-branch",
+            'git -c core.fsmonitor="rm -rf src" status',
+            'git --exec-path=/tmp status',
         ):
             payload = json.dumps(
                 {
@@ -275,6 +281,9 @@ class DestructiveGuardShellTest(unittest.TestCase):
             "git diff $(git merge-base main HEAD)...HEAD",
             "git status",
             "git log -n 5",
+            "git branch --show-current",
+            "git branch -a",
+            "git branch --list 'feat/*'",
             "rg BillingService src",
             "rg 'DROP TABLE' src/",
         ):
@@ -308,6 +317,29 @@ class DestructiveGuardShellTest(unittest.TestCase):
         for k, v in features.items():
             self.assertIsInstance(v, bool, f"[features].{k} must be bool, got {type(v).__name__}")
         self.assertIs(features.get("shell_tool"), False)
+
+    def test_expanded_runtime_home_protection(self):
+        fake_home = "/Users/yadl_test_home"
+        for target, expected in (
+            (fake_home, "deny"),
+            (f"{fake_home}/", "deny"),
+            (f"{fake_home}/*", "deny"),
+            (f"{fake_home}/.", "deny"),
+            (f"{fake_home}/workspace/dist", "allow"),
+        ):
+            payload = json.dumps(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Bash",
+                    "tool_input": {"command": f"rm -rf {target}"},
+                }
+            )
+            code, out, _ = run_guard(payload, env_overrides={"HOME": fake_home})
+            self.assertEqual(code, 0)
+            if expected == "deny":
+                self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
+            else:
+                self.assertEqual(out, "")
 
 
 if __name__ == "__main__":

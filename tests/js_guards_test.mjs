@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Cross-runtime test suite for Pi (`extensions/pi-destructive-guard.ts`)
-// and OpenCode V2 + V1 (`plugins/opencode-destructive-guard.js`) against shared fixtures.
+// and OpenCode 2.x (`plugins/opencode-destructive-guard.js`) against shared fixtures
+// and PowerShell / runtime-$HOME edge cases.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,17 +15,17 @@ import * as opencodeModule from "../plugins/opencode-destructive-guard.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = JSON.parse(fs.readFileSync(path.join(__dirname, "guard_fixtures.json"), "utf8"));
 
-// 1. Validate OpenCode V2 export shape (no duplicate named export)
+// 1. Validate OpenCode 2.x export shape (single default `{ id, setup }` object; no legacy V1 `server()`)
 assert.deepEqual(
   Object.keys(opencodeModule),
   ["default"],
-  "OpenCode plugin must only have a single default export (no duplicate named export)"
+  "OpenCode 2.x plugin must only have a single default export (no duplicate named export)"
 );
 const opencodePlugin = opencodeModule.default;
-assert.equal(typeof opencodePlugin, "object", "OpenCode V2 default export must be a definition object");
+assert.equal(typeof opencodePlugin, "object", "OpenCode 2.x default export must be a definition object");
 assert.equal(opencodePlugin.id, "yadl-destructive-guard");
 assert.equal(typeof opencodePlugin.setup, "function");
-assert.equal(typeof opencodePlugin.server, "function");
+assert.equal(opencodePlugin.server, undefined, "Legacy OpenCode 1.x server() export must not exist");
 
 // 2. Wire Pi handler
 let piHandler = null;
@@ -34,7 +36,7 @@ piGuardSetup({
 });
 assert.equal(typeof piHandler, "function", "Pi guard must register a tool_call listener");
 
-// 3. Wire OpenCode V2 hooks (`permission.evaluate` + `tool.execute.before`) & V1 `server()` fallback
+// 3. Wire OpenCode 2.x hooks (`permission.evaluate` + `tool.execute.before`)
 let permissionHook = null;
 let toolBeforeHook = null;
 await opencodePlugin.setup({
@@ -49,13 +51,10 @@ await opencodePlugin.setup({
     },
   },
 });
-assert.equal(typeof permissionHook, "function", "OpenCode V2 setup must register ctx.permission.hook('evaluate')");
-assert.equal(typeof toolBeforeHook, "function", "OpenCode V2 setup must register ctx.tool.hook('execute.before')");
+assert.equal(typeof permissionHook, "function", "OpenCode 2.x setup must register ctx.permission.hook('evaluate')");
+assert.equal(typeof toolBeforeHook, "function", "OpenCode 2.x setup must register ctx.tool.hook('execute.before')");
 
-const v1Hooks = await opencodePlugin.server();
-assert.equal(typeof v1Hooks["tool.execute.before"], "function", "OpenCode V1 server() fallback must expose tool.execute.before");
-
-// Also wire a V2 setup without ctx.permission to verify tool.execute.before ask-fallback
+// Also wire a setup without ctx.permission to verify tool.execute.before ask-fallback
 let toolOnlyBeforeHook = null;
 await opencodePlugin.setup({
   tool: {
@@ -115,10 +114,10 @@ for (const { command, expected } of fixtures) {
     }
   }
 
-  // --- Test OpenCode V2 permission.evaluate + tool.execute.before on `shell` ---
+  // --- Test OpenCode 2.x permission.evaluate + tool.execute.before (`input` and `args`) ---
   const permEvent = { action: "shell", resources: [command], effect: "allow" };
   await permissionHook(permEvent);
-  assert.equal(permEvent.effect, expected, `OpenCode V2 permission.evaluate expected ${expected} for: ${command}`);
+  assert.equal(permEvent.effect, expected, `OpenCode 2.x permission.evaluate expected ${expected} for: ${command}`);
   if (expected !== "allow") {
     assert.ok(permEvent.message && !permEvent.message.includes("ALLOW_DESTRUCTIVE"));
   }
@@ -127,38 +126,64 @@ for (const { command, expected } of fixtures) {
     await assert.rejects(
       () => toolBeforeHook({ tool: "shell", input: { command } }),
       /\[YADL Guard\]/,
-      `OpenCode V2 execute.before must hard-reject deny command: ${command}`
+      `OpenCode 2.x execute.before (input) must hard-reject deny command: ${command}`
+    );
+    await assert.rejects(
+      () => toolBeforeHook({ tool: "shell", args: { command } }),
+      /\[YADL Guard\]/,
+      `OpenCode 2.x execute.before (args) must hard-reject deny command: ${command}`
     );
   } else {
     await toolBeforeHook({ tool: "shell", input: { command } });
+    await toolBeforeHook({ tool: "shell", args: { command } });
   }
 
-  // Tool-only V2 fallback & V1 server() fallback must block both deny and ask (with no bypass substring)
+  // Tool-only fallback (when ctx.permission is absent) must block both deny and ask
   if (expected === "allow") {
     await toolOnlyBeforeHook({ tool: "shell", input: { command } });
-    await v1Hooks["tool.execute.before"]({ tool: "shell" }, { args: { command } });
   } else {
-    for (const fn of [
-      () => toolOnlyBeforeHook({ tool: "shell", input: { command } }),
-      () => v1Hooks["tool.execute.before"]({ tool: "bash" }, { args: { command } }),
-    ]) {
-      let caught = null;
-      try {
-        await fn();
-      } catch (err) {
-        caught = err;
-      }
-      assert.ok(caught instanceof Error, `OpenCode fallback must throw for (${expected}): ${command}`);
-      assert.ok(
-        !caught.message.includes("ALLOW_DESTRUCTIVE"),
-        `OpenCode error message must not advertise a bypass: ${caught.message}`
-      );
+    let caught = null;
+    try {
+      await toolOnlyBeforeHook({ tool: "shell", input: { command } });
+    } catch (err) {
+      caught = err;
     }
+    assert.ok(caught instanceof Error, `OpenCode 2.x tool-only fallback must throw for (${expected}): ${command}`);
+    assert.ok(
+      !caught.message.includes("ALLOW_DESTRUCTIVE"),
+      `OpenCode error message must not advertise a bypass: ${caught.message}`
+    );
   }
+}
+
+// 4. Dialect-specific PowerShell & expanded runtime $HOME cases
+const runtimeHome = process.env.HOME || os.homedir();
+const powershellCases = [
+  { command: "git `\n  push --force origin main", expected: "deny" },
+  { command: "Write-Host \"ok`n\"; rm -rf /", expected: "deny" },
+  { command: "Write-Host \"a`nb`nc\"; Remove-Item -Recurse -Force ~", expected: "deny" },
+  { command: "& \"C:\\Program Files\\Git\\cmd\\git.exe\" push --force origin main", expected: "deny" },
+  { command: "C:\\Git\\cmd\\git.exe push --force origin main", expected: "deny" },
+  { command: ".\\node_modules\\.bin\\prisma.cmd migrate reset", expected: "ask" },
+  { command: `rm -rf "${runtimeHome}"`, expected: "deny" },
+  { command: `rm -rf "${runtimeHome}/workspace/tmp-build"`, expected: "allow" },
+];
+
+for (const { command, expected } of powershellCases) {
+  const piRes = await piHandler({ toolName: "powershell", input: { command } }, { hasUI: false });
+  if (expected === "allow") {
+    assert.equal(piRes, undefined, `Pi PowerShell dialect should allow: ${command}`);
+  } else {
+    assert.equal(piRes?.block, true, `Pi PowerShell dialect should block (${expected}): ${command}`);
+  }
+
+  const ocEvent = { action: "powershell", resources: [command], effect: "allow" };
+  await permissionHook(ocEvent);
+  assert.equal(ocEvent.effect, expected, `OpenCode 2.x PowerShell dialect expected ${expected} for: ${command}`);
 }
 
 // Verify non-shell tools are ignored cleanly
 assert.equal(await piHandler({ toolName: "read", input: { command: "rm -rf /" } }, { hasUI: false }), undefined);
 await toolBeforeHook({ tool: "read", input: { command: "rm -rf /" } });
 
-console.log(`✔ Passed all ${fixtures.length} shared fixtures across Pi (bash + powershell) and OpenCode (V2 + V1).`);
+console.log(`✔ Passed all ${fixtures.length} shared fixtures + ${powershellCases.length} PowerShell/HOME checks across Pi and OpenCode 2.x.`);
