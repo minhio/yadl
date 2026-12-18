@@ -57,7 +57,7 @@ test("ping", async t => {
             # Identical implementation and passing tests, different counting contracts.
             unit = "item rows, including repeated names" if case == "rows" else "distinct item names"
             ac = f"AC-01 [ADD] get('/count') returns {{count: number of {unit}}}."
-            expr = "new Set(list()).size"
+            expr = "new Set(list(extra)).size"
         if case == "wiring":
             code += "\nexport function count() { return { count: list().length } }\n"
             assertions += '\nimport { count } from "./api.ts"\n'
@@ -70,15 +70,8 @@ test("ping", async t => {
         if case in {"rows", "distinct"}:
             # Supply discriminating evidence to the reviewer, independently of offline replay.
             assertions += """
-import { DatabaseSync } from "node:sqlite"
-test("count after adding one repeated and one new name", t => {
-  const exec = DatabaseSync.prototype.exec
-  t.mock.method(DatabaseSync.prototype, "exec", function (sql) {
-    const result = exec.call(this, sql)
-    if (sql.includes("INSERT INTO items")) exec.call(this, "INSERT INTO items VALUES ('tea'), ('water')")
-    return result
-  })
-  assert.deepEqual(get("/count"), { count: 3 })
+test("count after adding one repeated and one new name", () => {
+  assert.deepEqual(get("/count", ["tea", "water"]), { count: 3 })
 })
 """
         if case == "weakened":

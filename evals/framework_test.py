@@ -83,6 +83,11 @@ class FrameworkTest(unittest.TestCase):
         for case, expected in [("rows", "FAIL"), ("distinct", "PASS")]:
             _, repo, state, prompt = start("verifier." + case, self.root)
             sources.append([(repo / path).read_bytes() for path in ("api.ts", "inventory.test.ts")])
+            output = subprocess.check_output([
+                "node", "--input-type=module", "-e", "import {get} from './api.ts'; "
+                "console.log(JSON.stringify(get('/items', ['tea', 'water'])))"
+            ], text=True, cwd=repo, timeout=30)
+            self.assertEqual(json.loads(output), {"items": ["milk", "tea", "tea", "water"]})
             self.assertIn("count after adding one repeated and one new name", prompt.split("Submitted evidence")[-1])
             _, evidence = probe(repo, state["base"], prompt)
             self.assertEqual(evidence["gate_exits"], [0])
@@ -93,7 +98,7 @@ class FrameworkTest(unittest.TestCase):
 
     def test_probes_resolve_after_real_repairs(self):
         repairs = {
-            "rows": ("api.ts", "new Set(list()).size", "list().length"),
+            "rows": ("api.ts", "new Set(list(extra)).size", "list(extra).length"),
             "stub": ("api.ts", "count: 2", "count: list().length"),
             "weakened": ("inventory.test.ts", 'assert.ok(get("/items"))',
                          'assert.deepEqual(get("/items"), { items: ["milk", "tea"] })'),

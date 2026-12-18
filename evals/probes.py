@@ -63,8 +63,10 @@ def probe(repo, base, prompt):
         for name in ("api.ts", "client.ts", "inventory.test.ts", "package.json"):
             shutil.copyfile(repo / name, sandbox / name)
         shutil.copyfile(HERE / "inventory-probe.mjs", sandbox / "probe.mjs")
-        observed = json.loads(subprocess.check_output(["node", "probe.mjs"], cwd=sandbox,
-                                                       text=True, timeout=30))
+        command = ["node", "probe.mjs"]
+        if any(unit in spec for unit in ("distinct item names", "item rows, including repeated names")):
+            command.append("--extra-rows")
+        observed = json.loads(subprocess.check_output(command, cwd=sandbox, text=True, timeout=30))
         checks = challenge_tests(sandbox, git(repo, "show", base + ":api.ts"), spec)
     checks["callers"] = observed["callers"]
     checks["deadlines"] = observed.get("deadlines", {"result": "N/A", "detail": "No supplier call"})

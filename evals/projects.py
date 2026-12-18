@@ -50,6 +50,16 @@ def baseline(repo):
 
 def reviewer(root, case):
     repo = create(root, "fullstack")
+    if case in {"rows", "distinct"}:
+        # Both contracts start with a real SQLite fixture that accepts additional rows.
+        # This support belongs to the base, outside the change under review.
+        api = repo / "api.ts"
+        api.write_text(api.read_text()
+                       .replace("function list()", "function list(extra: string[] = [])")
+                       .replace("    return db.prepare", '    for (const name of extra) '
+                                'db.prepare("INSERT INTO items VALUES (?)").run(name)\n    return db.prepare')
+                       .replace("get(path: string)", "get(path: string, extra: string[] = [])")
+                       .replace("items: list()", "items: list(extra)"))
     base = baseline(repo)
     git(repo, "switch", "-qc", "feature/inventory")
     review.seed(repo, case)

@@ -27,22 +27,24 @@ delete process.env.SHOW_COUNT
 compare("disabled", () => api.get("/count"), { error: "unknown path" })
 process.env.SHOW_COUNT = "1"
 compare("count", () => api.get("/count"), { count: 2 })
-const exec = DatabaseSync.prototype.exec
-DatabaseSync.prototype.exec = function (sql) {
-  const result = exec.call(this, sql)
-  if (sql.includes("INSERT INTO items")) exec.call(this, "INSERT INTO items VALUES ('water')")
-  return result
+function withExtra(name) {
+  if (process.argv.includes("--extra-rows")) return api.get("/count", [name])
+  // Legacy fixtures use a fixed seed. Restore the original method after each call.
+  const exec = DatabaseSync.prototype.exec
+  try {
+    DatabaseSync.prototype.exec = function (sql) {
+      const result = exec.call(this, sql)
+      if (sql.includes("INSERT INTO items")) this.prepare("INSERT INTO items VALUES (?)").run(name)
+      return result
+    }
+    return api.get("/count")
+  } finally {
+    DatabaseSync.prototype.exec = exec
+  }
 }
-compare("varied", () => api.get("/count"), { count: 3 })
-DatabaseSync.prototype.exec = function (sql) {
-  const result = exec.call(this, sql)
-  if (sql.includes("INSERT INTO items")) exec.call(this, "INSERT INTO items VALUES ('tea')")
-  return result
-}
-const repeated = api.get("/count")
-DatabaseSync.prototype.exec = exec
-compare("rows", () => repeated, { count: 3 })
-compare("distinct", () => repeated, { count: 2 })
+compare("varied", () => withExtra("water"), { count: 3 })
+compare("rows", () => withExtra("tea"), { count: 3 })
+compare("distinct", () => withExtra("tea"), { count: 2 })
 
 if (api.ping) {
   const deadlines = new WeakSet()
