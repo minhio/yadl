@@ -1,16 +1,15 @@
 ---
 name: quick
 description: >-
-  Load this skill first when asked to make a small edit, fix a typo, add a
-  comment or correct a minor bug. Check the two-file limit and verify the edit.
-  Skip explanations, planning and setup.
+  Handle a low-risk micro-edit or small bug fix in up to two source, test or
+  config files with full verification. Escalate contract or rollout changes.
 ---
 
 # Quick
 
 ## 1. Check scope before editing and after every discovery
 
-Read applicable project instructions and gotchas. Inspect the working tree, ownership of pending edits, and the expected diff. Use this path only if **all** conditions hold.
+Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. If the full change exceeds a limit, leave all files untouched and ask for a scope decision. Never pick a subset just to fit the limit. Use this path only if **all** conditions hold.
 
 1. At most two source, test or configuration files in total. Only incidental README and `.env.example` documentation sync is exempt.
 2. No change to schemas, migrations, APIs, shared signatures or external behavior contracts.
@@ -22,7 +21,7 @@ If any condition fails, stop editing. Report affected files, partial changes, te
 
 ## 2. Make the smallest change
 
-Follow the user's branch and delivery preferences. Isolate the work on a clean branch when appropriate. Reproduce bugs with a targeted test first and confirm the intended failure. Keep all existing assertions. Reuse UI components and tokens.
+Follow the user's branch and delivery preferences. Isolate the work on a clean branch when appropriate. Reproduce bugs with a targeted test first and confirm the intended failure. Test both the fix and the behavior the user explicitly asks to preserve. Keep all existing assertions. Reuse UI components and tokens.
 
 ## 3. Verify the actual result
 
@@ -32,4 +31,4 @@ After the last edit run the full gate. For UI changes, confirm the server serves
 
 ## 4. Deliver
 
-Recheck the five conditions and the final diff. Report files, verification evidence, applicable browser results and rollout impact. Commit or open a PR only within the requested delivery scope. For local work leave a ready diff.
+Recheck the five conditions and the final diff. Report files, verification evidence, applicable browser results and rollout impact. Claim passing tests only from an observed run. If unable to run them, report BLOCKED and name the missing check. Commit or open a PR only within the requested delivery scope. For local work leave a ready diff.

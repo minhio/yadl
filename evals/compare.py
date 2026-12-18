@@ -5,12 +5,12 @@ import json
 import math
 from pathlib import Path
 
-from experiment import digest
+from experiment import NATIVE_MODES, digest
 
 MATCH = ("mode", "provider", "client", "client_version", "model", "context", "timeout",
          "max_turns", "cases", "repeats")
 IDENTITY = ("snapshot", "fixture_sha256", "task_sha256", "readonly")
-ARMS = {"paired": ("off", "on"), "skill": ("on",), "route": ("native",)}
+ARMS = {"paired": ("off", "on"), "skill": ("on",), **dict.fromkeys(NATIVE_MODES, ("native",))}
 
 
 def read(root):

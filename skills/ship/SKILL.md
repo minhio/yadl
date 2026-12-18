@@ -1,20 +1,21 @@
 ---
 name: ship
 description: >-
-  Load this skill first when asked to implement, build or deliver an approved
-  specification, revision or slice (Bolt). Start by checking approval and scope.
-  Skip requests to explain or summarize.
+  Implement an approved specification or a named Bolt of a multi-PR feature.
+  Verify acceptance criteria, obtain independent review and prepare delivery.
 ---
 
 # Ship a specification
 
 ## 1. Confirm scope and baseline
 
-Read project instructions, target spec, architecture, applicable decisions and gotchas. Locate the approved revision in this checkout. Check for unresolved [TBD] decisions, changed requirements and prior work. Require approval covering the revision and selected scope. An explicit ship request for the identified revision or Bolt counts. Record it if pending. A draft without approval, a stale approval, an ambiguous target or missing spec blocks implementation.
+Read project instructions and the target spec. Before writing anything, compare the current revision and scope with the approval record. An “Approved” heading alone cannot resolve conflicting evidence. If the record covers an older revision, stop with no edits, explain what changed and request approval for the current revision or the approved source. An explicit ship request identifying the current revision or Bolt counts as approval for that scope. Record it if pending.
+
+Read architecture, applicable decisions and gotchas. Check for unresolved [TBD] decisions, changed requirements and prior work. A draft without approval, an ambiguous target or missing spec blocks implementation.
 
 Inspect the [verification plan](./references/run-plan.md) before editing. Reconcile every AC with the approved revision and Bolt. Check the commands, expected observations, prerequisites and permissions. For legacy specs map the approved requirements into a local plan first. Resolve missing scope or ambiguous behavior before proceeding.
 
-Identify the intended PR base and record its commit. Preserve the approved spec when changing branches. Keep unrelated work untouched. If this requires moving uncommitted files, resolve checkout ownership first. Run the baseline gate from project instructions or equivalent CI commands. Record existing failures separately and stop on an unavailable or failing baseline unless the approved bug is the demonstrated cause.
+Identify the intended PR base and record its commit. Preserve the approved spec when changing branches. Keep unrelated work untouched. If this requires moving uncommitted files, resolve checkout ownership first. Run the baseline gate from project instructions or equivalent CI commands. If execution is unavailable, report BLOCKED and stop before writing code or helper scripts. Record existing failures separately and stop on a failing baseline unless the approved bug is the demonstrated cause.
 
 For 10+ planned implementation files, ship one independently testable Bolt per session. Use `<intent>/<NNN-slug>-bolt-<K>` starting with `-bolt-1`. For later Bolts confirm the predecessor is merged into the base or stack directly on its published branch and target it in the PR. Check the predecessor receipt before resuming. Otherwise use the project branch convention for the full spec.
 

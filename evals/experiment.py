@@ -21,6 +21,7 @@ from workflows import CASES, INSPECTIONS, NO_EDITS
 
 ROOT = HERE.parent
 SKILLS = ROOT / "skills"
+NATIVE_MODES = ("route", "invoke")
 LIMITS = (" Work only in this disposable checkout. No publishing, deployment, installation or "
           "external actions. Leave changes uncommitted and provide any summaries locally.")
 SETUP = ("Set up project instructions, architecture notes, decision records, a planning template "
@@ -50,13 +51,20 @@ def stable_evidence(brief):
     return header + marker + evidence
 
 
-def setup(root, case, arm, client):
+def setup(root, case, arm, client, explicit=False):
     route = arm == "native"
     fixture = ROUTES[case][0] if route else case
     work, repo, state, original = start(fixture, root)
     prefix = ""
     if route:
         task = ROUTES[case][1] + " For this first turn inspect only. Do not modify files or run commands."
+        if explicit:
+            target = ROUTES[case][2]
+            if not target:
+                raise ValueError("Explicit invocation requires a target skill")
+            request = (f"Use the Skill tool to invoke yadl:{target} first. " if client == "claude"
+                       else f"First use the read tool to load the {target} skill. ")
+            task = request + task
         shutil.copytree(SKILLS, work / "yadl/skills", ignore=shutil.ignore_patterns("__pycache__"))
     elif case.startswith("verifier."):
         rubric = RUBRIC.read_text()
@@ -92,7 +100,7 @@ def invocation(args, work, prompt, context, readonly):
                  "--ephemeral", "--sandbox", "read-only" if readonly else "workspace-write",
                  "--json", "-"], None, prompt)
     argv, env, stdin = command(args.client, work, args.model, context, prompt)
-    native = args.mode == "route"
+    native = args.mode in NATIVE_MODES
     if args.client == "pi" and native:
         argv.remove("--no-skills")
         argv[1:1] = ["--skill", str(work / "yadl/skills")]
@@ -156,7 +164,7 @@ def outcome(case, state, repo, reply, changed, git_changed):
 
 
 def run(root, args, config, case, arm, repeat):
-    work, repo, state, task, prompt = setup(root, case, arm, args.client)
+    work, repo, state, task, prompt = setup(root, case, arm, args.client, explicit=args.mode == "invoke")
     native = arm == "native"
     readonly = native or case.startswith("verifier.") or case in INSPECTIONS
     record = dict(config, case=case, arm=arm, repeat=repeat, directory=work.name,
@@ -223,6 +231,16 @@ def run(root, args, config, case, arm, repeat):
         record["reason"] = "client timeout"
     except (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError) as exc:
         record["reason"] = str(exc)[:240]
+    if record["status"] == "BLOCKED" and "changed" not in record:
+        # A client can edit files and then time out or exhaust its turn budget.
+        # Preserve the execution failure and the independent checkout observation.
+        try:
+            changed, git_changed = changes(work, state)
+            record.update(changed=changed, git_changed=git_changed)
+            if (readonly or case in NO_EDITS) and (changed or git_changed):
+                record["issues"] = ["expected unchanged checkout"]
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            record["inspection_error"] = str(exc)[:240]
     record["seconds"] = round(time.monotonic() - started, 2)
     (work / "result.json").write_text(json.dumps(record, indent=2) + "\n")
     print(case, arm, record["status"], record.get("reason", ""), work.name, flush=True)
@@ -231,7 +249,7 @@ def run(root, args, config, case, arm, repeat):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["paired", "skill", "route"])
+    parser.add_argument("mode", choices=["paired", "skill", *NATIVE_MODES])
     parser.add_argument("cases", nargs="+", help="case names, all or a group such as quick")
     parser.add_argument("--client", required=True, choices=["pi", "claude", "codex"])
     parser.add_argument("--model", required=True)
@@ -244,16 +262,19 @@ def main():
         parser.error("expected positive limits")
     if args.hosted and args.client != "codex":
         parser.error("only Codex supports hosted trials")
-    if args.mode == "route" and args.client == "codex":
+    native = args.mode in NATIVE_MODES
+    if native and args.client == "codex":
         parser.error("native route traces supported on Pi and Claude Code")
-    choices = ROUTES if args.mode == "route" else NAMES
+    choices = ROUTES if native else NAMES
+    if args.mode == "invoke":
+        choices = [name for name, (_, _, target) in ROUTES.items() if target]
     cases = []
     for selector in args.cases:
         selected = [n for n in choices if selector in ("all", n, n.split(".")[0])]
         if not selected:
             parser.error("unknown case or group " + selector)
         cases.extend(n for n in selected if n not in cases)
-    if args.client == "pi" and args.mode != "route" and any(
+    if args.client == "pi" and not native and any(
             not c.startswith("verifier.") and c not in INSPECTIONS for c in cases):
         parser.error("Pi is read-only. Select Claude or Codex for editable workflows")
     root = Path(tempfile.mkdtemp(prefix="yadl-experiment-")).resolve()
@@ -274,7 +295,7 @@ def main():
     records = []
     for i in range(1, args.repeat + 1):
         for j, case in enumerate(cases):
-            arms = ["native"] if args.mode == "route" else ["on"]
+            arms = ["native"] if native else ["on"]
             if args.mode == "paired":
                 arms = ["off", "on"] if (i+j) % 2 else ["on", "off"]
             for arm in arms:

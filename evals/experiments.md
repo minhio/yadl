@@ -28,6 +28,17 @@ python3 evals/experiment.py route init-repo.2 quick.4 spec.1 ship.4 --client cla
 - A positive requires the expected skill alone. The report groups by expected destination, including cross-topic prompts. It distinguishes missed, wrong and extra skills, false activations on distractors, modified projects and blocked trials. A negative requires no activation. Pi must successfully read the exact installed file. Claude Code must successfully invoke the namespaced Skill tool or read the file. The full catalog must be visible. Missing tools, failed invocations or incomplete evidence block a score. Check the transcript for indirect reads or fallback paths. This measures observable activation in this configuration. Test actual installation and interactive commands separately.
 - Local clients use separate temporary homes with no inherited provider keys. The runner checks the loaded model and context before each invocation. Client restrictions do not isolate the operating system. Use only trusted fixtures. No automatic shell execution of client-generated files occurs in the scorer.
 
+### Diagnose a missed activation
+
+Use `invoke` as a separate control when natural routing fails. It keeps the same project, catalog, read-only limits and trace checks. It prepends a request to invoke the named skill through Claude Code's Skill tool or load it with Pi's read tool. It supplies no skill contents. Choose one positive case per skill for a smoke test or `all` for the 15 prompts with an expected target. Distractors have no target and are excluded.
+
+```sh
+python3 evals/experiment.py invoke init-repo.2 quick.1 spec.1 ship.1 --client pi --model "$model"
+python3 evals/experiment.py invoke init-repo.2 quick.1 spec.1 ship.1 --client claude --model "$model"
+```
+
+If the named request succeeds, the client can load that skill in this configuration. Check missed natural triggers separately. If both fail, inspect tool permissions, catalog names, paths and client errors. Keep explicit results out of the natural selection rate. The comparison command rejects comparisons across modes.
+
 ### Paired task trials
 
 ```sh
@@ -77,7 +88,7 @@ python3 evals/probes.py "$campaign/results.json"
 
 Replay examines only enabled verifier trials in an experiment. A mixed campaign can also contain baseline and workflow results without receipts. Check that defective or unsupported approvals were withheld and each clean control was eligible when run. Replay leaves the model grades unchanged.
 
-Only `REVIEW` accepts an operator observation. Use PASS, FAIL or BLOCKED and cite concrete behavior. Review both sides against the same criteria selected before the experiment. Where possible, inspect outputs without arm labels.
+Only `REVIEW` accepts an operator observation. Use PASS, FAIL or BLOCKED and cite concrete behavior. Review both sides against the same criteria selected before the experiment. Where possible, inspect outputs without arm labels. Inspect `changed`, `git_changed` and any `inspection_error` even when a client stops early. A blocked trial can still have modified the project.
 
 | Task | Common outcome |
 | --- | --- |

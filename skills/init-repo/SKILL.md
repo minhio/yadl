@@ -1,9 +1,8 @@
 ---
 name: init-repo
 description: >-
-  Load this skill first for explicit requests to initialize YADL, inspect YADL
-  readiness or repair YADL setup in a repository. Preserve project rules. Skip
-  application and database initialization.
+  Initialize, inspect or repair a YADL repository, including a new project,
+  existing codebase or monorepo. Use only on explicit request.
 ---
 
 # Initialize, inspect or repair
@@ -12,7 +11,7 @@ description: >-
 
 Identify the requested operation. **Inspect** is read-only. **Initialize** adds missing pieces. **Repair or upgrade** reconciles drift in existing installations. Never initialize automatically from another skill.
 
-Locate the repository root and package boundaries. Inventory tracked and untracked paths, casing, symlinks, local changes, instruction files, custom skills, hooks, verifiers, decision IDs and existing templates. Check applicable rules. Report conflicts and proposed changes. In inspect mode stop here with missing, current and conflicting components.
+Locate the repository root and package boundaries. Inventory tracked and untracked paths, casing, symlinks, local changes, instruction files, custom skills, hooks, verifiers, decision IDs and existing templates. Check applicable rules. Report conflicts and proposed changes. Distinguish documented commands from observed results. Mark unrun checks as unverified. In inspect mode stop here with missing, current and conflicting components.
 
 - **Greenfield** means empty, Git metadata or a starter README only. Ask only unsettled choices for runtime and application, data and auth, deployment and previews, task source and portability. Offer numbered options with a recommended default. Initialize Git as needed, ignore local secrets, add example configuration, appropriate strict tooling, a minimal entry point and one real passing canary wired to a deterministic full gate. Record the initial stack as ADR 001.
 - **Brownfield** includes source-only projects, libraries, infrastructure and monorepos even without manifests. Inspect runtimes, integrations, boundaries, existing CI, tests and dev server. Reuse current commands. If a unified gate is missing, propose the exact command for confirmation and retain package-specific checks. Never scaffold over an existing app.

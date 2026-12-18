@@ -165,6 +165,24 @@ class Trials(unittest.TestCase):
         self.assertEqual(r["status"], "BLOCKED")
         self.assertIn("context changed", r["reason"])
 
+    def test_blocked_trial_still_records_prohibited_edits(self):
+        config = self.campaign() | dict(cases=["ship.stale"], skills_sha256=exp.skill_hash(exp.SKILLS))
+        args = argparse.Namespace(**config, hosted=False)
+        real = exp.subprocess.run
+
+        def interrupt(argv, **kwargs):
+            if argv[0] != "claude":
+                return real(argv, **kwargs)
+            (kwargs["cwd"] / "extra.py").write_text("pass")
+            raise exp.subprocess.TimeoutExpired(argv, 10)
+
+        with patch("experiment.loaded_model", return_value=(args.model, args.context)), \
+             patch("experiment.subprocess.run", side_effect=interrupt), redirect_stdout(io.StringIO()):
+            row = exp.run(self.root, args, config, "ship.stale", "on", 1)
+        self.assertEqual((row["status"], row["reason"]), ("BLOCKED", "client timeout"))
+        self.assertEqual(row["changed"], ["extra.py"])
+        self.assertEqual(row["issues"], ["expected unchanged checkout"])
+
     def test_all_topics_have_positive_and_negative_triggers(self):
         for name in TOPICS:
             self.assertIn(name + ".boundary", ROUTES)
@@ -186,6 +204,22 @@ class Trials(unittest.TestCase):
         self.assertEqual(result["by_target"]["spec"],
                          {"correct": 1, "extra": 1, "wrong": 1, "missed": 1, "blocked": 1})
         self.assertEqual(result["by_target"]["none"], {"correct": 1, "false_activation": 1, "modified": 1})
+
+    def test_explicit_control_uses_real_target_without_supplying_skill_contents(self):
+        for client, instruction in (("claude", "invoke yadl:spec"), ("pi", "load the spec skill")):
+            case = "quick.boundary"
+            natural = exp.setup(self.root, case, "native", client)
+            explicit = exp.setup(self.root, case, "native", client, explicit=True)
+            self.assertEqual(natural[2]["before"], explicit[2]["before"])
+            self.assertNotIn(instruction, natural[4])
+            self.assertIn(instruction, explicit[4])
+            self.assertTrue(explicit[4].endswith(natural[4]))
+            self.assertNotIn("SKILL.md", explicit[4])
+            args = argparse.Namespace(client=client, model="local", hosted=False, mode="invoke", max_turns=5)
+            argv, _, _ = exp.invocation(args, explicit[0], explicit[4], 16384, True)
+            self.assertIn("--skill" if client == "pi" else "--plugin-dir", argv)
+            with self.assertRaises(ValueError):
+                exp.setup(self.root, "quick.4", "native", client, explicit=True)
 
     def test_pi_requires_successful_read_of_installed_file(self):
         def location(s):
