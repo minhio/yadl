@@ -10,9 +10,7 @@
 
 ## Why YADL?
 
-Most AI coding workflows fail at one of two extremes:
-- **Unstructured "vibe prompting":** 1 vague prompt followed by 25 frustrating correction prompts fixing guessed schemas, stale SDK calls, weakened tests, broken mobile layouts, and prod outages from missing secrets.
-- **Rigid ceremonial sprawl:** Frameworks that force 6–8 slash commands and 4 Markdown files even for a 3-line CSS fix—leading developers to abandon the workflow within two weeks.
+Most AI coding workflows fail at one of two extremes: unstructured **vibe prompting** that spirals into 25 fix-it prompts over guessed schemas and broken tests, or **heavyweight spec ceremonies** that force 6–8 commands and 4 Markdown files for a 3-line CSS tweak.
 
 `yadl` distills and hardens the best mechanics from [`mattpocock/skills`](https://github.com/mattpocock/skills), [`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack), [`garrytan/gstack`](https://github.com/garrytan/gstack), [`github/spec-kit`](https://github.com/github/spec-kit), [`obra/superpowers`](https://github.com/obra/superpowers), [`gsd-build/get-shit-done`](https://github.com/gsd-build/get-shit-done), [`Fission-AI/OpenSpec`](https://github.com/Fission-AI/OpenSpec), and [`trailofbits/skills`](https://github.com/trailofbits/skills) into **four tightly scoped skills**:
 
