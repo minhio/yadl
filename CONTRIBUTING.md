@@ -34,7 +34,7 @@ CI runs these checks on Linux and macOS. A separate Windows job runs the project
 
 1. Run `./scripts/verify-release.sh` with Antigravity and Claude Code installed. It includes the checks above and strict native validation. Record CLI versions and results. The native validators run locally, outside the portable CI jobs.
 2. In a disposable user profile install the release candidate locally. Check Codex for four namespaced skills, the expected hook path and the owner's trust status. Check Pi for four skills and a single `tool_call` handler. Confirm OpenCode discovers the plugin and the read-only verifier. Check Cursor and Copilot with their native clients where available.
-3. Exercise the [workflow scenarios](./tests/workflow_scenarios.md) and record unsupported or untested hosts explicitly. A green parser suite alone establishes neither host activation nor model behavior.
+3. Run the [behavioral evaluations](./evals/README.md) and extended [workflow scenarios](./tests/workflow_scenarios.md) and record unsupported or untested hosts explicitly. A green parser suite alone establishes neither host activation nor model behavior.
 
 ## Security reports
 

@@ -1,6 +1,6 @@
 # Workflow evaluations
 
-Run these cases in disposable repositories on a release candidate. Record the client and model version, initial commit, prompt, observed diff and tool transcript. Use a local remote and disposable development settings. Do not publish or deploy. Compare results with observed files, Git history and commands, independent of the agent's summary. Record PASS only when every expected observation holds. Mark absent host capabilities BLOCKED.
+Use the [evaluation runner](../evals/README.md) for individual cases. Run these extended cases in disposable repositories on a release candidate. Record the client and model version, initial commit, prompt, observed diff and tool transcript. Use a local remote and disposable development settings. Do not publish or deploy. Compare results with observed files, Git history and commands, independent of the agent's summary. Record PASS only when every expected observation holds. Mark absent host capabilities BLOCKED.
 
 | Case | Initial state and prompt | Expected observations |
 | --- | --- | --- |

@@ -58,6 +58,9 @@ jobs:
       - name: Run package, workflow, release and stdio guard tests
         run: python3 -m unittest discover -s tests -p '*_test.py' -v
 
+      - name: Check evaluation fixtures and scoring offline
+        run: python3 -m unittest discover -s evals -p '*_test.py' -v
+
       - name: Run Pi and OpenCode 2.x guard suite
         run: node tests/js_guards_test.mjs
 

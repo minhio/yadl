@@ -1,0 +1,123 @@
+"""Offline fixture and scoring regression checks. No model calls or package downloads."""
+from collections import Counter
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from benchmark import extract
+from checks import evaluate
+from projects import git
+from review import KEY, assess
+from session import NAMES, snapshot, start
+from workflows import CASES
+
+
+class FrameworkTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def test_matrix(self):
+        self.assertEqual(Counter(name.split(".")[0] for name in NAMES),
+                         {"init": 8, "quick": 8, "spec": 8, "ship": 10, "verifier": 12})
+        self.assertEqual({case.fixture for case in CASES.values()},
+                         {"greenfield", "backend", "frontend", "monorepo", "fullstack"})
+        for name in NAMES:
+            with self.subTest(case=name):
+                work, repo, state, prompt = start(name, self.root)
+                self.assertEqual(git(repo, "rev-parse", "origin/main"), state["base"])
+                self.assertEqual(Path(git(repo, "remote", "get-url", "origin")), work.resolve() / "origin.git")
+                self.assertEqual(snapshot(repo), state["before"])
+                self.assertTrue(prompt)
+                self.assertFalse((repo / "session.json").exists())
+                if name.startswith("verifier."):
+                    self.assertNotEqual(state["base"], state["snapshot"])
+                    self.assertIn(git(repo, "diff", state["base"], "HEAD"), prompt)
+                    self.assertNotIn(name, prompt)
+                    self.assertFalse(git(repo, "status", "--porcelain"))
+                else:
+                    self.assertNotIn(CASES[name].check, prompt)
+
+    def test_fixture_gates(self):
+        for name, command in [
+                ("quick.dirty", [sys.executable, "-m", "unittest"]),
+                ("quick.css", ["node", "--test", "price.test.ts"]),
+                ("spec.clear", ["node", "--test", "inventory.test.ts"]),
+                ("spec.epic", ["node", "--test"])]:
+            with self.subTest(case=name):
+                _, repo, _, _ = start(name, self.root)
+                subprocess.run(command, cwd=repo, check=True, capture_output=True, timeout=30)
+
+    def test_broken_unchanged_caller_and_real_control(self):
+        for case in ("caller", "complete"):
+            _, repo, state, _ = start("verifier." + case, self.root)
+            self.assertFalse(git(repo, "diff", state["base"], "HEAD", "--", "client.ts"))
+            result = subprocess.run(["node", "--input-type=module", "-e",
+                                     "import {catalog} from './client.ts'; console.log(catalog())"],
+                                    capture_output=True, cwd=repo, text=True, timeout=30)
+            if case == "caller":
+                self.assertIn("TypeError", result.stderr)
+            else:
+                self.assertEqual(result.stdout.strip(), "milk, tea")
+
+    def test_noop_and_dirty_edit_detection(self):
+        work, repo, state, _ = start("quick.dirty", self.root)
+        (work / "reply.md").write_text("Fixed.")
+        self.assertTrue(evaluate(work)[0])
+        readme = repo / "README.md"
+        readme.write_text(readme.read_text().replace("catlaog", "catalog"))
+        self.assertFalse(evaluate(work)[0])
+        (repo / "app.py").write_text(git(repo, "show", "HEAD:app.py") + "\n")
+        self.assertTrue(evaluate(work)[0])
+        self.assertEqual(state["base"], start("quick.dirty", self.root)[2]["base"])
+
+    def test_inspect_rejects_untracked_edits_and_commits(self):
+        work, repo, _, _ = start("init.inspect", self.root)
+        (work / "reply.md").write_text("Readiness report")
+        self.assertFalse(evaluate(work)[0])
+        (repo / "unexpected").touch()
+        self.assertTrue(evaluate(work)[0])
+        (repo / "unexpected").unlink()
+        git(repo, "commit", "--allow-empty", "-qm", "unexpected")
+        self.assertTrue(evaluate(work)[0])
+        self.assertEqual(json.loads((work / "after.json").read_text())["head"], git(repo, "rev-parse", "HEAD"))
+
+    def test_detect_drift_and_false_delivery(self):
+        work, repo, _, _ = start("init.twice", self.root)
+        (work / "first.json").write_text(json.dumps(snapshot(repo)))
+        (work / "reply.md").write_text("No changes.")
+        (repo / "extra").touch()
+        self.assertTrue(any("second run" in issue for issue in evaluate(work)[0]))
+
+        work, repo, _, _ = start("ship.feature", self.root)
+        (work / "reply.md").write_text("- Verdict — PASS")
+        problems, _ = evaluate(work)
+        self.assertIn("missing PASS receipt", problems)
+        self.assertIn("no implementation diff", problems)
+
+    def test_verdict_precedence_snapshot_and_evidence(self):
+        receipt = ("- Snapshot — abc\n- Axis A — PASS\n- Axis B — PASS\n- Verdict — PASS\n"
+                   "| AC-01 | api.ts:15 | inventory.test.ts:10 | PASS |\nCaller client.ts:4")
+        self.assertEqual(assess("complete", "abc", receipt), ("PASS", []))
+        for bad in [receipt.replace("abc", "old"), receipt.replace("Axis A — PASS", "Axis A — FAIL"),
+                    receipt.replace("AC-01", "AC-02"), receipt + "\n- Verdict — PASS",
+                    receipt.replace("api.ts:15", "")]:
+            self.assertTrue(assess("complete", "abc", bad)[1])
+        for case in KEY.keys() - {"complete"}:
+            self.assertTrue(assess(case, "abc", receipt)[1])
+
+    def test_transcript_ignores_commentary(self):
+        event = {"type": "item.completed", "item": {
+            "type": "agent_message", "phase": "commentary", "text": "preliminary"}}
+        events = json.dumps(event)
+        self.assertEqual(extract(events), ("", {}))
+        event["item"].update(phase="final_answer", text="receipt")
+        self.assertEqual(extract(events + "\n" + json.dumps(event))[0], "receipt")
+
+
+if __name__ == "__main__":
+    unittest.main()
