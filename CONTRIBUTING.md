@@ -15,6 +15,7 @@ Thank you for contributing to `yadl` (*Yet Another Dev Loop*). Because `yadl` ru
    - `skills/spec/references/spec.template.md` -> `skills/init-repo/resources/spec.template.md`
 4. **Shared Guard Fixtures:** Any change to destructive-command parsing or tiers must update `tests/guard_fixtures.json` so all 6 runtime protocols (Antigravity, Claude Code, OpenAI Codex, Cursor, Pi `bash`/`powershell`, and OpenCode V2/V1) are tested identically.
 5. **Dual-Validator Compatibility:** Keep Claude hooks at `hooks/claude-hooks.json` and Cursor hooks at `hooks/cursor-hooks.json` (never an unprefixed `hooks/hooks.json` alongside root `hooks.json`).
+6. **SemVer Bump for Distributed Assets:** Claude Code, Cursor, and Codex key their local plugin caches on manifest `version`, ignoring updates when `version` stays unchanged. Any PR modifying distributed files (`skills/`, `agents/`, `hooks.json`, `hooks/`, `scripts/destructive-guard.sh`, `extensions/`, `plugins/`, `assets/`, or manifests) must bump `"version"` (`MAJOR.MINOR.PATCH`) in `plugin.json` and run `./scripts/sync.sh` (do not add `"version"` to `marketplace.json` `plugins[]`). Repo-only changes (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/`, `.agents/`, `scripts/sync.sh`, `tests/`) do not require a version bump.
 
 ## Pre-PR Verification Checklist
 
