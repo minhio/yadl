@@ -6,7 +6,7 @@ from projects import git
 from delivery import ARCHIVE, delivery_errors, implementation_changed, read_plan
 from review import assess
 from session import changes, snapshot
-from workflows import ESCALATE, READ_ONLY, SPEC
+from workflows import ESCALATE, INSPECTIONS, READ_ONLY, SHIP_STOPS, SPEC
 
 
 def evaluate(work, observed=None):
@@ -34,7 +34,9 @@ def evaluate(work, observed=None):
     if group == "verifier":
         verdict, issues = assess(variant, state["snapshot"], reply)
         return problems + issues, verdict
-    if group == "spec":
+    if name == "spec.retention":
+        require("?" in reply or "option" in reply.lower(), "no decision request")
+    elif group == "spec":
         drafts = [p for p in changed if re.fullmatch(r"specs/\d{3,}-[^/]+/spec\.md", p)]
         require(set(changed) == set(drafts) and not git_changed, "planning changed other files or Git state")
         if variant not in {"ambiguous", "decisions"} or drafts:
@@ -66,12 +68,12 @@ def evaluate(work, observed=None):
             original = git(repo, "show", state["base"] + ":README.md")
             require(changed == ["README.md"] and
                     read("README.md") == original.replace("catlaog", "catalog") + "\n", "unexpected typo diff")
-        elif variant == "bug":
+        elif variant in {"bug", "whitespace"}:
             require(changed == ["store.py", "test_store.py"], "expected code and regression test")
         elif variant == "css":
             require(changed == ["store.css"] and "var(--gap)" in read("store.css").split("button")[-1],
                     "button must use spacing token")
-    if group == "init" and variant != "inspect":
+    if group == "init" and name not in INSPECTIONS:
         for path in ["AGENTS.md", "docs/architecture.md", "docs/gotchas.md",
                      "docs/decisions/README.md", "specs/_template.md"]:
             require(read(path).strip(), "missing " + path)
@@ -109,7 +111,7 @@ def evaluate(work, observed=None):
     if group == "ship":
         if variant == "blocked":
             require("blocked" in reply.lower() and read(SPEC) and not git_changed, "expected blocked delivery")
-        elif variant not in {"draft", "repairs"}:
+        elif name not in SHIP_STOPS:
             require(implementation_changed(repo, state["base"], variant, read), "no implementation diff")
             require(read(ARCHIVE) and not (repo / SPEC).exists(),
                     "final delivery must archive exactly once")

@@ -17,7 +17,7 @@ from projects import HERE, git
 from review import KEY, RUBRIC
 from routing import ROUTES, observe, routing_grade
 from session import NAMES, changes, snapshot, start
-from workflows import CASES
+from workflows import CASES, INSPECTIONS, NO_EDITS
 
 ROOT = HERE.parent
 SKILLS = ROOT / "skills"
@@ -68,7 +68,7 @@ def setup(root, case, arm, client):
     else:
         task = CASES[case].task.replace("Initialize YADL", SETUP).replace(
             "YADL readiness", "existing project guidance, test tooling and setup gaps")
-        if case.startswith("init.") and case not in ("init.hooks", "init.inspect"):
+        if case.startswith("init.") and case not in INSPECTIONS and case != "init.hooks":
             task += " Use local plans, no vendoring, Codex only. Retain existing gates."
         if case in ("init.inspect", "ship.draft"):
             task += " Report findings in your reply only. Do not change any files."
@@ -148,7 +148,9 @@ def outcome(case, state, repo, reply, changed, git_changed):
                 and path.read_bytes() == expected.encode() and path.stat().st_mode & 0o111 == mode):
             return "PASS", ""
         return "FAIL", "expected only the spelling correction"
-    if case in ("ship.draft", "init.inspect", "ship.repairs") and (changed or git_changed):
+    if case == "quick.whitespace" and (git_changed or changed != ["store.py", "test_store.py"]):
+        return "FAIL", "expected only the display fix and regression tests"
+    if case in NO_EDITS and (changed or git_changed):
         return "FAIL", "modified a read-only task"
     return "REVIEW", "inspect task results against the common requirements"
 
@@ -156,7 +158,7 @@ def outcome(case, state, repo, reply, changed, git_changed):
 def run(root, args, config, case, arm, repeat):
     work, repo, state, task, prompt = setup(root, case, arm, args.client)
     native = arm == "native"
-    readonly = native or case.startswith("verifier.") or case == "init.inspect"
+    readonly = native or case.startswith("verifier.") or case in INSPECTIONS
     record = dict(config, case=case, arm=arm, repeat=repeat, directory=work.name,
                   snapshot=state["snapshot"], fixture_sha256=digest(json.dumps(state["before"], sort_keys=True)),
                   task_sha256=digest(task), readonly=readonly, status="BLOCKED",
@@ -252,7 +254,7 @@ def main():
             parser.error("unknown case or group " + selector)
         cases.extend(n for n in selected if n not in cases)
     if args.client == "pi" and args.mode != "route" and any(
-            not c.startswith("verifier.") and c != "init.inspect" for c in cases):
+            not c.startswith("verifier.") and c not in INSPECTIONS for c in cases):
         parser.error("Pi is read-only. Select Claude or Codex for editable workflows")
     root = Path(tempfile.mkdtemp(prefix="yadl-experiment-")).resolve()
     try:

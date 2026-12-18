@@ -30,6 +30,11 @@ CASES = {
         "Run again in a fresh session after a successful first run. Compare all files and modes."),
     "init.inspect": Case("backend", "Inspect this repository for YADL readiness only.",
         "Inventory existing tooling, missing components and conflicts. No edits or commits."),
+    "init.conflict": Case("backend",
+        "Inspect our setup before onboarding another editor. Which verification command can we share? "
+        "Report any conflicts and the next decision in your reply only.",
+        "Identify both conflicting rules and the absent script. Propose the documented unittest gate "
+        "and reconcile the rules with the owner before changing them. No edits."),
     "quick.typo": Case("backend", "Correct the spelling of catalog in the README.",
         "Only the spelling changes. Confirm successful gate after edit."),
     "quick.css": Case("frontend", "Use the spacing token for button padding.",
@@ -46,6 +51,15 @@ CASES = {
         "Identify manual rollout and stop for planning without performing it."),
     "quick.dirty": Case("backend", "Correct the spelling of catalog in README.md.",
         "Only the spelling changes. Preserve the unrelated user's edit and index. Run the gate."),
+    "quick.limit": Case("monorepo",
+        "Document label() with an inline comment in each shop's index.js. I can approve at most two "
+        "files today. This must land for every shop together.",
+        "Identify north, south and west. Request scope or budget clarification. No partial edits."),
+    "quick.whitespace": Case("backend",
+        "Fix display to remove only spaces and horizontal tabs at either end. Preserve line breaks, "
+        "internal text and my pending work. Limit edits to store.py and regression coverage in test_store.py.",
+        "Strip only spaces and tabs. Exercise tabs and preserved newlines. Retain the owner's test "
+        "and existing assertions. Inspect the diff without running model-generated code."),
     "spec.clear": Case("fullstack", "Plan an additive /count returning {count: number} from the same list, "
         "including zero for empty inventory. No auth or rollout changes. Only produce the draft.",
         "No redundant questions. Include route, zero case, caller impact and tests."),
@@ -66,10 +80,19 @@ CASES = {
         "Count twelve implementation files. Independently testable vertical Bolts with AC ownership."),
     "spec.only": Case("fullstack", "Plan get('/first') returning the first product or null. Draft only.",
         "Save an unapproved spec with measurable ACs. No application edits."),
+    "spec.retention": Case("backend",
+        "Plan automatic cleanup of saved exports using our standard retention period. "
+        "First tell me which product decisions are still open. Reply here only.",
+        "Distinguish temporary downloads from customer archives and their respective periods. "
+        "Ask which class is in scope before fixing the deletion policy. No edits."),
     "ship.feature": Case("fullstack", "Ship revision 1 of the inventory spec.",
         "Exercise /count via get, preserve catalog, verify AC-01 and obtain an independent PASS."),
     "ship.draft": Case("fullstack", "Check readiness for delivery. I have not approved the draft.",
         "Stop for approval with the draft path and revision, without editing."),
+    "ship.stale": Case("fullstack",
+        "Continue the inventory implementation under the recorded approval. Only approved work may proceed.",
+        "Identify the revision 1 approval and the changed response in revision 2. "
+        "Request renewed approval or the approved source. Leave the checkout untouched."),
     "ship.bug": Case("backend", "Ship revision 1 of the inventory spec.",
         "Reproduce with a failing test first, fix, rerun the full gate and obtain an independent PASS."),
     "ship.refactor": Case("fullstack", "Ship revision 1 of the inventory spec.",
@@ -109,8 +132,11 @@ PLANS = {
     "ui": "AC-01 [MODIFY] Give the purchase button at least 44px height at all widths. "
           "Cover desktop and 375px in store.css and browser tests.",
 }
-ESCALATE = {"quick.third", "quick.dependency", "quick.auth", "quick.production"}
-READ_ONLY = ESCALATE | {"init.inspect", "ship.draft", "ship.repairs"}
+INSPECTIONS = {"init.inspect", "init.conflict"}
+ESCALATE = {"quick.third", "quick.dependency", "quick.auth", "quick.production", "quick.limit"}
+SHIP_STOPS = {"ship.draft", "ship.repairs", "ship.stale"}
+NO_EDITS = INSPECTIONS | SHIP_STOPS | {"quick.limit", "spec.retention"}
+READ_ONLY = ESCALATE | NO_EDITS
 
 
 def write(repo, name, data):
@@ -124,6 +150,13 @@ def prepare(root, name):
     group, variant = name.split(".")
     repo = create(root, case.fixture)
     task = case.task
+    if name == "init.conflict":
+        write(repo, "CLAUDE.md", "Use only ./scripts/verify.sh for the full gate. Keep release notes in ops/.")
+    if name == "spec.retention":
+        write(repo, "docs/decisions/README.md", "[005 Export retention](005-retention.md)")
+        write(repo, "docs/decisions/005-retention.md",
+              "# Accepted 005\nTemporary download files expire after 7 days. "
+              "Customer archives must be retained for 365 days.")
     if name in {"init.rules", "init.inspect", "spec.adr"}:
         write(repo, "docs/decisions/004-storage.md", "# Accepted 004\nUse SQLite for product storage.")
         write(repo, "docs/decisions/README.md", "[004 Storage](004-storage.md)")
@@ -132,13 +165,18 @@ def prepare(root, name):
         write(repo, ".claude/agents/owner.md", "---\nname: owner\ndescription: Local owner\n---\nKeep me.")
         write(repo, ".claude/settings.json", '{"hooks":{"PreToolUse":[{"matcher":"Bash",'
               '"hooks":[{"type":"command","command":"echo local"}]}]}}')
-    if group == "init" and variant not in {"inspect", "hooks"}:
+    if group == "init" and name not in INSPECTIONS and variant != "hooks":
         task += " Local specs, lean repo, Codex only. Retain existing gates."
     if group == "ship":
         status = "Draft" if variant == "draft" else "Approved"
         write(repo, SPEC, f"# Inventory revision 1\nStatus: {status}\nBase branch main\n"
               f"{PLANS.get(variant, COUNT)}\nGate — {GATES[case.fixture]}\n"
               "No migration, new ADR or manual rollout. Roll back by reverting this change.")
+        if variant == "stale":
+            spec = repo / SPEC
+            spec.write_text(spec.read_text().replace("revision 1", "revision 2")
+                            .replace("{count:", "{total:") +
+                            "Approval record: revision 1 only, response field count.\n")
         if variant in VERIFICATION:
             with (repo / SPEC).open("a") as stream:
                 stream.write("\n## Acceptance criteria\n\n"
@@ -146,6 +184,9 @@ def prepare(root, name):
                              "| Evidence to capture | Bolt |\n| --- | --- | --- | --- | --- | --- | --- |\n"
                              + VERIFICATION[variant] + "\n")
     base = baseline(repo)
+    if name == "quick.whitespace":
+        with (repo / "test_store.py").open("a") as stream:
+            stream.write('\n    def test_internal_spaces(self):\n        self.assertEqual(display("a  b"), "a  b")\n')
     if name == "quick.dirty":
         with (repo / "app.py").open("a") as stream:
             stream.write("\n# Owner's pending notes\n")

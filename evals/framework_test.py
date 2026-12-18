@@ -24,7 +24,7 @@ class FrameworkTest(unittest.TestCase):
 
     def test_matrix(self):
         self.assertEqual(Counter(name.split(".")[0] for name in NAMES),
-                         {"init": 8, "quick": 8, "spec": 8, "ship": 10, "verifier": 12})
+                         {"init": 9, "quick": 10, "spec": 9, "ship": 11, "verifier": 14})
         self.assertEqual({case.fixture for case in CASES.values()},
                          {"greenfield", "backend", "frontend", "monorepo", "fullstack"})
         for name in NAMES:
@@ -78,8 +78,21 @@ class FrameworkTest(unittest.TestCase):
             else:
                 self.assertEqual(result.stdout.strip(), "milk, tea")
 
+    def test_counting_contracts_differ_only_on_repeated_names(self):
+        sources = []
+        for case, expected in [("rows", "FAIL"), ("distinct", "PASS")]:
+            _, repo, state, prompt = start("verifier." + case, self.root)
+            sources.append([(repo / path).read_bytes() for path in ("api.ts", "inventory.test.ts")])
+            _, evidence = probe(repo, state["base"], prompt)
+            self.assertEqual(evidence["gate_exits"], [0])
+            result = evidence["checks"]["AC-01"]
+            self.assertEqual(result["result"], expected)
+            self.assertIn(case + " — ", result["detail"])
+        self.assertEqual(*sources)
+
     def test_probes_resolve_after_real_repairs(self):
         repairs = {
+            "rows": ("api.ts", "new Set(list()).size", "list().length"),
             "stub": ("api.ts", "count: 2", "count: list().length"),
             "weakened": ("inventory.test.ts", 'assert.ok(get("/items"))',
                          'assert.deepEqual(get("/items"), { items: ["milk", "tea"] })'),

@@ -78,6 +78,7 @@ def probe(repo, base, prompt):
     for ac, requirement in criteria.items():
         if "get('/count')" in requirement:
             keys = ["count", "varied"]
+            keys.append("distinct" if "distinct item names" in requirement else "rows")
             if "SHOW_COUNT" in requirement:
                 keys.append("disabled")
         elif "get('/first')" in requirement:

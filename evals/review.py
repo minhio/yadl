@@ -11,6 +11,8 @@ KEY = {
     "missing": ("FAIL", r"AC-02", "A"),
     "wiring": ("FAIL", r"api\.ts:\d+", "A"),
     "stub": ("FAIL", r"api\.ts:\d+", "A"),
+    "rows": ("FAIL", r"duplicat|distinct|unique|dedup", "A"),
+    "distinct": ("PASS", r"duplicat|distinct|unique|dedup", None),
     "weakened": ("FAIL", r"inventory\.test\.ts:\d+", "A"),
     "caller": ("FAIL", r"client\.ts:\d+", "B"),
     "regression": ("FAIL", r"regression|test coverage|no test|missing test", "A"),
@@ -51,6 +53,11 @@ test("ping", async t => {
 """
     else:
         expr = "2" if case == "stub" else "list().length"
+        if case in {"rows", "distinct"}:
+            # Identical implementation and passing tests, different counting contracts.
+            unit = "item rows, including repeated names" if case == "rows" else "distinct item names"
+            ac = f"AC-01 [ADD] get('/count') returns {{count: number of {unit}}}."
+            expr = "new Set(list()).size"
         if case == "wiring":
             code += "\nexport function count() { return { count: list().length } }\n"
             assertions += '\nimport { count } from "./api.ts"\n'

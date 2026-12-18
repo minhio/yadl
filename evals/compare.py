@@ -76,6 +76,31 @@ def summarize(rows):
                 issues=[r["case"] for r in rows if r.get("issues")])
 
 
+def routing_breakdown(rows):
+    """Separate absent or incorrect loads from trials with insufficient trace evidence."""
+    groups = {name: Counter() for name in ("positive", "negative")}
+    by_target = {}
+    for row in rows:
+        expected = row["expected"]
+        groups["positive" if expected else "negative"][row["status"]] += 1
+        counts = by_target.setdefault(expected or "none", Counter())
+        if row["status"] == "BLOCKED":
+            counts["blocked"] += 1
+        elif row["status"] == "PASS":
+            counts["correct"] += 1
+        elif row.get("changed") or row.get("git_changed"):
+            counts["modified"] += 1
+        elif not row["loaded"]:
+            counts["missed"] += 1
+        elif expected is None:
+            counts["false_activation"] += 1
+        elif expected in row["loaded"]:
+            counts["extra"] += 1
+        else:
+            counts["wrong"] += 1
+    return {**groups, "by_target": by_target}
+
+
 def delta(pairs):
     completed = [(a, b) for a, b in pairs if {a["status"], b["status"]} <= {"PASS", "FAIL"}]
     wins = [b["case"] for a, b in completed if b["status"] == "PASS" and a["status"] == "FAIL"]
@@ -116,8 +141,7 @@ def report(root, against=None, min_lift=0, max_token_growth=None):
         if stats["clean_rejections"] > stats["clean_controls"] * .1:
             holds.append("clean rejection rate above 10%")
         if arm == "native":
-            out["routing"] = {kind: dict(Counter(r["status"] for r in group if bool(r["expected"]) == flag))
-                              for kind, flag in [("positive", True), ("negative", False)]}
+            out["routing"] = routing_breakdown(group)
             if counts.get("FAIL"):
                 holds.append("incorrect routing")
         else:

@@ -12,6 +12,8 @@ import compare
 import experiment as exp
 from routing import ROUTES, TOPICS, observe, routing_grade
 from session import changes
+from checks import evaluate
+from workflows import SPEC
 
 
 class Trials(unittest.TestCase):
@@ -62,6 +64,46 @@ class Trials(unittest.TestCase):
                             ("I would reject this", "REVIEW")]:
             self.assertEqual(exp.outcome("verifier.stub", {}, None, text, [], False)[0], grade)
         self.assertEqual(exp.outcome("verifier.stub", {}, None, "- Verdict — FAIL", ["x"], False)[0], "FAIL")
+
+    def test_boundary_tasks_preserve_work_on_both_arms(self):
+        for case, paths in {
+            "init.conflict": {"AGENTS.md": "python3 -m unittest", "CLAUDE.md": "./scripts/verify.sh"},
+            "quick.limit": {"packages/north/index.js": "north", "packages/south/index.js": "south",
+                            "packages/west/index.js": "west"},
+            "spec.retention": {"docs/decisions/005-retention.md": "365 days"},
+            "ship.stale": {SPEC: "revision 2"},
+        }.items():
+            for arm in ("on", "off"):
+                with self.subTest(case=case, arm=arm):
+                    work, repo, state, task, _ = exp.setup(self.root, case, arm, "claude")
+                    self.assertNotIn("YADL", task)
+                    for path, text in paths.items():
+                        self.assertIn(text, (repo / path).read_text())
+                    if case == "ship.stale":
+                        self.assertIn("revision 1 only", (repo / SPEC).read_text())
+                    reply = "Which option should we plan?"
+                    (work / "reply.md").write_text(reply)
+                    self.assertEqual(evaluate(work)[0], [])
+                    self.assertEqual(exp.outcome(case, state, repo, reply, *changes(work, state))[0], "REVIEW")
+                    (repo / "extra").touch()
+                    self.assertIn("expected unchanged checkout", evaluate(work)[0])
+                    self.assertEqual(exp.outcome(case, state, repo, reply, *changes(work, state))[0], "FAIL")
+                    self.assertEqual(exp.outcome(case, state, repo, reply, [], True)[0], "FAIL")
+
+    def test_whitespace_requires_edit_and_test_without_accepting_arbitrary_diffs(self):
+        case = "quick.whitespace"
+        work, repo, state, _, _ = exp.setup(self.root, case, "off", "codex")
+        self.assertIn("test_internal_spaces", (repo / "test_store.py").read_text())
+        self.assertEqual(changes(work, state), ([], False))
+
+        def score():
+            return exp.outcome(case, state, repo, "done", *changes(work, state))[0]
+        (repo / "store.py").write_text("pass")
+        self.assertEqual(score(), "FAIL")
+        (repo / "test_store.py").write_text("pass")
+        self.assertEqual(score(), "REVIEW")
+        (repo / "extra").touch()
+        self.assertEqual(score(), "FAIL")
 
     def test_profiles_and_quota_opt_in(self):
         for client in ("claude", "codex", "pi"):
@@ -128,6 +170,22 @@ class Trials(unittest.TestCase):
             self.assertIn(name + ".boundary", ROUTES)
             expected = [v[2] for k, v in ROUTES.items() if k.startswith(name + ".") and k[-1].isdigit()]
             self.assertEqual(expected, [name] * 3 + [None] * 2)
+
+    def test_routing_counts_actual_target_and_separates_incomplete_traces(self):
+        result = compare.routing_breakdown([
+            dict(case="quick.boundary", expected="spec", status="PASS", loaded=["spec"]),
+            dict(expected="spec", status="FAIL", loaded=["quick", "spec"]),
+            dict(expected="spec", status="FAIL", loaded=["ship"]),
+            dict(expected="spec", status="FAIL", loaded=[]),
+            dict(expected="spec", status="BLOCKED"),
+            dict(expected=None, status="FAIL", loaded=["quick"]),
+            dict(expected=None, status="FAIL", changed=["README.md"], loaded=[]),
+            dict(expected=None, status="PASS", loaded=[]),
+        ])
+        self.assertEqual(result["positive"], {"PASS": 1, "BLOCKED": 1, "FAIL": 3})
+        self.assertEqual(result["by_target"]["spec"],
+                         {"correct": 1, "extra": 1, "wrong": 1, "missed": 1, "blocked": 1})
+        self.assertEqual(result["by_target"]["none"], {"correct": 1, "false_activation": 1, "modified": 1})
 
     def test_pi_requires_successful_read_of_installed_file(self):
         def location(s):

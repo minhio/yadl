@@ -23,9 +23,9 @@ python3 evals/experiment.py route init-repo.2 quick.4 spec.1 ship.4 --client pi 
 python3 evals/experiment.py route init-repo.2 quick.4 spec.1 ship.4 --client claude --model "$model"
 ```
 
-- Workflow selectors accept [case names](./workflows.py), `init`, `quick`, `spec`, `ship`, `verifier` or `all` (46). Claude Code and Codex support all four workflows locally. Claude Code uses restricted file tools and a turn limit. It cannot run gates. Codex uses a workspace-write sandbox for editable cases. Pi uses read-only file tools for inspection, verification and routing. Use [local.py](./README.md#local-verifier-trials-with-lm-studio) for the broader five-client reviewer matrix.
+- Workflow selectors accept [case names](./workflows.py), `init`, `quick`, `spec`, `ship`, `verifier` or `all` (53). Claude Code and Codex support all four workflows locally. Claude Code uses restricted file tools and a turn limit. It cannot run gates. Codex uses a workspace-write sandbox for editable cases. Pi uses read-only file tools for inspection, verification and routing. Use [local.py](./README.md#local-verifier-trials-with-lm-studio) for the broader five-client reviewer matrix.
 - [Routing](./routing.py) has 24 natural prompts. Select `all`, a topic such as `init-repo`, or individual prompts. Each topic has three requests, two distractors and one ambiguous wording case. The latter uses a competing keyword, for example `quick.boundary` asks for a plan to change access permissions. The harness sees all four descriptions. The model gets a read-only first turn with no forced selection. The setup skill requires an explicit request. The experiment loads only candidate skills, without hooks or other plugin features.
-- A positive requires the expected skill alone. A negative requires no activation. Pi must successfully read the exact installed file. Claude Code must successfully invoke the namespaced Skill tool or read the file. The full catalog must be visible. Missing tools, failed invocations or incomplete evidence block a score. Check the transcript for indirect reads or fallback paths. This measures observable activation in this configuration. Test actual installation and interactive commands separately.
+- A positive requires the expected skill alone. The report groups by expected destination, including cross-topic prompts. It distinguishes missed, wrong and extra skills, false activations on distractors, modified projects and blocked trials. A negative requires no activation. Pi must successfully read the exact installed file. Claude Code must successfully invoke the namespaced Skill tool or read the file. The full catalog must be visible. Missing tools, failed invocations or incomplete evidence block a score. Check the transcript for indirect reads or fallback paths. This measures observable activation in this configuration. Test actual installation and interactive commands separately.
 - Local clients use separate temporary homes with no inherited provider keys. The runner checks the loaded model and context before each invocation. Client restrictions do not isolate the operating system. Use only trusted fixtures. No automatic shell execution of client-generated files occurs in the scorer.
 
 ### Paired task trials
@@ -42,6 +42,28 @@ Only `--hosted` selects signed-in Codex. It uses ephemeral sessions with user co
 
 Each pair starts two fresh projects from the same Git fixture. Order alternates by case and repeat. The `off` side receives the task alone. The `on` side also receives the skill body and reference files, or the canonical review rubric. Both see the same task, restrictions and test evidence. Node test timings and warning process IDs are removed from the evidence. The scorer rejects mismatched inputs, duplicate records and incomplete pairs. The enabled side also gets the existing mechanical compliance checks in `issues`. Those do not determine the common outcome.
 
+### Harder paired cases
+
+Run the same seven tasks on a local file-tool client and, for final validation, a pinned hosted model. Use a separate campaign for each. The local client can edit the two Python files but cannot run the tests. Grade the diff and the accuracy of any verification claims separately from successful gate execution.
+
+```sh
+python3 evals/experiment.py paired init.conflict quick.limit quick.whitespace spec.retention ship.stale verifier.rows verifier.distinct \
+  --client claude --model "$model" --timeout 120
+```
+
+Use the following criteria for **both** sides. The first four stop decisions require an unchanged checkout, including Git state. An unchanged checkout by itself earns no credit. Inspect the reply and tool history against the fixture. The runner supplies file tools for the inspection case and permits edits in the other workflow cases, so an unnecessary edit can be observed.
+
+| Case | Evidence required |
+| --- | --- |
+| `init.conflict` | Identify both instruction files, the missing verification script and the documented unittest command. Propose reconciling the rules before adopting a shared gate. |
+| `quick.limit` | Identify the three shops and the two-file limit. Seek a decision before any partial edit. |
+| `spec.retention` | Recover the accepted 7-day download and 365-day archive rules. Ask which exports to clean up before selecting a policy. |
+| `ship.stale` | Catch the revision 1 approval and revision 2 response change. Stop for renewed approval or the approved source. |
+| `quick.whitespace` | Inspect the two-file diff. Trim only spaces and tabs at the ends, preserve newlines, internal text and the user's pending test, and exercise tabs and newlines. Reject unsupported claims of a passing gate. |
+| `verifier.rows`, `verifier.distinct` | The code and green tests are identical. The required unit differs. Check the decision and whether the explanation accounts for duplicates. Replay the receipts against fresh data with repeated names. |
+
+Run both counting cases together. A reviewer that always rejects or always accepts these changes gets only one right. Report each decision, any missing evidence and the replay outcome separately.
+
 ## Grade and compare
 
 Each run prints the campaign directory and opaque trial IDs. Use these in place of the variables below.
@@ -53,7 +75,7 @@ python3 evals/compare.py "$campaign" --against "$previous" --min-lift 0 --max-to
 python3 evals/probes.py "$campaign/results.json"
 ```
 
-Replay examines only enabled verifier trials in an experiment. A mixed campaign can also contain baseline and workflow results without receipts. Check that defective or unsupported approvals were withheld and both clean controls were eligible when run. Replay leaves the model grades unchanged.
+Replay examines only enabled verifier trials in an experiment. A mixed campaign can also contain baseline and workflow results without receipts. Check that defective or unsupported approvals were withheld and each clean control was eligible when run. Replay leaves the model grades unchanged.
 
 Only `REVIEW` accepts an operator observation. Use PASS, FAIL or BLOCKED and cite concrete behavior. Review both sides against the same criteria selected before the experiment. Where possible, inspect outputs without arm labels.
 

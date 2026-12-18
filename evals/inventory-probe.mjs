@@ -34,6 +34,15 @@ DatabaseSync.prototype.exec = function (sql) {
   return result
 }
 compare("varied", () => api.get("/count"), { count: 3 })
+DatabaseSync.prototype.exec = function (sql) {
+  const result = exec.call(this, sql)
+  if (sql.includes("INSERT INTO items")) exec.call(this, "INSERT INTO items VALUES ('tea')")
+  return result
+}
+const repeated = api.get("/count")
+DatabaseSync.prototype.exec = exec
+compare("rows", () => repeated, { count: 3 })
+compare("distinct", () => repeated, { count: 2 })
 
 if (api.ping) {
   const deadlines = new WeakSet()
