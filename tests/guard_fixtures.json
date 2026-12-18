@@ -146,5 +146,16 @@
   { "command": "supabase db push --dry-run", "expected": "allow" },
   { "command": "supabase db push --local", "expected": "allow" },
   { "command": "vercel deploy --prebuilt", "expected": "allow" },
+  { "command": "git push --dry-run --force origin main", "expected": "allow" },
+  { "command": "git push -n -f origin feature", "expected": "allow" },
+  { "command": "git push --dry-run --no-dry-run --force origin main", "expected": "deny" },
+  { "command": "git push origin HEAD:main", "expected": "allow" },
+  { "command": "wrangler deploy --help", "expected": "allow" },
+  { "command": "supabase db push --help", "expected": "allow" },
+  { "command": "cat docs/\"DROP TABLE notes.md\"", "expected": "allow" },
+  { "command": "echo \"DROP TABLE example\"; psql --version", "expected": "allow" },
+  { "command": "echo \"DROP TABLE example\" && psql --version", "expected": "allow" },
+  { "command": "printf 'DROP TABLE users;' | tee backup.sql | psql", "expected": "ask" },
+  { "command": "printf 'DROP TABLE users;' |\n psql", "expected": "ask" },
   { "command": "npm test", "expected": "allow" }
 ]

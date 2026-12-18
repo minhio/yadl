@@ -1,6 +1,7 @@
 // Zero-dependency OpenCode 2.x plugin (`opencode.ai`) enforcing YADL destructive-command guardrails.
 // Place in `.opencode/plugins/yadl-guard.js` (project) or `~/.config/opencode/plugins/yadl-guard.js` (global).
 
+// BEGIN GENERATED PARSER
 const REASON_RM_ROOT_HOME = "Blocked catastrophic recursive delete targeting root or home directory.";
 const REASON_FORCE_PUSH_MAIN = "Blocked force-push to main/master branch.";
 const REASON_DELETE_MAIN = "Blocked deleting remote main/master branch.";
@@ -100,7 +101,7 @@ const PWSH_OPTS_WITH_ARG = new Set([
 ]);
 
 const SHELL_CONTROL_KEYWORDS = new Set(["!", "{", "}", "then", "do", "else", "elif", "if", "while", "until"]);
-const SQL_SAFE_NON_EXEC_CMDS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "git"]);
+const SQL_SAFE_NON_EXEC_CMDS = new Set(["cat", "grep", "egrep", "fgrep", "rg", "ag", "ack", "git"]);
 const DB_SQL_CLI_CMDS = new Set([
   "psql",
   "mysql",
@@ -131,9 +132,6 @@ function coerceCommand(val) {
       }
     }
     return parts.join(" ");
-  }
-  if (val && typeof val === "object") {
-    return coerceCommand(val.command ?? val.cmd);
   }
   return "";
 }
@@ -216,9 +214,10 @@ function scanBacktick(cmd, innerStart, inDouble) {
   return [out, j, false];
 }
 
-function splitSegments(cmd, dialect = "posix") {
+function splitPipelines(cmd, dialect = "posix") {
   const isPowerShell = dialect === "powershell";
-  const segments = [];
+  const pipelines = [];
+  let segments = [];
   let buf = "";
   let inSingle = false;
   let inDouble = false;
@@ -264,7 +263,7 @@ function splitSegments(cmd, dialect = "posix") {
       if (ch === "$" && i + 1 < n && cmd[i + 1] === "(") {
         const [inner, nextI] = scanDollarParen(cmd, i + 2, isPowerShell);
         const trimmed = inner.trim();
-        if (trimmed) segments.push(...splitSegments(trimmed, dialect));
+        if (trimmed) pipelines.push(...splitPipelines(trimmed, dialect));
         buf += "__SUBST__";
         i = nextI;
         continue;
@@ -278,7 +277,7 @@ function splitSegments(cmd, dialect = "posix") {
           }
           const [inner, nextI, closed] = scanBacktick(cmd, i + 1, inDouble);
           if (closed && !inner.includes("\n") && !inner.includes("\r") && /\s/.test(inner.trim())) {
-            segments.push(...splitSegments(inner.trim(), dialect));
+            pipelines.push(...splitPipelines(inner.trim(), dialect));
             buf += "__SUBST__";
             i = nextI;
             continue;
@@ -291,7 +290,7 @@ function splitSegments(cmd, dialect = "posix") {
         const [inner, nextI, closed] = scanBacktick(cmd, i + 1, inDouble);
         if (closed) {
           const trimmed = inner.trim();
-          if (trimmed) segments.push(...splitSegments(trimmed, dialect));
+          if (trimmed) pipelines.push(...splitPipelines(trimmed, dialect));
           buf += "__SUBST__";
           i = nextI;
           continue;
@@ -309,14 +308,23 @@ function splitSegments(cmd, dialect = "posix") {
       ) {
         const seg = buf.trim();
         if (seg) segments.push(seg);
+        if (segments.length && seg) {
+          pipelines.push(segments);
+          segments = [];
+        }
         buf = "";
         i += 1;
         continue;
       }
       if (ch === "&" || ch === "|") {
-        i += i + 1 < n && cmd[i + 1] === ch ? 2 : 1;
+        const doubled = i + 1 < n && cmd[i + 1] === ch;
+        i += doubled ? 2 : 1;
         const seg = buf.trim();
         if (seg) segments.push(seg);
+        if (segments.length && (doubled || ch === "&")) {
+          pipelines.push(segments);
+          segments = [];
+        }
         buf = "";
         continue;
       }
@@ -327,7 +335,8 @@ function splitSegments(cmd, dialect = "posix") {
 
   const tail = buf.trim();
   if (tail) segments.push(tail);
-  return segments;
+  if (segments.length) pipelines.push(segments);
+  return pipelines;
 }
 
 function tokenizeSegment(seg, dialect = "posix") {
@@ -692,7 +701,7 @@ function isHomeOrRootTarget(target) {
   if (HOME_OR_ROOT_TARGETS.has(norm) || DRIVE_ROOT_TARGETS.has(norm.toLowerCase())) {
     return true;
   }
-  const envObj = typeof process !== "undefined" && process?.env ? process.env : {};
+  const envObj = (globalThis).process?.env ?? {};
   for (const rawHome of [envObj.HOME, envObj.USERPROFILE]) {
     if (!rawHome) continue;
     const h = String(rawHome).replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "");
@@ -822,6 +831,10 @@ function checkGit(tokens) {
   if (!sub) return [null, null];
 
   if (sub === "push") {
+    // Only exempt explicit previews with unambiguous, value-free options.
+    const previewFlags = new Set(["-n", "--dry-run", "-f", "--force", "--force-with-lease", "-d", "--delete"]);
+    if (args.some((t) => t === "-n" || t === "--dry-run") &&
+        args.every((t) => !t.startsWith("-") || previewFlags.has(t))) return [null, null];
     let hasHardForceFlag = false;
     let hasAnyForceFlag = false;
     let hasDeleteFlag = false;
@@ -977,6 +990,9 @@ function checkDbAndDeployAsk(tokens) {
   const base = stripPkgVersion(basenameCmd(unwrapped[0])).toLowerCase();
   const restLower = unwrapped.slice(1).map((t) => t.toLowerCase());
 
+  if (base === "wrangler" && unwrapped.length === 3 && unwrapped[1] === "deploy" && unwrapped[2] === "--help") return null;
+  if (base === "supabase" && unwrapped.length === 4 &&
+      unwrapped[1] === "db" && unwrapped[2] === "push" && unwrapped[3] === "--help") return null;
   if (base === "prisma") {
     const sub = stripLeadingCliOpts(restLower, new Set(["--schema"]));
     if (sub.length >= 2) {
@@ -1114,28 +1130,29 @@ function segmentInvokesDbCli(tokens) {
   return false;
 }
 
-function evaluateCommand(cmd, depth = 0, dialect = "posix") {
+function evaluateCommand(
+  cmd,
+  depth = 0,
+  dialect = "posix"
+) {
   if (!cmd || !cmd.trim() || depth > 5) return { level: "allow", reason: "" };
 
   let askReason = "";
-  const segments = splitSegments(cmd, dialect);
   const parsedSegments = [];
-  let hasDbCliSegment = false;
-
-  for (const seg of segments) {
-    const tokens = unwrapPrefixes(tokenizeSegment(seg, dialect), dialect);
-    parsedSegments.push([seg, tokens]);
-    if (segmentInvokesDbCli(tokens)) {
-      hasDbCliSegment = true;
-    }
+  for (const pipeline of splitPipelines(cmd, dialect)) {
+    const parsed = pipeline.map((seg) => ({
+      seg, tokens: unwrapPrefixes(tokenizeSegment(seg, dialect), dialect),
+    }));
+    const feedsDb = parsed.some(({ tokens }) => segmentInvokesDbCli(tokens));
+    for (const { seg, tokens } of parsed) parsedSegments.push([seg, tokens, feedsDb]);
   }
 
-  for (const [seg, tokens] of parsedSegments) {
+  for (const [seg, tokens, hasDbCliSegment] of parsedSegments) {
     if (tokens.length === 0) continue;
 
     const inner = extractInnerCommand(tokens);
     if (inner) {
-      const innerRes = evaluateCommand(inner.cmd, depth + 1, inner.dialect || dialect);
+      const innerRes = evaluateCommand(inner.cmd, depth + 1, inner.dialect ?? dialect);
       if (innerRes.level === "deny") return innerRes;
       if (innerRes.level === "ask" && !askReason) askReason = innerRes.reason;
     }
@@ -1170,6 +1187,14 @@ function evaluateCommand(cmd, depth = 0, dialect = "posix") {
   if (askReason) return { level: "ask", reason: askReason };
   return { level: "allow", reason: "" };
 }
+// END GENERATED PARSER
+
+function resourceCommand(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return coerceCommand(value.command ?? value.cmd);
+  }
+  return coerceCommand(value);
+}
 
 function shellDialectForAction(name) {
   const lowered = String(name ?? "").toLowerCase();
@@ -1190,7 +1215,7 @@ export default {
         const resources = Array.isArray(event?.resources) ? event.resources : [];
         let askReason = "";
         for (const res of resources) {
-          const cmd = coerceCommand(res);
+          const cmd = resourceCommand(res);
           if (!cmd) continue;
           const { level, reason } = evaluateCommand(cmd, 0, dialect);
           if (level === "deny") {
@@ -1213,7 +1238,7 @@ export default {
       await ctx.tool.hook("execute.before", async (event) => {
         const dialect = shellDialectForAction(event?.tool);
         if (!dialect) return;
-        const cmd = coerceCommand(event?.input ?? event?.args);
+        const cmd = resourceCommand(event?.input ?? event?.args);
         if (!cmd) return;
         const { level, reason } = evaluateCommand(cmd, 0, dialect);
         if (level === "deny") {

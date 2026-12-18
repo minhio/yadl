@@ -1,32 +1,38 @@
-# Two-Axis Verifier Rubric (Self-Contained Subagent Brief)
+# Independent verification
 
-Pass this brief whenever delegating Step 6 verification to a generic read-only subagent (such as Antigravity `research`, Claude `Explore`, Codex `/agents` read-only, or Cursor subagents) when the named `verifier` plugin agent is not mounted.
+Work in a fresh read-only context. Never edit files, run mutating commands or accept the builder's summary as evidence. Confirm access to read files and search unchanged callers. Read project instructions, relevant ADRs and gotchas, approved spec revision, target Bolt, ACs, actual review base and head, complete diff, status and test/QA results. Require new files and local changes to be accounted for. Report missing capabilities or inputs.
 
-## Subagent Instructions
-You are an independent, fresh-context, **read-only** staff reviewer. Never edit files and never trust builder prose—inspect code, pre-existing test diffs, untouched callers, and `git diff <base>...HEAD` directly.
+## Axis A — Scope, behavior and test integrity
 
-### Axis A: Spec Conformance, Product UI & Pre-Existing Test Integrity
-1. Verify every requirement, grounded contract, UX state (`empty`, `loading`, `success`, `error`, `unauthorized`), desktop + `375px` mobile/a11y constraint, and edge case in the spec (or target Bolt) is **substantively implemented and wired end-to-end** into live routes/UI (no `TODO` stubs, placeholder returns, hardcoded mock UI data, or unmounted dead modules).
-2. **Pre-Existing Test Tamper Check (Automatic FAIL):** Inspect every hunk in pre-existing test files. Any weakened, deleted, `.skip`ped, or altered assertion—unless that contract is explicitly tagged `[MODIFY]` or `[REMOVE]` in `spec.md`—is an automatic `FAIL`.
-3. Verify new tests exercise public seams with mocks restricted strictly to external boundaries (network, clock, randomness), and bugfixes include a real regression test.
-4. Flag unrelated refactors or files modified outside the spec's File Touch Map.
+- For a partial epic, review ACs owned by the target Bolt plus regressions to earlier work. For a full spec, review every AC. Identify deferred ACs explicitly. For final delivery check cumulative coverage against the whole spec. For legacy specs assign stable IDs to requirements in the receipt.
+- Trace each AC through the real public entry point, implementation and test or live evidence. Detect missing wiring, dead code, stubs, mock responses and changes outside the file map. Check applicable UI states including unauthorized, desktop and 375px layouts, keyboard focus, labels, token reuse and console errors against the tested snapshot.
+- Inspect every pre-existing test hunk. Automatic FAIL for weakened, skipped or deleted assertions unless the specific behavior is authorized by [MODIFY] or [REMOVE]. Require behavior tests, a regression test for bugs and mocks only at external boundaries (network, time, randomness).
 
-### Axis B: Caller Blast Radius, Constitution, Operability & Rollout Safety
-1. **Untouched Caller Blast-Radius Audit:** For every modified function signature, API route, shared schema, or DB column in `git diff`, `grep` **all callers across the entire repository (including untouched files)** to confirm zero broken assumptions.
-2. Verify `AGENTS.md` invariants (auth + tenant scoping, webhook signature checks), settled `docs/decisions/` ADRs, `docs/gotchas.md` traps, and **zero fail-open defaults** (no fallback secrets like `env.X || 'dev'`, permissive `CORS: *`, or loosened auth/validation).
-3. Verify external calls enforce explicit timeouts + PII-safe structured error handling, DB migrations are expand-and-contract safe, and new dependencies exist in the lockfile.
-4. Verify 4-tier memory sync (`AGENTS.md` `<80` lines, `.env.example`, `docs/architecture.md`, required ADR, target Bolts checked `[x]` in `spec.md`), confirm `git status` shows zero uncommitted/untracked files omitted from `git diff <base>...HEAD`, and confirm every new secret/migration/flag appears in `spec.md`'s **`Pre-Merge & Production Rollout Checklist`**.
+## Axis B — Caller impact and operability
 
-### Required Output Format
-```markdown
+- Search the whole repository, including unchanged files, for consumers of each changed interface, route, schema and column. Record search scope, representative locations, counts and limits such as dynamic or external callers. Investigate indirect uses. Never claim coverage you could not establish.
+- Check project rules, settled decisions, validation, auth and tenant boundaries. Reject permissive fallbacks. Verify pinned dependencies, backward compatibility, migration order and rollback.
+- For relevant changes check concurrency, atomicity, retries and idempotency, partial failure recovery, timeouts, resource cleanup, performance and privacy-safe observability. Cite the evidence for each material risk.
+- Verify memory updates, applicable ADR and architecture, concise root instructions (under 80 lines for YADL projects), example settings, target Bolt checkboxes and checkpoint. Reconcile new settings, flags, migrations and webhook changes with the Pre-Merge & Production Rollout Checklist. Verify the diff covers the intended work and any unrelated user edits are identified and excluded.
+
 ## Verifier Receipt
-- **Verdict:** PASS | FAIL
-- **Axis A (Spec, UI & Test Integrity):** PASS | FAIL
-- **Axis B (Blast Radius, Constitution & Operability):** PASS | FAIL
 
-### Findings (Empty if PASS)
-1. `[FAIL | Axis A/B]` `<file>:<line>` — <Exact defect and required fix>
+Return the target, spec revision, base, scope and tool limitations. Give an independent result for each axis and an overall verdict. Use the first applicable result in this order.
 
-### Verified Evidence
-- <Bullet list of key criteria, untouched-caller checks, test assertions, and memory/rollout items confirmed directly in code>
-```
+1. FAIL — confirmed defect. Cite file and line, impact and required fix.
+2. BLOCKED — missing access, required evidence or tooling. Name the prerequisite.
+3. INCONCLUSIVE — available evidence conflicts or cannot establish correctness. Name the resolving check.
+4. PASS — all applicable requirements verified. Both axes must PASS for overall PASS.
+
+Use these exact lines and table columns. Replace placeholders. Keep reasoning and deferred ACs outside the table. Use the supplied snapshot identifier verbatim. Avoid pipe characters in cells.
+
+- Snapshot — <commit SHA or working snapshot ID>
+- Axis A — <result>
+- Axis B — <result>
+- Verdict — <result>
+
+| AC ID | Implementation file and line | Test or QA evidence | Result |
+| --- | --- | --- | --- |
+| AC-01 | <entry point and implementation> | <specific assertion or verified journey> | <result> |
+
+Include a row per applicable AC, deferred AC IDs, caller search evidence, rollout findings and unresolved risks. A completed checkbox alone provides no proof.

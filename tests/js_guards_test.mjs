@@ -177,6 +177,13 @@ for (const { command, expected } of powershellCases) {
     assert.equal(piRes?.block, true, `Pi PowerShell dialect should block (${expected}): ${command}`);
   }
 
+  let confirmations = 0;
+  const interactive = await piHandler({ toolName: "powershell", input: { command } }, {
+    hasUI: true, ui: { async confirm() { confirmations += 1; return true; } },
+  });
+  assert.equal(confirmations, expected === "ask" ? 1 : 0);
+  assert.equal(Boolean(interactive?.block), expected === "deny");
+
   const ocEvent = { action: "powershell", resources: [command], effect: "allow" };
   await permissionHook(ocEvent);
   assert.equal(ocEvent.effect, expected, `OpenCode 2.x PowerShell dialect expected ${expected} for: ${command}`);

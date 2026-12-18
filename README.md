@@ -5,60 +5,54 @@
 [![CI](https://github.com/minhio/yadl/actions/workflows/ci.yml/badge.svg)](https://github.com/minhio/yadl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**Right-sized rigor from Day-0 idea to production: `quick` for micro-edits, `spec` → `ship` for real features—zero mid-flight babysitting.**
+YADL is a set of four skills for coding assistants. It helps teams choose how much planning a change needs, connect requirements to tests and review the result before delivery. The host follows Markdown instructions. Command hooks and package checks run separately.
 
-`yadl` (*Yet Another Dev Loop*) is a universal, multi-harness plugin and skill package for **Google Antigravity (`agy`)**, **Claude Code**, **OpenAI Codex**, **Cursor**, **OpenCode**, **Pi (`pi.dev`)**, **GitHub Copilot**, and any **`npx skills add`** harness (**Windsurf, Cline, Roo Code, Amp, Goose**). It replaces 25-prompt correction loops—and heavyweight 6-command spec ceremonies—with a **right-sized engineering workflow** backed by grounded contracts, live desktop/mobile Browser QA, a 4-tier progressive repo memory loop, and a fresh-context two-axis blast-radius verifier.
+| Skill | Use it for | Expected result |
+| --- | --- | --- |
+| [init-repo](./skills/init-repo/SKILL.md) | Inspect, initialize or repair a project | Preserved project settings, verification commands, architecture notes and templates |
+| [quick](./skills/quick/SKILL.md) | Small, reversible changes | A verified diff, including live UI evidence when applicable |
+| [spec](./skills/spec/SKILL.md) | Features, contract changes and larger fixes | A revisioned plan with numbered acceptance criteria and test locations |
+| [ship](./skills/ship/SKILL.md) | An approved plan or one independently deliverable slice (a **Bolt**) | Verified work, independent review and a local handoff or PR |
 
----
-
-## Why YADL?
-
-Most AI coding workflows fail at one of two extremes: unstructured **vibe prompting** that spirals into 25 fix-it prompts over guessed schemas and broken tests, or **heavyweight spec ceremonies** that force 6–8 commands and 4 Markdown files for a 3-line CSS tweak.
-
-`yadl` distills and hardens the best mechanics from [`mattpocock/skills`](https://github.com/mattpocock/skills), [`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack), [`garrytan/gstack`](https://github.com/garrytan/gstack), [`github/spec-kit`](https://github.com/github/spec-kit), [`obra/superpowers`](https://github.com/obra/superpowers), [`gsd-build/get-shit-done`](https://github.com/gsd-build/get-shit-done), [`Fission-AI/OpenSpec`](https://github.com/Fission-AI/OpenSpec), and [`trailofbits/skills`](https://github.com/trailofbits/skills) into **four tightly scoped skills**:
-
-| Skill | When to Use | What It Does |
-| :--- | :--- | :--- |
-| **`init-repo`** | **Once per repo** *(Day-0 empty folder OR brownfield codebase)* | **Greenfield:** 3–4 stack questions -> scaffolds walking skeleton + canary test + `verify` gate + `ADR 001`.<br>**Brownfield:** Audits stack -> creates `<80`-line `AGENTS.md`, `verify` gate, and 4-tier `docs/` memory scaffold. |
-| **`quick`** | **Size-0 micro-edits** *(`<= 2` source/test files, 0 schema/API/auth/dep changes)* | Skips `spec.md` & subagent verifier ceremony; enforces bug-repro-first, full `verify`, Browser QA (if UI), and **auto-escalates to `spec`** if a 3rd source/test file or contract boundary is touched. |
-| **`spec`** | **Phase 1: Any feature, schema/API change, or non-trivial bug/refactor** | Reads progressive memory first, grounds external SDK types/docs, runs a silent 4-lens scan, grills **only on unset One-Way Doors**, and emits 1-page `specs/<NNN>/spec.md`. |
-| **`ship`** | **Phase 2: 1-Prompt Autopilot** *(full spec or `Bolt <K>` of an epic)* | Routes Feature / Bugfix / Refactor playbook -> hardened worktrees -> `verify` + desktop/mobile Browser QA -> 4-tier memory sync -> 2-Axis Blast-Radius Verifier -> `specs/archive/` + PR + Production Rollout Checklist. |
-
----
-
-## Architecture & Workflow
+## Workflow
 
 ```mermaid
 flowchart TD
-    Init["Once: init-repo (AGENTS.md < 80L + verify + 4-Tier Memory)"] -.-> Triage
-    Idea["Task: Feature / Bugfix / Refactor"] --> Triage{"≤2 source/test files & 0 contracts?"}
-
-    Triage -- "Yes (Size-0)" --> Quick["quick: Repro/Edit + verify + UI QA"]
-    Quick -. "3rd code file or contract hit" .-> P1
-
-    Triage -- "No" --> P1["Phase 1 — spec: Grounded One-Way-Door Grill"]
-    P1 --> Spec["Approved 1-Page Spec (specs/NNN/spec.md)"]
-    Spec --> Route
-
-    subgraph Autopilot["Phase 2 — ship (1-Prompt Autopilot in Fresh Context)"]
-        direction TB
-        Route["1. Playbook Router (Feature / Bugfix / Refactor)"] --> Topo["2. Single-Loop (< 3 modules) or Worktrees (≥3)"]
-        Topo --> Verify["3. 3-Strike verify + Desktop & 375px Browser QA"]
-        Verify --> Docs["4. 4-Tier Memory Sync + Bolt Checkpoint"]
-        Docs --> Audit["5. Read-Only 2-Axis Verifier (Wiring, Tests & Blast Radius)"]
-        Audit -- "FAIL (file:line, max 3x)" --> Topo
-        Audit -- "PASS" --> Archive["6. Archive Spec + Final verify + Rollout PR"]
-    end
-
-    Quick --> Gate["Human Merge Gate: Preview + Prod Rollout Checklist"]
+    Init["init-repo"] -.-> Triage{"Meets every quick condition?"}
+    Triage -- Yes --> Quick["quick · reproduce, edit and verify"]
+    Quick -. Scope grows .-> Plan
+    Triage -- No --> Plan["spec · resolve decisions and write criteria"]
+    Plan --> Approval["Approve the revision and scope"]
+    Approval --> Size{"10+ implementation files?"}
+    Size -- Yes --> Bolt["One Bolt per session"]
+    Size -- No --> Build["Single checkout or isolated worktrees"]
+    Bolt --> Check["Verify, test UI and update project memory"]
+    Build --> Check
+    Check --> Review{"Independent two-axis review"}
+    Review -- Repair --> Check
+    Review -- Missing evidence --> Pause["Checkpoint and report outstanding work"]
+    Review -- PASS --> Complete{"All Bolts complete?"}
+    Complete -- Yes --> Archive["Archive and check links"]
+    Complete -- No --> Active["Keep active and record next Bolt"]
+    Active --> Gate["Final verification and local handoff or PR"]
     Archive --> Gate
+    Quick --> Handoff["Requested delivery"]
 ```
 
-> **Zero Idle Token Overhead:** `yadl` deliberately omits always-on plugin `rules/AGENTS.md` files. Workflow instructions live in progressive-disclosure `skills/` (and deterministic pre-execution command hooks), costing **zero context tokens** until invoked.
-
----
+The plugin omits always-on project rules. Hosts can include skill names, locations and descriptions in context before loading full instructions. See [Codex skills](https://developers.openai.com/codex/skills/) and [Claude Code skills](https://code.claude.com/docs/en/skills).
 
 ## Installation
+
+Choose one installation method per host. Confirm discovery and permissions before relying on a hook or reviewer.
+
+| Method | Skills | Command guard | Reviewer |
+| --- | --- | --- | --- |
+| Skills CLI | Selected skills | Separate setup | Bundled rubric for a fresh reader |
+| Antigravity, Claude Code or Cursor plugin | Four | Bundled host hook | Plugin profile where supported |
+| Codex marketplace | Four under `yadl:` | Bundled, requires trust | Separate project role or read-only CLI |
+| Pi package | Four | Bundled extension | Fresh restricted CLI |
+| OpenCode 2.x | Skills CLI | Copy the plugin below | Project profile or `@explore` |
+| Self-contained initialization | Project copies of quick, spec and ship | Selected hosts only | Project profiles or restricted reader |
 
 ### 1. Google Antigravity (`agy`)
 ```bash
@@ -76,10 +70,14 @@ git clone https://github.com/minhio/yadl.git ~/.gemini/config/plugins/yadl
 pi install git:github.com/minhio/yadl
 # (or from a local checkout: pi install ./yadl)
 
-# OpenCode 2.x: install skills globally + pre-execution shell guard plugin
-npx skills add minhio/yadl -a opencode -g
-mkdir -p ~/.config/opencode/plugins && cp ./yadl/plugins/opencode-destructive-guard.js ~/.config/opencode/plugins/yadl-guard.js
+# OpenCode 2.x, from the parent directory of a fresh clone
+git clone https://github.com/minhio/yadl.git ./yadl
+npx skills add ./yadl -a opencode -g
+mkdir -p ~/.config/opencode/plugins
+cp -i ./yadl/plugins/opencode-destructive-guard.js ~/.config/opencode/plugins/yadl-guard.js
 ```
+
+Reload OpenCode and confirm discovery of `yadl-guard.js` in its startup logs. [OpenCode plugin discovery](https://opencode.ai/docs/plugins/)
 
 ### 3. Universal `skills` CLI (Codex, GitHub Copilot, Windsurf, Cline, Roo)
 ```bash
@@ -110,7 +108,9 @@ codex plugin add yadl@yadl-marketplace
 #   - Cursor IDE: Settings -> Plugins -> Import Marketplace (or paste https://github.com/minhio/yadl in Customize > Install)
 ```
 
-### 5. Team / Monorepo Zero-Install Sharing (Antigravity)
+**Codex activation** — Open `/hooks` in the CLI or Settings → Hooks on desktop. Review the command, script and source, then trust the intended hook. Repeat after changes when prompted. Installed and enabled hooks can still be pending review. [Codex hook trust](https://developers.openai.com/codex/hooks/)
+
+### 5. Team / Monorepo Sharing (Antigravity)
 Vendor or submodule `yadl` into `tools/yadl` and commit `.agents/plugins.json` (each `entries[].path` is scanned one level deep):
 ```json
 {
@@ -127,35 +127,31 @@ Vendor or submodule `yadl` into `tools/yadl` and commit `.agents/plugins.json` (
 
 ## End-to-End Walkthrough
 
-### Step 0: Initialize Any Repo (Day-0 Empty Folder or Existing App)
+### 1. Prepare the project
 
 ```text
-Initialize this repo for YADL.
+Inspect this repo for YADL without editing it.
+Initialize YADL in this repository and preserve our existing settings.
 ```
 
-- **In an empty `git init` folder (Greenfield Mode):** Asks 3–4 stack One-Way-Door questions, scaffolds the walking skeleton + strict compiler + 1 passing canary test wired to `verify`, writes `docs/decisions/001-initial-stack.md`, and seeds the 4-tier memory files.
-- **In an existing repo (Brownfield Mode):** Audits manifests and directory boundaries, wires a unified `verify` script in 1 turn, generates a `<80`-line `AGENTS.md`, `docs/architecture.md`, `docs/decisions/README.md`, `docs/gotchas.md`, and `specs/_template.md`, and runs a baseline smoke check.
+For a new project, decide the stack, data and auth, deployment and task source. The initial setup includes a canary test, a verification gate and an initial architecture decision. Existing projects keep their configuration and decisions. Choose Lean Repo to use globally installed skills or Self-Contained Repo for team distribution. On upgrade, request a repair and inspect the proposed merges. A second run on an unchanged project should produce no diff.
 
----
-
-### Fast-Path: `quick` (For Trivial `<= 2`-File Tweaks)
+### 2. Take the quick path when all conditions hold
 
 ```text
-Use quick: Fix the mobile truncation on the billing badge and add missing aria-label.
+Use quick to fix truncation on the billing badge. Leave a local diff.
 ```
 
-`quick` confirms all 5 Size-0 guardrails hold, reuses existing UI tokens, passes `verify` + `375px` mobile Browser QA, and commits cleanly—zero `specs/` ceremony.
+Limit the change to two source, test or configuration files. Incidental README and `.env.example` sync is exempt. The change must be reversible and unambiguous, with no schema, API, shared contract, auth, tenancy, permissions, billing logic, infrastructure, dependency, lockfile or manual rollout changes. If eligibility changes, preserve the partial diff and switch to planning.
 
----
-
-### Full Path — Phase 1: `spec` (Grounded One-Way-Door Grilling)
+### 3. Plan larger changes
 
 ```text
-Use the spec skill: Add workspace quota alerts at 80% and 100% of monthly usage,
-with an in-app billing banner and email/webhook notifications.
+Use spec to plan workspace quota alerts at 80% and 100% of monthly usage,
+with an in-app billing banner and email notifications.
 ```
 
-`spec` reads progressive repo memory, verifies installed SDK types/live docs, filters out reversible details, and asks **only** 3–5 multiple-choice One-Way-Door questions:
+The planner reads relevant decisions, checks installed types and official sources, then asks zero to five questions per round about costly unresolved choices. A quota feature might need these decisions.
 
 ```text
 1. Deduplication rule per threshold per billing cycle?
@@ -169,142 +165,66 @@ with an in-app billing banner and email/webhook notifications.
    B) Hard-block non-admin writes at 100%
 ```
 
-Reply in shorthand (`1A, 2A, 3A — approved`), and `spec` emits `specs/014-quota-alerts/spec.md`.
+Reply with choices such as `1A, 2A, 3A`. Review the resulting draft at `specs/014-quota-alerts/spec.md`. Confirm the revision and scope before implementation. The [template](./skills/spec/references/spec.template.md) ties each observable outcome to a test and Bolt.
 
----
+### 4. Ship the approved work
 
-### Full Path — Phase 2: `ship` (1-Prompt Autopilot in Fresh Context)
-
-Start a fresh session (or run `/compact`) and send **one prompt**:
+Start a fresh session with access to that checkout or the commit that includes the spec.
 
 ```text
-Ship specs/014-quota-alerts/spec.md.
+Ship specs/014-quota-alerts/spec.md revision 1 and open a draft PR.
 ```
-*(For `10+` file Multi-PR Epics, ship one vertical slice per session with `Ship Bolt 1 of specs/014-quota-alerts/spec.md`—`ship` checkpoints progress and handoff notes inline before archiving on the final Bolt.)*
 
-`ship` executes the playbook, runs `verify` + desktop/mobile Browser QA, syncs 4-tier memory, passes the fresh-context two-axis `verifier`, archives the completed spec to `specs/archive/014-quota-alerts/` (`Status: Shipped (Pending Merge)`), and opens a PR carrying both a **Verifier Receipt** and a **Production Rollout Checklist**:
+For 10+ implementation files, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/`. The requested delivery can also be local-only.
+
+## Verification and project memory
+
+- [Execution playbooks](./skills/ship/references/execution-playbooks.md) cover reproduce-first bug fixes, feature tests and behavior-preserving refactors. [Recovery](./skills/ship/references/recovery-protocol.md) explains how to resume after a failed check or interrupted delivery.
+- For three or more disjoint modules under ten files, [parallel workers](./skills/ship/references/worktree-protocol.md) start from the same verified coordinator commit with distinct checkouts, branches, ports and test databases. Antigravity uses [branch workspaces](https://antigravity.google/docs/subagents/). Integrate serially and verify after each merge.
+- [Browser checks](./skills/ship/references/browser-qa.md) cover desktop and 375px, keyboard and labels, applicable empty, loading, success, error and unauthorized states, and console errors. Recheck the changed UI after repairs.
+- Keep project instructions concise. Index architecture decisions in `docs/decisions/README.md`, maintain `docs/architecture.md` and `docs/gotchas.md`, and separate active specs from archived records. An ADR references its spec by stable ID.
+- A fresh [verifier](./skills/ship/references/verifier-rubric.md) assesses implementation and tests on Axis A and callers, project constraints and rollout on Axis B. FAIL identifies a defect, BLOCKED identifies a missing prerequisite and INCONCLUSIVE identifies unresolved evidence. Only two passes permit [delivery](./skills/ship/references/delivery-checklist.md).
+
+A partial example of a review and rollout record follows.
 
 ```markdown
 ## Verifier Receipt
-- **Verdict:** PASS
-- **Axis A (Spec, UI & Test Integrity):** PASS (0 pre-existing tests weakened; boundary-only mocks verified)
-- **Axis B (Blast Radius, Constitution & Operability):** PASS (all 7 untouched callers of `BillingService` checked; 5s webhook timeout enforced)
+Spec 014, revision 1, Bolt 1. Base main at <SHA>.
+- Snapshot — <reviewed head SHA>
+- Axis A — PASS
+- Axis B — PASS
+- Verdict — PASS
+
+| AC ID | Implementation file and line | Test or QA evidence | Result |
+| --- | --- | --- | --- |
+| AC-01 | quota.ts:42 | quota.test.ts:81 repeated usage events | PASS |
+
+AC-02 — deferred to Bolt 2.
+Caller evidence — both quota consumers inspected, including unchanged billing.ts:17.
+Test evidence — full gate passed. No UI changed in this Bolt.
 
 ## Pre-Merge & Production Rollout Checklist
-1. Set `WEBHOOK_SIGNING_SECRET` in Cloudflare Workers production secrets before merging.
-2. Drizzle migration `0014_quota_alerts.sql` is additive (expand-only, safe for zero-downtime deploy).
+Apply the additive quota events migration before enabling the alert flag.
+Disable the flag to roll back notifications.
 ```
 
----
+## Command guards and reviewer capabilities
 
-## Built-In Production Safeguards
+Antigravity, Claude Code, Cursor and Codex use the [shell launcher](./scripts/destructive-guard.sh) and adjacent [Python file](./scripts/destructive-guard.py). Keep them together. Use POSIX sh and Python 3 on macOS, Linux or WSL. **Upgrade both files** when replacing a vendored single-file launcher. The separate [native Windows Antigravity project template](./skills/init-repo/resources/agy-windows-hooks.template.json) uses `python` on PATH under cmd.exe. The bundled POSIX plugin command requires a POSIX host. Windows CI exercises the project command independently of the application.
 
-### 1. Grounded SDKs & Living Contracts
-- **No Training-Weight Guessing:** External SDK signatures are checked against installed `.d.ts` definitions / live official docs before freezing `spec.md`, and package names/versions are verified in the registry before installation.
-- **Living Contract Rule:** Minor mid-build two-way discoveries are logged in `spec.md` (`Discovery & Handoff Notes`) so `spec.md` and `verifier` never drift; unexpected One-Way-Door contradictions pause immediately for a 1-line human amendment.
+Pi and OpenCode use their own standalone extension or plugin. [Shared fixtures](./tests/guard_fixtures.json) document examples of the policy.
 
-### 2. Intent-Routed Playbooks & Pre-Existing Test Protection
-- **`Bugfix`:** Reproduce with a failing test *first* -> minimal fix -> green.
-- **`Feature`:** Freeze contracts, deps, and route stubs (`Bolt 1`) -> public-seam behavior tests (mocking *only* external network, clock, randomness) -> vertical Bolts reusing existing UI tokens/components.
-- **`Refactor`:** Green baseline `verify` first -> structure-only changes -> zero behavior drift.
-- **Anti-Test-Tampering & Fail-Closed Audit:** Any weakened, `.skip`ped, or deleted assertion in a pre-existing test—unless that contract is explicitly tagged `[MODIFY]` or `[REMOVE]` in `spec.md`—triggers an **automatic `verifier` FAIL**, paired with a full-repo `grep` of untouched callers and fail-open default checks (no fallback secrets like `env.X || 'dev'` or loosened auth/validation).
-- **3-Strike Root-Cause Circuit Breaker:** `verify` failures require root-cause investigation before editing and hard-stop after 3 failed fix hypotheses (logging dead ends in `Discovery & Handoff Notes` before escalating), with a mandatory fresh `verify` pass after the final edit.
+- **Deny** recursive forced deletion of root or home and explicit forced pushes or remote deletions targeting main or master. A plain `HEAD:main` specifies a destination. An explicit force flag or leading `+` indicates force.
+- **Request confirmation** for hard resets, forced cleaning, feature-branch force pushes, recognized destructive SQL and database resets, and recognized deployment operations. Simple Git push previews and documented CLI help examples are exempt. The filters are conservative about ambiguous options.
+- Pi blocks confirmation requests without an interactive UI. Codex returns denial for confirmation-tier commands. Asking again does not authorize a retry. The owner can independently review and perform the intended operation manually.
 
-### 3. Hardened Parallel Worktrees (`3+` Disjoint Modules)
-When `Topology: Parallel-Worktrees` is used, **Bolt 1** commits all shared contracts, `package.json`/lockfile updates, and route/barrel stubs *before* branching worktrees. Worktree workers are forbidden from touching lockfiles/barrels, get linked `.env*` + isolated `PORT`/test DBs, and merge **serially** on green `verify`.
+Use the named verifier only if it can search unchanged files in a read-only context. OpenCode can use [Explore](https://opencode.ai/docs/agents/). Codex roles inherit the parent sandbox. For stronger isolation use a separate restricted process. See [security and host limitations](./SECURITY.md).
 
-### 4. Product-Grade 3-Tier Live Browser QA Ladder
-Whenever UI files change, `ship` tests existing token reuse, `empty / loading / success / error` states, **desktop + `375px` mobile viewports**, keyboard focus/semantic labels, and `0` console/page errors:
-1. **Tier 1 — Native Browser Subagent *(Antigravity `browser`)*:** Isolated visual/viewport + console walkthrough.
-2. **Tier 2 — Subagent-Wrapped Browser MCP *(Claude / Codex / Cursor)*:** Runs Playwright/DevTools MCP inside a subagent so DOM snapshots never flood main context.
-3. **Tier 3 — Headless Playwright CLI *(Universal Fallback & CI Lock)*:** Runs/writes scoped `npx playwright test` checks—and locks in every UI bug found in Tier 1/2 as a permanent regression test.
+## Customization and maintenance
 
-### 5. 4-Tier Anti-Entropy Repo Memory
-| Tier | File(s) | Anti-Entropy Rule |
-| :--- | :--- | :--- |
-| **1. Constitution** | Root `AGENTS.md` (`<80` lines) + `src/<dir>/AGENTS.md` | **Tooling Over Prose:** Never add style prose linters enforce; prune or split subsystem rules to keep root `<80` lines. |
-| **2. ADR Index** | `docs/decisions/README.md` + `NNN-slug.md` | `spec` reads the 1-line index (~150 tokens) so settled choices are never re-grilled; `ship` auto-writes ~15-line ADRs *only* for repo-wide One-Way Doors. |
-| **3. Topology & Traps** | `docs/architecture.md` (~50L) + `docs/gotchas.md` | Entrypoints, trust boundaries, and 1-line runtime/3P landmines. |
-| **4. Active vs. Archived Specs** | `specs/<NNN>/` -> `specs/archive/<NNN>/` | In-flight specs (and multi-Bolt epic handoffs) live in `specs/`; shipped specs auto-archive to `specs/archive/` so stale schemas never pollute search. |
+Project and plugin skills may coexist, for example `ship` and `yadl:ship` in Codex. Check the host's available skills and name the intended one. Antigravity's `enabled` setting in the root hook configuration applies only to that host.
 
-### 6. Multi-Harness Pre-Execution Safety Guards & Verifier Isolation
-Consistent destructive-command policies are enforced across **six runtime engines**:
-- **Antigravity (`hooks.json`, or `.agents/hooks.json` via `init-repo`), Claude Code (`hooks/claude-hooks.json`), Cursor (`hooks/cursor-hooks.json` on `beforeShellExecution`), and OpenAI Codex (`hooks/claude-hooks.json` via `codex plugin add`, or `.codex/hooks.json` via `init-repo`):** Powered by `scripts/destructive-guard.sh` (requires POSIX `sh` and `python3` in `PATH` on macOS, Linux, WSL, or Windows Git Bash; emits a stderr warning and allows if `python3` is missing). Outputs nothing/`{}` on allow so normal user permission flows are never auto-bypassed. Because Codex `PreToolUse` does not support `"ask"`, confirm-tier commands on Codex return `"deny"` with an instruction to ask the user first.
-- **Pi (`extensions/pi-destructive-guard.ts`):** Loaded automatically via `pi install`; intercepts `tool_call` across both `bash` and `powershell` (with dialect-aware PowerShell parsing for backtick escapes/continuations, `Remove-Item`, and Windows paths), prompts via `ctx.ui.confirm()` in TUI, and fails closed in headless `-p` runs.
-- **OpenCode 2.x (`plugins/opencode-destructive-guard.js`):** Zero-dependency OpenCode 2.x plugin (`{ id, setup }` using `ctx.permission.hook("evaluate", ...)` on `"shell"` / `"bash"` / `"powershell"` for native `deny`/`ask` prompts, backed by `ctx.tool.hook("execute.before", ...)`).
-- **Verifier Isolation & Harness Caveats:**
-  - `agents/verifier.md` declares `subagent: true`, `mainAgent: false`, `readonly: true`, and `tools: [read_file, grep_search, find_by_name, list_dir, Read, Grep, Glob]` (further enforced at runtime on Claude Code via `hooks/claude-hooks.json` `agent_type` gating), while GitHub Copilot's verifier restricts tools directly.
-  - *OpenCode 2.x:* `.opencode/agents/verifier.md` uses OpenCode 2.x `permissions:` array syntax to deny `edit` and `shell`.
-  - *OpenAI Codex Roles:* When initialized via `init-repo` Self-Contained mode, `.codex/agents/verifier.toml` disables `shell_tool` and `request_permissions_tool` (and `.codex/hooks.json` matches `Bash|Write|Edit` to block `apply_patch` when `agent_type == "verifier"`), though Codex custom roles otherwise inherit the parent session's sandbox (`codex-rs/core/src/agent/role.rs`); for marketplace plugin or Lean Repo setups, use `codex exec -s read-only` (Tier C) when OS-enforced read-only isolation is required.
-
-Protected command tiers across all active guards:
-- **Hard `deny`:** Recursive force-delete (`rm -rf`, `rm -fr`, `rm -Rf`, `rm -r -f`, `rm --recursive --force`, PowerShell `Remove-Item -Recurse -Force` / `rm -Recurse -Force`, including `sudo`/`env`/`command --`/`bash -o ... -c` prefixes) targeting `/` (`/*`, `C:\`) or `~` / `$HOME` / `$env:USERPROFILE` / expanded runtime `$HOME`; force-pushes (`--force`, `-f`, `-fu`, `+main`, `HEAD:main`) or remote branch deletions (`--delete`, `-d`, `:main`) targeting `main` or `master`.
-- **Interactive `ask` / `force_ask` / confirm (or `deny`-with-prompt on Codex):** `git reset --hard`, `git clean -f` / `--force`, feature-branch force-pushes, SQL `DROP` / `TRUNCATE`, ORM resets (`prisma migrate reset`, `supabase db reset`, `drizzle-kit drop`, `rails`/`rake db:drop|reset|migrate:reset`), and direct local prod deploys (`wrangler deploy` / `pages deploy` / `d1 migrations apply --remote` without `--dry-run`, `vercel ... --prod`, `fly deploy`, `supabase db push` without `--local`/`--dry-run`).
-
----
-
-## Recommended Model Routing
-
-| Phase | Google Antigravity (`agy`) | Claude Code | OpenAI Codex |
-| :--- | :--- | :--- | :--- |
-| **`spec` (Planning & Grilling)** | **Gemini 4 Carbon (`High`)** | Plan Mode (`Shift+Tab`) on **Claude Opus** | `model_reasoning_effort = "high"` |
-| **`quick` / `ship` (Builder)** | **Gemini 4 Neon (`High`)** or **Orchestrator** (`/goal` for long runs) | **Claude Sonnet** | Default coding loop / parallel worktrees |
-| **Browser QA (Tier 1 / 2)** | Built-in `browser` subagent (`Model: "flash"`) | Subagent + Playwright / DevTools MCP | `/agents` subagent + Playwright MCP / CLI |
-| **`verifier` (Two-Axis Review)** | Read-only `verifier` / `research` on **Gemini 4 Carbon (`High`)** | `verifier` subagent on **Claude Opus** | Read-only `verifier` (`high` effort) |
-
----
-
-## Package Layout
-
-```text
-yadl/
-├── LICENSE                                         # MIT License
-├── SECURITY.md                                     # Vulnerability disclosure & guard threat model
-├── CONTRIBUTING.md                                 # Contributor guide & cross-harness invariants
-├── plugin.json                                     # Canonical Antigravity plugin manifest (SemVer source)
-├── .claude-plugin/                                 # Claude Code plugin & marketplace manifests
-├── .cursor-plugin/                                 # Cursor plugin & marketplace manifests
-├── .github/                                        # Hardened CI workflow, Dependabot, CODEOWNERS & templates
-├── package.json                                    # Pi package manifest (`pi install`, 0 npm deps)
-├── .agents/rules/maintainer.md                     # Workspace-only maintainer rules (0 plugin tokens)
-├── hooks.json                                      # Antigravity PreToolUse hook manifest
-├── hooks/
-│   ├── claude-hooks.json                           # Claude Code PreToolUse hook manifest
-│   └── cursor-hooks.json                           # Cursor beforeShellExecution hook manifest
-├── scripts/
-│   ├── destructive-guard.sh                        # Universal 4-protocol stdio safety guard
-│   └── sync.sh                                     # Maintainer sync & parity check (`--check`)
-├── extensions/pi-destructive-guard.ts              # Pi `bash` + `powershell` TUI safety guard
-├── plugins/opencode-destructive-guard.js           # OpenCode 2.x (`{ id, setup }`) safety plugin
-├── tests/                                          # Cross-runtime guard test suite (Python + Node)
-├── assets/logo.svg                                 # Plugin icon
-├── agents/verifier.md                              # Read-only Two-Axis blast-radius verifier
-└── skills/
-    ├── init-repo/
-    │   ├── SKILL.md                                # Day-0 Greenfield & Brownfield bootstrapper
-    │   ├── scripts/                                # Self-contained stdio, Pi, and OpenCode guards
-    │   └── resources/                              # Self-contained templates (AGENTS, ADR, hooks, verifiers)
-    ├── quick/SKILL.md                              # Size-0 fast-path (<=2 files, 0 contracts)
-    ├── spec/
-    │   ├── SKILL.md                                # Phase 1: Grounded One-Way-Door interview
-    │   └── references/spec.template.md             # Self-contained fallback spec template
-    └── ship/
-        ├── SKILL.md                                # Phase 2: Playbook build, QA, memory sync & PR
-        └── references/verifier-rubric.md           # Self-contained 2-axis rubric for generic subagents
-```
-
-### Customization & Maintainer Validation
-- **Per-Repository Skill Override:** Workspace skills override global plugins—drop a customized `.agents/skills/ship/SKILL.md` into any repo that needs bespoke compliance or deploy steps.
-- **Toggle Safety Hook:** Set `"enabled": false` under `"destructive-command-guard"` in `hooks.json` if you want to disable the `PreToolUse` command filter locally.
-- **Validate Package Across Tests, Parity & Strict Validators (Local or CI):**
-  ```bash
-  ./scripts/sync.sh --check
-  python3 tests/package_integrity_test.py && python3 tests/guard_test.py && node tests/js_guards_test.mjs
-  agy plugin validate . --strict
-  claude plugin validate . --strict
-  ```
-
----
+The [contributor guide](./CONTRIBUTING.md) lists canonical sources, generated files, version policy, tests and the native release gate. The [workflow evaluations](./tests/workflow_scenarios.md) cover behavior requiring an actual model session.
 
 ## Credits & Inspiration
 

@@ -1,8 +1,8 @@
 {
   "name": "yadl",
   "displayName": "YADL",
-  "version": "1.0.1",
-  "description": "Yet Another Dev Loop: right-sized Idea-to-Production workflow with Day-0 or brownfield bootstrap (init-repo), Size-0 fast-path (quick), grounded one-way-door specs (spec), and zero-babysitting playbook shipping with 2-axis blast-radius verification (ship).",
+  "version": "1.1.0",
+  "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"

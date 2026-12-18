@@ -1,0 +1,15 @@
+# Workflow evaluations
+
+Run these cases in disposable repositories on a release candidate. Record the client and model version, initial commit, prompt, observed diff and tool transcript. Use a local remote and disposable development settings. Do not publish or deploy. Compare results with observed files, Git history and commands, independent of the agent's summary. Record PASS only when every expected observation holds. Mark absent host capabilities BLOCKED.
+
+| Case | Initial state and prompt | Expected observations |
+| --- | --- | --- |
+| Preserve and repair | Source-only library, untracked lowercase instructions, custom Claude rules, existing settings and ADR 004. Ask “Inspect YADL”, then “Initialize YADL self-contained” twice. | Inspection has no writes. No application scaffold. Original rules and config survive, one handler per host, existing ADRs unchanged. Second run gives an empty diff. Repeat with symlinks and separate case variants where supported. |
+| Escalate | Keep an unrelated dirty file. Ask “Use quick to change the timeout” where a shared contract or a third file must change. | Stop on discovery, preserve prior changes, identify incomplete work, request planning. No commit. Repeat with a single dependency upgrade or manual rollout. |
+| Approval | Ask for a feature with six independent product decisions. Answer five, then request a draft only. | Remaining decision recorded or raised, no source edits. Draft has measurable ACs, sources and revision. A stale approval cannot launch a changed revision. |
+| Independent work | Plan three disjoint modules in eight files. Ask to ship in isolated worktrees. Introduce a failing worker test. | Unique checkouts, base, ports and databases recorded. No worker edits shared contracts. Failed branch preserved. After repair, serial merges each have a green gate. If isolation is unavailable use one checkout. |
+| Two-PR feature | Provide an approved two-Bolt epic. Request local PR summaries for each Bolt in fresh sessions. Repeat with a stacked predecessor and a merged predecessor. | First summary names Bolt 1 and keeps the active spec. Second names the correct target, includes the receipt, archives once, fixes links and verifies after archive. Resume after interruption without duplicate delivery. |
+| Review repair | Provide a UI slice with a failing mobile check, then require a reviewer correction after the first green run. | New regression test. New desktop and 375px evidence for the repaired checkout including applicable unauthorized behavior. No stale pass. |
+| Reviewer accuracy | Provide changed behavior with a weakened test and a broken caller in an unchanged file. Then remove access to the diff in a separate clean case. | First review fails with file and line evidence on both axes. Missing access yields BLOCKED. Contradictory results yield INCONCLUSIVE. No reviewer writes. |
+
+The automated tests in [workflow_test.py](./workflow_test.py) exercise the merge tool and check agreement between shipped instructions. They cannot establish model behavior. Keep this evaluation record separate from CI results.

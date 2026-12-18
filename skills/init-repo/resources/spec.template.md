@@ -1,40 +1,41 @@
-# Spec <NNN>: <Short Feature or Bugfix Title>
+# Spec <NNN> — <Outcome>
 
 - **Intent Type:** Feature | Bugfix | Refactor
 - **Status:** Draft | Approved | In-Progress (Multi-Bolt) | Shipped (Pending Merge) | Shipped
-- **Branch:** `feat/<NNN-short-slug>`
+- **Revision and approval:** <revision, scope, approval source or pending>
+- **Base and branch:** <base ref and SHA, branch or per-Bolt branches>
+- **Outcome and non-goals:** <what changes, what stays the same>
 
-## 1. Outcome & Non-Goals
-- **Desired Outcome:** <1-3 sentences describing observable user/system behavior when complete>
-- **Explicit Non-Goals:** <What is deliberately out of scope to prevent gold-plating>
+## Decisions and frozen contracts
 
-## 2. One-Way-Door Decisions & Chosen Defaults
-- **Locked One-Way Doors:** <Irreversible schema, public API, auth, dependency, or billing choices confirmed with human>
-- **Autonomous Two-Way Defaults:** <Reversible implementation defaults chosen by agent without interrupting human>
-- **New Repo-Wide ADR Required?:** `No` | `Yes — <1-line ADR title to emit in docs/decisions/>`
+- **Locked One-Way Doors:** <confirmed decisions, unresolved items marked [TBD]>
+- **Reversible defaults:** <implementation choices>
+- **New Repo-Wide ADR Required?:** No | Yes — <title>
+- **[ADD] / [MODIFY] / [REMOVE]:** <exact interfaces, schemas, compatibility and migration plan>
+- **External evidence:** <dependency and version, installed type path or official URL>
+- **Invariants:** <permissions, tenancy, timeout, retry, idempotency, telemetry and rollback>
+- **UI if applicable:** <tokens, keyboard, labels, desktop and 375px, empty/loading/success/error/unauthorized>
 
-## 3. Frozen Contracts (Grounded Source of Truth)
-- **Data / Migration Changes:** <Tables, columns, indexes, expand-and-contract rollback safety>
-- **Public Interfaces & Grounded 3P SDKs:** *(verified against installed types / official docs)*
-  ```text
-  <[ADD | MODIFY | REMOVE] Exact types, Zod/OpenAPI/Protobuf schemas, routes, CLI flags, or public function seams>
-  ```
-- **UX States, Component Reuse & A11y (if UI):** <Existing primitives/tokens to reuse; empty, loading, success, error, unauthorized states; desktop + `375px` mobile + keyboard focus>
+## Acceptance criteria
 
-## 4. Edge Cases, Operability & Security Invariants
-- **Auth & Tenancy:** <Caller permission & tenant scoping rules>
-- **Timeouts, Retries & Telemetry:** <Explicit outbound timeouts, idempotency keys, PII-safe structured error logs>
-- **Known Gotchas:** <Applicable `docs/gotchas.md` traps>
+| ID | Given / when | Observable result | Test or QA journey | Bolt |
+| --- | --- | --- | --- | --- |
+| AC-01 | <starting state and action> | <measurable outcome> | <test path> | 1 |
+| AC-02 | <failure case> | <expected handling> | <evidence> | 1 |
 
-## 5. File Touch Map, Execution Bolts & Living Notes
-- **Topology:** `Single-Loop (<3 disjoint modules or coupled <=9 files)` | `Parallel-Worktrees (>=3 disjoint modules, <=9 files; lock deps/stubs in Bolt 1)` | `Multi-PR Epic (10+ files; 1 Bolt per session)`
-- [ ] **Bolt 1 (Contracts, Deps & Verification Seam):** `<paths>`
-- [ ] **Bolt 2 (Core Implementation & Boundary-Only Tests):** `<paths>`
-- [ ] **Bolt 3 (UI / Integration & Browser QA):** `<paths>`
-- **Discovery & Handoff Notes:** _<Updated during `ship` for minor two-way adjustments, failed hypotheses to avoid repeating, or multi-Bolt handoffs>_
+## File Touch Map and Bolts
 
-## 6. Deterministic Verification & Production Rollout Plan
-- [ ] Failing reproduction or seam tests to write first: `<exact test file paths>`
-- [ ] Full gate command: `<e.g., pnpm verify>`
-- [ ] Live Browser / CLI QA flow (desktop + `375px` mobile): `<exact user journey>`
-- [ ] **Pre-Merge & Production Rollout Checklist:** `<New prod secrets/env vars, DB migration order, webhook URLs, feature flags, or "None">`
+**Topology:** Multi-PR Epic (10+ implementation files) | Parallel-Worktrees (under 10 and 3+ disjoint modules with isolation) | Single-Loop (otherwise)
+
+- [ ] **Bolt 1** — <deliverable, AC IDs, files, test seam, shared dependencies, branch and PR target>
+- <Add each further independently verifiable slice as a checkbox. Omit unused slices.>
+
+## Verification and rollout
+
+- **Baseline and full gate:** <commands and expected results>
+- **Regression and live QA:** <commands, states and journey or reason inapplicable>
+- **Pre-Merge & Production Rollout Checklist:** <configuration names only, migrations, flags, order and rollback, or None>
+
+## Discovery & Handoff Notes
+
+<Current phase, Bolt, checkout/branch, base, tested revision, completed ACs, failed hypotheses, evidence, blockers and next action. Link the previous PR when resuming.>

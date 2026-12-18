@@ -130,7 +130,7 @@ const PWSH_OPTS_WITH_ARG = new Set([
 ]);
 
 const SHELL_CONTROL_KEYWORDS = new Set(["!", "{", "}", "then", "do", "else", "elif", "if", "while", "until"]);
-const SQL_SAFE_NON_EXEC_CMDS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "git"]);
+const SQL_SAFE_NON_EXEC_CMDS = new Set(["cat", "grep", "egrep", "fgrep", "rg", "ag", "ack", "git"]);
 const DB_SQL_CLI_CMDS = new Set([
   "psql",
   "mysql",
@@ -243,9 +243,10 @@ function scanBacktick(cmd: string, innerStart: number, inDouble: boolean): [stri
   return [out, j, false];
 }
 
-function splitSegments(cmd: string, dialect: ShellDialect = "posix"): string[] {
+function splitPipelines(cmd: string, dialect: ShellDialect = "posix"): string[][] {
   const isPowerShell = dialect === "powershell";
-  const segments: string[] = [];
+  const pipelines: string[][] = [];
+  let segments: string[] = [];
   let buf = "";
   let inSingle = false;
   let inDouble = false;
@@ -291,7 +292,7 @@ function splitSegments(cmd: string, dialect: ShellDialect = "posix"): string[] {
       if (ch === "$" && i + 1 < n && cmd[i + 1] === "(") {
         const [inner, nextI] = scanDollarParen(cmd, i + 2, isPowerShell);
         const trimmed = inner.trim();
-        if (trimmed) segments.push(...splitSegments(trimmed, dialect));
+        if (trimmed) pipelines.push(...splitPipelines(trimmed, dialect));
         buf += "__SUBST__";
         i = nextI;
         continue;
@@ -305,7 +306,7 @@ function splitSegments(cmd: string, dialect: ShellDialect = "posix"): string[] {
           }
           const [inner, nextI, closed] = scanBacktick(cmd, i + 1, inDouble);
           if (closed && !inner.includes("\n") && !inner.includes("\r") && /\s/.test(inner.trim())) {
-            segments.push(...splitSegments(inner.trim(), dialect));
+            pipelines.push(...splitPipelines(inner.trim(), dialect));
             buf += "__SUBST__";
             i = nextI;
             continue;
@@ -318,7 +319,7 @@ function splitSegments(cmd: string, dialect: ShellDialect = "posix"): string[] {
         const [inner, nextI, closed] = scanBacktick(cmd, i + 1, inDouble);
         if (closed) {
           const trimmed = inner.trim();
-          if (trimmed) segments.push(...splitSegments(trimmed, dialect));
+          if (trimmed) pipelines.push(...splitPipelines(trimmed, dialect));
           buf += "__SUBST__";
           i = nextI;
           continue;
@@ -336,14 +337,23 @@ function splitSegments(cmd: string, dialect: ShellDialect = "posix"): string[] {
       ) {
         const seg = buf.trim();
         if (seg) segments.push(seg);
+        if (segments.length && seg) {
+          pipelines.push(segments);
+          segments = [];
+        }
         buf = "";
         i += 1;
         continue;
       }
       if (ch === "&" || ch === "|") {
-        i += i + 1 < n && cmd[i + 1] === ch ? 2 : 1;
+        const doubled = i + 1 < n && cmd[i + 1] === ch;
+        i += doubled ? 2 : 1;
         const seg = buf.trim();
         if (seg) segments.push(seg);
+        if (segments.length && (doubled || ch === "&")) {
+          pipelines.push(segments);
+          segments = [];
+        }
         buf = "";
         continue;
       }
@@ -354,7 +364,8 @@ function splitSegments(cmd: string, dialect: ShellDialect = "posix"): string[] {
 
   const tail = buf.trim();
   if (tail) segments.push(tail);
-  return segments;
+  if (segments.length) pipelines.push(segments);
+  return pipelines;
 }
 
 function tokenizeSegment(seg: string, dialect: ShellDialect = "posix"): string[] {
@@ -849,6 +860,10 @@ function checkGit(tokens: string[]): [GuardLevel | null, string | null] {
   if (!sub) return [null, null];
 
   if (sub === "push") {
+    // Only exempt explicit previews with unambiguous, value-free options.
+    const previewFlags = new Set(["-n", "--dry-run", "-f", "--force", "--force-with-lease", "-d", "--delete"]);
+    if (args.some((t) => t === "-n" || t === "--dry-run") &&
+        args.every((t) => !t.startsWith("-") || previewFlags.has(t))) return [null, null];
     let hasHardForceFlag = false;
     let hasAnyForceFlag = false;
     let hasDeleteFlag = false;
@@ -1004,6 +1019,9 @@ function checkDbAndDeployAsk(tokens: string[]): string | null {
   const base = stripPkgVersion(basenameCmd(unwrapped[0])).toLowerCase();
   const restLower = unwrapped.slice(1).map((t) => t.toLowerCase());
 
+  if (base === "wrangler" && unwrapped.length === 3 && unwrapped[1] === "deploy" && unwrapped[2] === "--help") return null;
+  if (base === "supabase" && unwrapped.length === 4 &&
+      unwrapped[1] === "db" && unwrapped[2] === "push" && unwrapped[3] === "--help") return null;
   if (base === "prisma") {
     const sub = stripLeadingCliOpts(restLower, new Set(["--schema"]));
     if (sub.length >= 2) {
@@ -1149,19 +1167,16 @@ function evaluateCommand(
   if (!cmd || !cmd.trim() || depth > 5) return { level: "allow", reason: "" };
 
   let askReason = "";
-  const segments = splitSegments(cmd, dialect);
-  const parsedSegments: Array<[string, string[]]> = [];
-  let hasDbCliSegment = false;
-
-  for (const seg of segments) {
-    const tokens = unwrapPrefixes(tokenizeSegment(seg, dialect), dialect);
-    parsedSegments.push([seg, tokens]);
-    if (segmentInvokesDbCli(tokens)) {
-      hasDbCliSegment = true;
-    }
+  const parsedSegments: Array<[string, string[], boolean]> = [];
+  for (const pipeline of splitPipelines(cmd, dialect)) {
+    const parsed = pipeline.map((seg) => ({
+      seg, tokens: unwrapPrefixes(tokenizeSegment(seg, dialect), dialect),
+    }));
+    const feedsDb = parsed.some(({ tokens }) => segmentInvokesDbCli(tokens));
+    for (const { seg, tokens } of parsed) parsedSegments.push([seg, tokens, feedsDb]);
   }
 
-  for (const [seg, tokens] of parsedSegments) {
+  for (const [seg, tokens, hasDbCliSegment] of parsedSegments) {
     if (tokens.length === 0) continue;
 
     const inner = extractInnerCommand(tokens);
