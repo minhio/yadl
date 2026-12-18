@@ -1,6 +1,6 @@
 # Delivery after independent PASS
 
-Confirm the receipt and [independent evidence](./evidence.md) both cover this scope and snapshot. Check the reviewed snapshot still matches the change and the PR target is current. Changed code or acceptance criteria require renewed checks and review.
+Confirm the [verification plan](./run-plan.md), receipt and [independent evidence](./evidence.md) cover this scope and snapshot. Include per-AC observations and safe artifact references in the handoff. Check the reviewed snapshot still matches the change and the PR target is current. Changed code or acceptance criteria require renewed checks and review.
 
 | Scope | Spec and target |
 | --- | --- |

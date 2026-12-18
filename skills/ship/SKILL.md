@@ -9,7 +9,9 @@ description: >-
 
 ## 1. Confirm scope and baseline
 
-Read project instructions, target spec, architecture, applicable decisions and gotchas. Locate the approved revision in this checkout. Check for unresolved [TBD] decisions, changed requirements and prior work. Require approval covering the revision and selected scope. An explicit ship request for the identified revision or Bolt counts. Record it if pending. A draft without approval, a stale approval, an ambiguous target or missing spec blocks implementation. For legacy specs agree stable AC IDs and scope before proceeding.
+Read project instructions, target spec, architecture, applicable decisions and gotchas. Locate the approved revision in this checkout. Check for unresolved [TBD] decisions, changed requirements and prior work. Require approval covering the revision and selected scope. An explicit ship request for the identified revision or Bolt counts. Record it if pending. A draft without approval, a stale approval, an ambiguous target or missing spec blocks implementation.
+
+Inspect the [verification plan](./references/run-plan.md) before editing. Reconcile every AC with the approved revision and Bolt. Check the commands, expected observations, prerequisites and permissions. For legacy specs map the approved requirements into a local plan first. Resolve missing scope or ambiguous behavior before proceeding.
 
 Identify the intended PR base and record its commit. Preserve the approved spec when changing branches. Keep unrelated work untouched. If this requires moving uncommitted files, resolve checkout ownership first. Run the baseline gate from project instructions or equivalent CI commands. Record existing failures separately and stop on an unavailable or failing baseline unless the approved bug is the demonstrated cause.
 
@@ -27,19 +29,19 @@ Run the full gate and, when UI is affected, the [browser checks](./references/br
 
 Prepare a reviewable snapshot with all intended files including new tests and docs. When commits are authorized, commit scoped changes and verify clean status. For local-only work supply a complete working diff and new file contents, identifying unrelated changes explicitly. Never stage unrelated work.
 
-Collect [independent evidence](./references/evidence.md) for that snapshot before review. Exercise each public behavior, vary data-dependent inputs and verify caller compatibility, assertion strength, bug reproduction, deadlines and rollout where applicable. Keep the full gate logs.
+Execute every in-scope planned test and QA journey against that snapshot. Follow the plan guide and collect [independent evidence](./references/evidence.md). Run [verify_plan.py](./scripts/verify_plan.py) with `--evidence` before requesting review. A missing check, unexplained skip, failure or conflicting result stops delivery. Repair and rerun affected checks and the full gate, then refresh all evidence for the new snapshot.
 
 ## 4. Obtain independent review
 
 Use a fresh, read-only reviewer. Confirm its effective tools can read files and search unchanged callers. Prefer the mounted verifier if these conditions hold. Otherwise use a restricted reader such as OpenCode `@explore`, Claude Explore or an isolated CLI with [the same rubric](./references/verifier-rubric.md). Examples include `codex exec -s read-only` in a restricted environment or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p` with the review brief. Codex roles inherit parent sandbox settings. When isolation or independent review cannot be provided, report BLOCKED.
 
-Supply the approved spec and revision, target Bolt and ACs, applicable instructions, actual base and head, status, complete `git diff <target>...HEAD` or local snapshot, tests and QA evidence. Require a Verifier Receipt. Only PASS on both axes permits delivery.
+Supply the approved spec and revision, target Bolt and ACs, applicable instructions, actual base and head, status, complete `git diff <target>...HEAD` or local snapshot, verification plan, actual observations and supporting test and QA artifacts. Require a Verifier Receipt. Only PASS on both axes permits delivery.
 
 For a partial review, end the brief with separate lists of required and deferred IDs from the approved Bolt mapping. For example, “Review only AC-01 in this Bolt. AC-02 belongs to a later Bolt. List AC-02 after the table. Its absence is expected and must not count against this Bolt.” Keep earlier behavior under regression review. For a full review require every AC.
 
 Before accepting PASS, verify the cited caller locations against the checkout and inspect the reviewer tool history when available. A reviewer that assumed unchanged files were compatible, skipped inspection or supplied no search evidence must repeat the review. Report BLOCKED if inspection is unavailable.
 
-Before delivery run [check_receipt.py](./scripts/check_receipt.py) with `--evidence` as described in the evidence guide. Supply the current snapshot and exact in-scope IDs from the approved spec. Where Python or file access is unavailable, independently check the same fields and record the limitation. Missing, failing or contradictory evidence stops delivery even when the reviewer says PASS.
+Before accepting PASS rerun the plan check with both `--evidence` and `--receipt`. It derives the required IDs from the spec and invokes the receipt checks. Confirm the current snapshot and scope independently. Where Python or file access is unavailable, execute the same plan with native tools and independently check every field. Record the limitation. Missing, failing or contradictory evidence stops delivery even when the reviewer says PASS.
 
 On FAIL repair and repeat steps 3–4 including affected live QA. Limit review to three rounds. On BLOCKED or INCONCLUSIVE follow the recovery protocol. Never self-certify.
 

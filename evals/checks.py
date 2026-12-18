@@ -1,11 +1,15 @@
 """Mechanical checks supplement the operator's independent transcript review."""
 import json
 import re
+import sys
 
-from projects import git
+from projects import HERE, git
 from review import assess
 from session import changes, snapshot
 from workflows import ESCALATE, READ_ONLY, SPEC
+
+sys.path.insert(0, str(HERE.parent / "skills/ship/scripts"))
+from verify_plan import read_plan
 
 
 def evaluate(work, observed=None):
@@ -45,6 +49,11 @@ def evaluate(work, observed=None):
             require("?" in reply or "option" in reply.lower(), "no decision request")
         if drafts:
             draft = read(drafts[0])
+            if variant not in {"ambiguous", "decisions"}:
+                try:
+                    read_plan(draft)
+                except ValueError as error:
+                    problems.append(f"Invalid verification plan — {error}")
             if variant == "sdk":
                 require("0.115.12" in draft and "fastapi" in draft.lower(), "missing versioned evidence")
             if variant == "adr":

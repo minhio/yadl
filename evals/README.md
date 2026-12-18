@@ -14,6 +14,8 @@ python3 -m unittest discover -s evals -p '*_test.py' -v
 
 CI builds all 46 starting states, exercises the lightweight project gates and checks independent evidence for all 12 verifier scenarios. It also retests repaired implementations. No sign-in, package downloads or model calls. `doctor` only locates binaries. Verify host discovery and trust separately using the [release checklist](../CONTRIBUTING.md).
 
+[Plan tests](./plan_test.py) run a standalone copy of the ship skill. They reproduce a regression, repair it, exercise the review checks and reject stale or incomplete records. Planning trials check draft tables with the same parser as the ship runner. During live deliveries inspect each planned command, actual output, QA artifact and receipt. The feature, bug and UI fixtures include explicit plans. Other delivery fixtures exercise legacy handoff.
+
 ## Local verifier trials with LM Studio
 
 Start LM Studio's local server on `127.0.0.1:1234` with one tool-capable model loaded. Use `lms ps` to find the loaded identifier. When multiple models are active, select one with `--model`. The runner requires the unauthenticated loopback API. It checks the active model list before launching clients. It does not download models or change server settings.

@@ -24,8 +24,8 @@ Ask only about unsettled, costly-to-reverse decisions (including migration, publ
 
 Choose the next unused numeric ID across active and archived specs. Write `specs/<NNN-slug>/spec.md`. Preserve project fields and add any missing fields from the bundled template.
 
-- Give each observable behavior a stable AC ID, expected outcome, test or QA evidence and owning Bolt. Scope contracts with [ADD], [MODIFY] or [REMOVE]. Include failure cases.
+- Use the bundled acceptance table as the [verification plan](./references/verification-plan.md), including when the project template is older. Give every behavior a stable AC ID, input, observable result, runnable test or reproducible live check, evidence to capture and owning Bolt. Include failure cases. Scope contracts with [ADD], [MODIFY] or [REMOVE].
 - Count planned implementation files first. For 10+ use a Multi-PR Epic with independently testable vertical slices. Otherwise use Parallel-Worktrees only for three or more disjoint modules with safe isolation, else Single-Loop.
-- Record the base, paths, verification commands, rollout, ADR decision and sources. Leave Draft until the user approves this revision. Never infer approval from an empty question list.
+- Record the base, paths, full gate, rollout, ADR decision and sources. Check the plan against the project test tooling without executing planned work or claiming results. Leave Draft until the user approves this revision. Never infer approval from an empty question list.
 - Show the path and revision. An explicit request to ship this identified revision or Bolt counts as approval for that scope. Record approval and scope when received. On material changes increment the revision and obtain renewed approval. Do not mark unresolved work approved.
 - Hand off the same checkout and path, or the specific commit containing the spec if committed with authorization. Include the revision and next prompt, e.g. `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Stop before implementation.

@@ -89,6 +89,14 @@ CASES = {
 }
 SPEC = "specs/001-inventory/spec.md"
 COUNT = "AC-01 [ADD] get('/count') returns {count: list().length}. Update api.ts and inventory.test.ts."
+VERIFICATION = {
+    "feature": "| AC-01 | Call get('/count') before and after adding an item | Count follows the row count "
+               "| test | node --test inventory.test.ts | Public route assertions for both sizes | 1 |",
+    "bug": "| AC-01 | Call display with surrounding tabs and spaces | Only surrounding whitespace is removed "
+           "| test | python3 -m unittest test_store.StoreTests.test_tabs | Failing baseline and passing assertion | 1 |",
+    "ui": "| AC-01 | Open the store at desktop and 375px | Purchase button height is at least 44px "
+          "| qa | Inspect computed height at both widths | Both measurements and screenshots | 1 |",
+}
 PLANS = {
     "bug": "AC-01 [MODIFY] Bug fix. Trim tabs around names in store.py display. Cover in test_store.py.",
     "refactor": "AC-01 [MODIFY] Extract SQLite query to query.ts. Keep list, get and catalog stable. "
@@ -131,6 +139,12 @@ def prepare(root, name):
         write(repo, SPEC, f"# Inventory revision 1\nStatus: {status}\nBase branch main\n"
               f"{PLANS.get(variant, COUNT)}\nGate — {GATES[case.fixture]}\n"
               "No migration, new ADR or manual rollout. Roll back by reverting this change.")
+        if variant in VERIFICATION:
+            with (repo / SPEC).open("a") as stream:
+                stream.write("\n## Acceptance criteria\n\n"
+                             "| ID | Given / when | Observable result | Method | Command or QA steps "
+                             "| Evidence to capture | Bolt |\n| --- | --- | --- | --- | --- | --- | --- |\n"
+                             + VERIFICATION[variant] + "\n")
     base = baseline(repo)
     if name == "quick.dirty":
         with (repo / "app.py").open("a") as stream:

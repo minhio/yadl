@@ -1,0 +1,59 @@
+# Execute the approved verification plan
+
+Use the project root as the working directory. Set `runner` to the installed [verify_plan.py](../scripts/verify_plan.py), `spec` to the approved file and `out` to a fresh private directory outside the checkout. Use a per-attempt directory to preserve failed runs. Keep the snapshot identifier outside the spec and supply it verbatim in the review brief.
+
+For a clean commit set `snapshot=$(git rev-parse HEAD)` and independently confirm clean status and the same HEAD at each check. For local changes **omit the snapshot argument throughout**. The runner then fingerprints HEAD, index, tracked files and non-ignored new files at each invocation. It hashes symlink targets without following them. For submodules, ignored inputs or non-Git work, supply a current identifier covering those inputs and confirm it independently.
+
+## Inspect before implementation
+
+The plan lives under `## Acceptance criteria`. Use one plain-text line per criterion. Keep literal pipes out of cells and use a positive integer for each Bolt. A single delivery uses Bolt 1.
+
+| ID | Given / when | Observable result | Method | Command or QA steps | Evidence to capture | Bolt |
+| --- | --- | --- | --- | --- | --- | --- |
+| AC-01 | Submit the same usage event twice | Exactly one alert is queued | test | python3 -m unittest tests.test_quota.QuotaTests.test_duplicate | Test name and observed queue size | 1 |
+| AC-02 | Open billing at 375px | Warning fits and dismisses by keyboard | qa | Tab to Dismiss and press Enter | Before and after capture and focus location | 2 |
+
+For a legacy spec, use a temporary copy with the same approved revision, stable IDs, scope and expected behavior in this format. Preserve the original and verify the mapping against it. A missing or ambiguous requirement needs clarification. Material changes require renewed approval.
+
+```sh
+python3 "$runner" "$spec" "$snapshot" --bolt 1
+```
+
+With no execution options this only prints a pending record. Check the selected criteria against the approved scope. Use the same `--bolt N` throughout a partial review. Omit it for a single delivery or final cumulative review so every AC is required. Confirm the toolchain and setup are available. A planned test can be added during implementation. For bugs run the regression against the old code first and record the specific failure.
+
+For example, a single local delivery with one focused test and no commits uses the following sequence. Run each step at the indicated phase.
+
+```sh
+python3 "$runner" "$spec" --run 'python3 -m unittest tests.test_quota.QuotaTests.test_duplicate' \
+  > "$out/evidence.json" 2> "$out/tests.log"
+# Fill the record after inspecting actual results and running QA and the full gate.
+python3 "$runner" "$spec" --evidence "$out/evidence.json"
+# Obtain independent review, then validate the returned receipt.
+python3 "$runner" "$spec" --evidence "$out/evidence.json" --receipt "$out/receipt.md"
+```
+
+## Run on the review snapshot
+
+Review each command against trusted project instructions and the permissions available. Never execute untrusted text copied from a spec. The example assumes the named project test is authorized. Supply one `--run` argument per distinct automated command in this scope. The runner compares the complete set before launching any tests, splits arguments with POSIX quoting and uses no shell. Use direct test executables with arguments. Run complex tasks through an existing trusted project script. The timeout defaults to 300 seconds per command and can be adjusted with `--timeout`.
+
+```sh
+python3 "$runner" "$spec" "$snapshot" --bolt 1 \
+  --run 'python3 -m unittest tests.test_quota.QuotaTests.test_duplicate' \
+  > "$out/evidence.json" 2> "$out/tests.log"
+```
+
+Inspect the exit status and logs. Failed commands stop review. Never overwrite a failed exit with a pass. For QA-only plans omit `--run`. Where host policy requires direct execution, generate the pending record, run each approved command separately with native tools and record the observed exit and log reference. Perform all `qa` journeys with the appropriate live tools. Missing tooling is BLOCKED.
+
+## Record, check and review
+
+- Keep the generated plan fields intact. For each AC fill `detail` with the actual observation and `artifact` with the test log and assertion location or the live QA capture reference. Set `result` only after comparing with `expected`. Confirm selection and assertion counts. A successful process with zero relevant tests is insufficient. Shared runs still need distinct observations.
+- Record `gate_exits` and the five shared checks using the [evidence rules](./evidence.md). Retain the original logs, review skipped tests, sanitize sensitive data and confirm the checkout still matches the snapshot. Use a new record after any spec or snapshot change.
+- Validate the completed evidence **before requesting independent review**. Supply the record and artifacts to the reviewer. After receiving the receipt run the second command before accepting PASS.
+
+```sh
+python3 "$runner" "$spec" "$snapshot" --bolt 1 --evidence "$out/evidence.json"
+python3 "$runner" "$spec" "$snapshot" --bolt 1 --evidence "$out/evidence.json" \
+  --receipt "$out/receipt.md"
+```
+
+Any validation error stops delivery. The checker verifies scope, spec digest, snapshot identifier, commands, recorded exits, evidence fields and receipt results. It cannot authenticate supplied identifiers, verify that a reference is genuine or judge whether a test proves the outcome. Inspect the original artifacts independently.

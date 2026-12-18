@@ -8,7 +8,11 @@ Keep the reviewer's receipt separate from the project checks. Use results from t
 4. Check unchanged callers and existing assertions. Compare test hunks with the base. If necessary, challenge an assertion with deliberately wrong output in a disposable copy. For a bug, show the regression test failing for the right reason on the old implementation and passing on the candidate.
 5. For outbound calls verify a bounded deadline at the actual transport. For operational changes locate the enablement, migration and rollback steps. Record the source for each conclusion.
 
-Use one entry per check with a nonempty `detail` identifying the observation or artifact. Use PASS, FAIL, BLOCKED or INCONCLUSIVE. Only `regression` (bug reproduction), `deadlines` and `rollout` allow N/A, with a reason. Unknown applicability is BLOCKED.
+Use one entry per check with a nonempty `detail` identifying the observation or artifact. Use PASS, FAIL, BLOCKED or INCONCLUSIVE. Only `regression` (bug reproduction), `deadlines` and `rollout` allow N/A, with a reason. Unknown applicability is BLOCKED. For planned work, fill the [generated plan record](./run-plan.md) and retain all its additional fields.
+
+## Standalone receipt checks
+
+The following compact format supports older records and checking a receipt in isolation. It omits the plan binding and cannot substitute for the plan check when shipping.
 
 ```json
 {

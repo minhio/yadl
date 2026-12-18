@@ -1,0 +1,191 @@
+"""Prepare, run or check acceptance evidence for a YADL specification."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import stat
+import subprocess
+import sys
+
+if __name__ == "__main__":
+    # A project-local installation must not add bytecode files to the review snapshot.
+    sys.dont_write_bytecode = True
+
+from check_receipt import CONDITIONAL, REQUIRED, check, check_evidence, unique_fields
+
+
+COLUMNS = ["ID", "Given / when", "Observable result", "Method", "Command or QA steps",
+           "Evidence to capture", "Bolt"]
+
+
+def working_snapshot():
+    """Identify a local Git checkout without staging files or writing Git objects."""
+    def git(*args):
+        return subprocess.check_output(["git", *args])
+
+    if git("rev-parse", "--show-prefix").strip():
+        raise ValueError("Run from the repository root")
+    digest = hashlib.sha256(git("rev-parse", "--verify", "HEAD"))
+    digest.update(git("ls-files", "--stage", "-z"))
+    names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    for name in sorted(set(names.split(b"\0")) - {b""}):
+        path = Path(os.fsdecode(name))
+        digest.update(name + b"\0")
+        if any(parent.is_symlink() for parent in path.parents):
+            raise ValueError(f"Cannot snapshot through a symlink — {path}")
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            digest.update(b"deleted\0")
+            continue
+        if stat.S_ISLNK(mode):
+            digest.update(b"link\0" + os.fsencode(os.readlink(path)) + b"\0")
+        elif stat.S_ISREG(mode):
+            digest.update(b"x" if mode & 0o111 else b"-")
+            content = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    content.update(chunk)
+            digest.update(content.digest())
+        else:
+            raise ValueError(f"Use an explicit snapshot covering submodules or special files — {path}")
+    return "worktree-" + digest.hexdigest()
+
+
+def read_plan(text, bolt=None):
+    sections = re.split(r"^## Acceptance criteria[ \t]*$", text, flags=re.M)
+    if len(sections) != 2:
+        raise ValueError("Expected one Acceptance criteria section")
+    section = re.split(r"^## ", sections[1], maxsplit=1, flags=re.M)[0]
+    lines = [line.strip() for line in section.splitlines() if line.strip()]
+    start = next((i for i, line in enumerate(lines) if line.startswith("|")), len(lines))
+    rows = []
+    for line in lines[start:]:
+        if not (line.startswith("|") and line.endswith("|")):
+            raise ValueError("Expected a single acceptance table")
+        rows.append([cell.strip() for cell in line[1:-1].split("|")])
+    if (len(rows) < 3 or rows[0] != COLUMNS or len(rows[1]) != len(COLUMNS)
+            or not all(re.fullmatch(r":?-{3,}:?", cell) for cell in rows[1])):
+        raise ValueError("Expected the seven-column verification plan and at least one AC")
+    plan = {}
+    for row in rows[2:]:
+        if len(row) != len(COLUMNS) or any(not cell or re.fullmatch(r"<[^>]+>", cell)
+                                          or "[TBD]" in cell for cell in row):
+            raise ValueError(f"Incomplete verification plan row {row[0]}")
+        ac, given, expected, method, procedure, capture, owner = row
+        if not re.fullmatch(r"AC-[\w.-]+", ac) or ac in plan:
+            raise ValueError(f"Invalid or duplicate criterion {ac}")
+        if method not in ("test", "qa") or not re.fullmatch(r"[1-9]\d*", owner):
+            raise ValueError(f"Invalid method or Bolt for {ac}")
+        if method == "test" and not shlex.split(procedure)[0].strip():
+            raise ValueError(f"Missing test executable for {ac}")
+        plan[ac] = dict(given=given, expected=expected, method=method, procedure=procedure,
+                        capture=capture, bolt=int(owner))
+    selected = {ac: step for ac, step in plan.items() if bolt is None or step["bolt"] == bolt}
+    if not selected:
+        raise ValueError(f"No criteria for Bolt {bolt}")
+    return selected
+
+
+def execute(plan, commands, timeout):
+    # Markdown is data. Only explicit caller arguments can reach subprocess.
+    expected = {step["procedure"] for step in plan.values() if step["method"] == "test"}
+    if set(commands) != expected:
+        raise ValueError("Supply each distinct in-scope test command with --run, and no others")
+    tasks = {command: shlex.split(command) for command in commands}
+    exits = {}
+    for command, args in tasks.items():
+        print(f"Running {command}", file=sys.stderr, flush=True)
+        run = subprocess.run(args, stdout=sys.stderr, timeout=timeout, check=False)
+        exits[command] = run.returncode
+        print(f"Exit {run.returncode}", file=sys.stderr)
+    return exits
+
+
+def prepare(spec, snapshot, bolt, plan, exits):
+    checks = {name: {"result": "BLOCKED", "detail": ""}
+              for name in sorted(REQUIRED | CONDITIONAL)}
+    for ac, step in plan.items():
+        entry = {**step, "result": "BLOCKED", "detail": "", "artifact": ""}
+        if step["method"] == "test":
+            entry["exit"] = exits.get(step["procedure"])
+            if entry["exit"] not in (None, 0):
+                entry["result"] = "FAIL"
+        checks[ac] = entry
+    return {"snapshot": snapshot, "spec_sha256": hashlib.sha256(spec.encode()).hexdigest(),
+            "bolt": bolt, "gate_exits": [], "checks": checks}
+
+
+def validate(data, template, plan):
+    if not isinstance(data, dict) or data.keys() != template.keys():
+        raise ValueError("Expected evidence from the verification plan")
+    for key in ("snapshot", "spec_sha256", "bolt"):
+        if type(data[key]) is not type(template[key]) or data[key] != template[key]:
+            raise ValueError(f"Evidence {key} mismatch")
+    if not isinstance(data["checks"], dict):
+        raise ValueError("Expected checks object")
+    checks = data["checks"].copy()
+    errors = []
+    for ac, step in plan.items():
+        entry = checks.get(ac)
+        if not isinstance(entry, dict) or entry.keys() != template["checks"][ac].keys():
+            raise ValueError(f"Missing or malformed verification record for {ac}")
+        if any(type(entry[k]) is not type(v) or entry[k] != v for k, v in step.items()):
+            errors.append(f"BLOCKED — changed plan for {ac}")
+        if not isinstance(entry["artifact"], str) or not entry["artifact"].strip():
+            errors.append(f"BLOCKED — missing evidence reference for {ac}")
+        if step["method"] == "test":
+            if type(entry["exit"]) is not int:
+                errors.append(f"BLOCKED — missing test exit for {ac}")
+            elif entry["exit"] != 0:
+                errors.append(f"FAIL — {ac} test exited {entry['exit']}")
+        checks[ac] = {"result": entry["result"], "detail": entry["detail"]}
+    evidence = {"checks": checks, "snapshot": data["snapshot"], "gate_exits": data["gate_exits"]}
+    return errors + check_evidence(evidence, template["snapshot"], plan)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("spec", type=Path)
+    parser.add_argument("snapshot", nargs="?", help="Omit to fingerprint the current Git checkout")
+    parser.add_argument("--bolt", type=int, help="Limit review to this Bolt, default all ACs")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--run", action="append", help="Explicit trusted test command, repeat for each")
+    mode.add_argument("--evidence", type=Path, help="Validate completed evidence")
+    parser.add_argument("--receipt", type=Path, help="Also require a matching PASS receipt")
+    parser.add_argument("--timeout", type=int, default=300, help="Seconds per test command")
+    args = parser.parse_args()
+    if args.receipt and not args.evidence:
+        parser.error("--receipt requires --evidence")
+    if (args.snapshot is not None and not args.snapshot.strip()) or args.timeout <= 0:
+        parser.error("Expected a snapshot and positive timeout")
+    try:
+        spec = args.spec.read_text(encoding="utf-8")
+        plan = read_plan(spec, args.bolt)
+        snapshot = args.snapshot or working_snapshot()
+        exits = execute(plan, args.run, args.timeout) if args.run else {}
+        if args.run and not args.snapshot and working_snapshot() != snapshot:
+            raise ValueError("Checkout changed during the planned tests")
+        template = prepare(spec, snapshot, args.bolt, plan, exits)
+        if not args.evidence:
+            print(json.dumps(template, indent=2, ensure_ascii=False))
+            print("Evidence prepared. Record observations and validate before review.", file=sys.stderr)
+            return int(any(exits.values()))
+        data = json.loads(args.evidence.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+        errors = validate(data, template, plan)
+        if args.receipt:
+            errors.extend(check(args.receipt.read_text(encoding="utf-8"), snapshot, plan))
+        if errors:
+            parser.exit(1, "\n".join(errors) + "\n")
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"BLOCKED — {exc}\n")
+    print("Plan and receipt agree. Inspect citations." if args.receipt else
+          "Evidence complete. Independent review still required.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

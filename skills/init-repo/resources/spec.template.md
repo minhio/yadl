@@ -18,10 +18,12 @@
 
 ## Acceptance criteria
 
-| ID | Given / when | Observable result | Test or QA journey | Bolt |
-| --- | --- | --- | --- | --- |
-| AC-01 | <starting state and action> | <measurable outcome> | <test path> | 1 |
-| AC-02 | <failure case> | <expected handling> | <evidence> | 1 |
+This table is the verification plan. Keep one row per AC and use a positive Bolt number. Use `test` for a single project-root command or `qa` for reproducible live steps. Replace all placeholders.
+
+| ID | Given / when | Observable result | Method | Command or QA steps | Evidence to capture | Bolt |
+| --- | --- | --- | --- | --- | --- | --- |
+| AC-01 | <starting state and action> | <measurable outcome> | test | <focused command> | <test name and assertion> | 1 |
+| AC-02 | <failure case> | <expected handling> | qa | <setup and public journey> | <observed state and artifact> | 1 |
 
 ## File Touch Map and Bolts
 

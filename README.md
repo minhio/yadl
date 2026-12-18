@@ -11,7 +11,7 @@ YADL is a set of four skills for coding assistants. It helps teams choose how mu
 | --- | --- | --- |
 | [init-repo](./skills/init-repo/SKILL.md) | Inspect, initialize or repair a project | Preserved project settings, verification commands, architecture notes and templates |
 | [quick](./skills/quick/SKILL.md) | Small, reversible changes | A verified diff, including live UI evidence when applicable |
-| [spec](./skills/spec/SKILL.md) | Features, contract changes and larger fixes | A revisioned plan with numbered acceptance criteria and test locations |
+| [spec](./skills/spec/SKILL.md) | Features, contract changes and larger fixes | A revisioned verification plan with a focused test or live check for every acceptance criterion |
 | [ship](./skills/ship/SKILL.md) | An approved plan or one independently deliverable slice (a **Bolt**) | Verified work, independent review and a local handoff or PR |
 
 ## Workflow
@@ -165,7 +165,7 @@ The planner reads relevant decisions, checks installed types and official source
    B) Hard-block non-admin writes at 100%
 ```
 
-Reply with choices such as `1A, 2A, 3A`. Review the resulting draft at `specs/014-quota-alerts/spec.md`. Confirm the revision and scope before implementation. The [template](./skills/spec/references/spec.template.md) ties each observable outcome to a test and Bolt.
+Reply with choices such as `1A, 2A, 3A`. Review the resulting draft at `specs/014-quota-alerts/spec.md`. Confirm the revision and scope before implementation. The [template](./skills/spec/references/spec.template.md) makes the acceptance criteria table the [verification plan](./skills/spec/references/verification-plan.md). Each row names an input, expected outcome, test command or live QA steps, evidence to capture and owning Bolt.
 
 ### 4. Ship the approved work
 
@@ -179,6 +179,7 @@ For 10+ implementation files, request a specific Bolt. For example, `Ship Bolt 1
 
 ## Verification and project memory
 
+- `ship` [runs the approved plan](./skills/ship/references/run-plan.md) before requesting review. The runner only launches explicitly supplied test commands that match the plan. For each AC, record what actually happened and cite the assertion, log or live capture. A zero exit alone leaves the AC pending. After review, the runner checks the receipt against the same spec, scope and snapshot.
 - [Execution playbooks](./skills/ship/references/execution-playbooks.md) cover reproduce-first bug fixes, feature tests and behavior-preserving refactors. [Recovery](./skills/ship/references/recovery-protocol.md) explains how to resume after a failed check or interrupted delivery.
 - For three or more disjoint modules under ten files, [parallel workers](./skills/ship/references/worktree-protocol.md) start from the same verified coordinator commit with distinct checkouts, branches, ports and test databases. Antigravity uses [branch workspaces](https://antigravity.google/docs/subagents/). Integrate serially and verify after each merge.
 - [Browser checks](./skills/ship/references/browser-qa.md) cover desktop and 375px, keyboard and labels, applicable empty, loading, success, error and unauthorized states, and console errors. Recheck the changed UI after repairs.
