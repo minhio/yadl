@@ -10,8 +10,8 @@ YADL is a set of four skills for coding assistants. It helps teams choose how mu
 | Skill | Use it for | Expected result |
 | --- | --- | --- |
 | [init-repo](./skills/init-repo/SKILL.md) | Inspect, initialize or repair a project | Preserved project settings, verification commands, architecture notes and templates |
-| [quick](./skills/quick/SKILL.md) | Small, reversible changes | A verified diff, including live UI evidence when applicable |
-| [spec](./skills/spec/SKILL.md) | Features, contract changes and larger fixes | A revisioned verification plan with a focused test or live check for every acceptance criterion |
+| [quick](./skills/quick/SKILL.md) | Small, reversible changes in at most two source, test or configuration files | A verified diff, or a planning prompt in chat if the change exceeds scope |
+| [spec](./skills/spec/SKILL.md) | Features, contract changes and larger fixes | Open questions in chat or a draft with a test or live check for every acceptance criterion |
 | [ship](./skills/ship/SKILL.md) | An approved plan or one independently deliverable slice (a **Bolt**) | Verified work, independent review and a local handoff or PR |
 
 ## Workflow
@@ -20,8 +20,9 @@ YADL is a set of four skills for coding assistants. It helps teams choose how mu
 flowchart TD
     Init["init-repo"] -.-> Triage{"Meets every quick condition?"}
     Triage -- Yes --> Quick["quick · reproduce, edit and verify"]
-    Quick -. Scope grows .-> Plan
-    Triage -- No --> Plan["spec · resolve decisions and write criteria"]
+    Quick -. Scope grows .-> Stop["Stop edits and offer a spec prompt in chat"]
+    Triage -- No --> Stop
+    Stop -- Planning requested --> Plan["spec · resolve decisions and draft criteria"]
     Plan --> Approval["Approve the revision and scope"]
     Approval --> Size{"10+ implementation files?"}
     Size -- Yes --> Bolt["One Bolt per session"]
@@ -29,14 +30,15 @@ flowchart TD
     Bolt --> Check["Verify, test UI and update project memory"]
     Build --> Check
     Check --> Review{"Independent two-axis review"}
-    Review -- Repair --> Check
-    Review -- Missing evidence --> Pause["Checkpoint and report outstanding work"]
+    Review -- FAIL --> Repair["Repair the defect"]
+    Repair --> Check
+    Review -- Blocked or inconclusive --> Pause["Checkpoint and report outstanding work"]
     Review -- PASS --> Complete{"All Bolts complete?"}
     Complete -- Yes --> Archive["Archive and check links"]
     Complete -- No --> Active["Keep active and record next Bolt"]
     Active --> Gate["Final verification and local handoff or PR"]
     Archive --> Gate
-    Quick --> Handoff["Requested delivery"]
+    Quick -- Checks pass --> Handoff["Requested delivery"]
 ```
 
 The plugin omits always-on project rules. Hosts can include skill names, locations and descriptions in context before loading full instructions. See [Codex skills](https://developers.openai.com/codex/skills/) and [Claude Code skills](https://code.claude.com/docs/en/skills).
@@ -47,12 +49,12 @@ Choose one installation method per host. Confirm discovery and permissions befor
 
 | Method | Skills | Command guard | Reviewer |
 | --- | --- | --- | --- |
-| Skills CLI | Selected skills | Separate setup | Bundled rubric for a fresh reader |
+| Skills CLI | Selected skills | Separate setup | The `ship` skill includes a rubric for a fresh reader |
 | Antigravity, Claude Code or Cursor plugin | Four | Bundled host hook | Plugin profile where supported |
 | Codex marketplace | Four under `yadl:` | Bundled, requires trust | Separate project role or read-only CLI |
 | Pi package | Four | Bundled extension | Fresh restricted CLI |
 | OpenCode 2.x | Skills CLI | Copy the plugin below | Project profile or `@explore` |
-| Self-contained initialization | Project copies of quick, spec and ship | Selected hosts only | Project profiles or restricted reader |
+| Self-contained initialization | Project copies of quick, spec and ship | Selected hosts with guard support | Project profiles or restricted reader |
 
 ### 1. Google Antigravity (`agy`)
 ```bash
@@ -80,38 +82,46 @@ cp -i ./yadl/plugins/opencode-destructive-guard.js ~/.config/opencode/plugins/ya
 Reload OpenCode and confirm discovery of `yadl-guard.js` in its startup logs. [OpenCode plugin discovery](https://opencode.ai/docs/plugins/)
 
 ### 3. Universal `skills` CLI (Codex, GitHub Copilot, Windsurf, Cline, Roo)
+
+Choose a [target client](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) or let the CLI detect installed clients. Run one of these alternatives.
+
 ```bash
-# Install globally across auto-detected harnesses (writes ~/.agents/.skill-lock.json;
-# or target one with -a github-copilot | codex | windsurf | cline | roo)
+# Install globally for GitHub Copilot
+npx skills add minhio/yadl -a github-copilot -g
+
+# Install globally for auto-detected clients
 npx skills add minhio/yadl -g
 
-# Or pin per-repository (writes project skills-lock.json for team sync)
+# Install in the current project and record the selection in skills-lock.json
 npx skills add minhio/yadl
 ```
 
+For a self-contained Copilot setup, ask `init-repo` to install the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md`. YADL supplies no Copilot command hook.
+
 ### 4. Claude Code, OpenAI Codex & Cursor Native Plugin Managers
+
+In [Claude Code](https://code.claude.com/docs/en/plugins/install), run `/plugin install yadl --marketplace minhio/yadl` or use the two-step installation.
+
 ```text
-# Claude Code (one-step install on Claude Code 2.1.275+)
-/plugin install yadl --marketplace minhio/yadl
-
-# Or add marketplace then install
 /plugin marketplace add minhio/yadl
-/plugin install yadl
+/plugin install yadl@yadl-marketplace
+```
 
-# OpenAI Codex CLI (via .claude-plugin/marketplace.json)
+For Codex, run these commands in a terminal.
+
+```bash
 codex plugin marketplace add minhio/yadl
 codex plugin add yadl@yadl-marketplace
-
-# Cursor (registers .cursor-plugin/marketplace.json catalog, then install `yadl`):
-#   - Cursor CLI: agent plugin marketplace add https://github.com/minhio/yadl
-#   - In-chat:    /plugin marketplace add https://github.com/minhio/yadl
-#   - Cursor IDE: Settings -> Plugins -> Import Marketplace (or paste https://github.com/minhio/yadl in Customize > Install)
 ```
 
 **Codex activation** — Open `/hooks` in the CLI or Settings → Hooks on desktop. Review the command, script and source, then trust the intended hook. Repeat after changes when prompted. Installed and enabled hooks can still be pending review. [Codex hook trust](https://developers.openai.com/codex/hooks/)
 
+**Cursor** — Import `https://github.com/minhio/yadl` as a marketplace in the IDE or run `agent plugin marketplace add https://github.com/minhio/yadl` in the CLI. Then select `yadl` from the [catalog](./.cursor-plugin/marketplace.json). Native marketplace discovery remains unverified. Check that the four skills and the hook appear in your client.
+
 ### 5. Team / Monorepo Sharing (Antigravity)
-Vendor or submodule `yadl` into `tools/yadl` and commit `.agents/plugins.json` (each `entries[].path` is scanned one level deep):
+
+Vendor or submodule `yadl` into `tools/yadl` and commit the following `.agents/plugins.json`. Each `entries[].path` is scanned one level deep.
+
 ```json
 {
   "entries": [
@@ -131,9 +141,17 @@ When a workflow matters, name it explicitly. A client can list a skill and still
 
 ### 1. Prepare the project
 
+Start with a read-only inspection.
+
 ```text
-Inspect this repo for YADL without editing it.
-Initialize YADL in this repository and preserve our existing settings.
+Use init-repo to inspect this repository for YADL without editing it.
+```
+
+After reviewing the findings, request initialization separately.
+
+```text
+Use init-repo to initialize YADL with local specs and global skills.
+Preserve our existing settings and test command.
 ```
 
 For a new project, decide the stack, data and auth, deployment and task source. The initial setup includes a canary test, a verification gate and an initial architecture decision. Existing projects keep their configuration and decisions. Choose Lean Repo to use globally installed skills or Self-Contained Repo for team distribution. On upgrade, request a repair and inspect the proposed merges. A second run on an unchanged project should produce no diff.
@@ -141,19 +159,23 @@ For a new project, decide the stack, data and auth, deployment and task source. 
 ### 2. Take the quick path when all conditions hold
 
 ```text
-Use quick to fix truncation on the billing badge. Leave a local diff.
+Use quick to fix a typo in the README. Preserve my pending edits and leave a local diff.
 ```
 
-Limit the change to two source, test or configuration files. Incidental README and `.env.example` sync is exempt. The change must be reversible and unambiguous, with no schema, API, shared contract, auth, tenancy, permissions, billing logic, infrastructure, dependency, lockfile or manual rollout changes. If eligibility changes, preserve the partial diff and switch to planning.
+Limit the change to two source, test or configuration files in total. Incidental README and `.env.example` sync is exempt. The change must be reversible and unambiguous, with no schema, API, shared contract, auth, tenancy, permissions, billing logic, infrastructure, dependency, lockfile or manual rollout changes. For bugs, `quick` first reproduces the failure with a regression test. It runs the full project checks after the last edit.
+
+If the request exceeds a limit, `quick` stops, preserves pending work and any partial diff, and replies in chat with the affected files and a ready-to-use `spec` prompt. For example, a request to update three source files together leaves all three untouched. Creating a draft requires an explicit planning request.
 
 ### 3. Plan larger changes
 
 ```text
-Use spec to plan workspace quota alerts at 80% and 100% of monthly usage,
+Use spec to draft a plan for workspace quota alerts at 80% and 100% of monthly usage,
 with an in-app billing banner and email notifications.
 ```
 
-The planner reads relevant decisions, checks installed types and official sources, then asks zero to five questions per round about costly unresolved choices. A quota feature might need these decisions.
+For discussion only, ask `Use spec to identify open decisions. Reply here only.` The planner leaves the checkout unchanged. When categories have different rules, it asks which categories the change covers if scope is unclear. How to classify individual items is a separate decision.
+
+To create a file, ask for a draft. The planner reads relevant decisions, checks installed types and official sources for external dependencies, and asks up to five questions per round about costly unresolved choices. A quota feature might need these decisions.
 
 ```text
 1. Deduplication rule per threshold per billing cycle?
@@ -177,22 +199,26 @@ Start a fresh session with access to that checkout or the commit that includes t
 Ship specs/014-quota-alerts/spec.md revision 1 and open a draft PR.
 ```
 
-For 10+ implementation files, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/`. The requested delivery can also be local-only.
+An explicit request to ship the current revision or a named Bolt counts as approval for that scope. If you ask to continue under an older approval and the spec has changed, `ship` stops before editing and asks for the approved source or renewed approval. An “Approved” heading alone cannot resolve the mismatch.
+
+For 10+ implementation files, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/`, marked `Shipped (Pending Merge)` until merge is confirmed. For local delivery, ask for an uncommitted diff and a PR summary in chat.
 
 ## Verification and project memory
 
 - `ship` [runs the approved plan](./skills/ship/references/run-plan.md) before requesting review. The runner only launches explicitly supplied test commands that match the plan. For each AC, record what actually happened and cite the assertion, log or live capture. A zero exit alone leaves the AC pending. After review, the runner checks the receipt against the same spec, scope and snapshot.
 - [Execution playbooks](./skills/ship/references/execution-playbooks.md) cover reproduce-first bug fixes, feature tests and behavior-preserving refactors. [Recovery](./skills/ship/references/recovery-protocol.md) explains how to resume after a failed check or interrupted delivery.
-- For three or more disjoint modules under ten files, [parallel workers](./skills/ship/references/worktree-protocol.md) start from the same verified coordinator commit with distinct checkouts, branches, ports and test databases. Antigravity uses [branch workspaces](https://antigravity.google/docs/subagents/). Integrate serially and verify after each merge.
+- For three or more disjoint modules under ten files, use [parallel workers](./skills/ship/references/worktree-protocol.md) only when authorized and safely isolated. Start from the same verified commit with distinct checkouts, branches, ports and test databases. Antigravity uses [branch workspaces](https://antigravity.google/docs/subagents/). Integrate serially and verify after each merge.
 - [Browser checks](./skills/ship/references/browser-qa.md) cover desktop and 375px, keyboard and labels, applicable empty, loading, success, error and unauthorized states, and console errors. Recheck the changed UI after repairs.
 - Keep project instructions concise. Index architecture decisions in `docs/decisions/README.md`, maintain `docs/architecture.md` and `docs/gotchas.md`, and separate active specs from archived records. An ADR references its spec by stable ID.
 - A fresh [verifier](./skills/ship/references/verifier-rubric.md) assesses implementation and tests on Axis A and callers, project constraints and rollout on Axis B. FAIL identifies a defect, BLOCKED identifies a missing prerequisite and INCONCLUSIVE identifies unresolved evidence. [Delivery](./skills/ship/references/delivery-checklist.md) requires both axes to pass and [independent project evidence](./skills/ship/references/evidence.md) for the same snapshot and acceptance criteria. A reviewer cannot override missing, contradictory or failing checks.
 
-A partial example of a review and rollout record follows.
+### Example delivery note
+
+The verifier's reply starts with the four lines beginning at `- Snapshot`, followed by one table row per in-scope criterion. The handoff below adds a heading and rollout checklist. Keep deferred criteria outside the table. For an uncommitted diff, use the working snapshot ID from the [plan runner](./skills/ship/scripts/verify_plan.py).
 
 ```markdown
 ## Verifier Receipt
-Spec 014, revision 1, Bolt 1. Base main at <SHA>.
+
 - Snapshot — <reviewed head SHA>
 - Axis A — PASS
 - Axis B — PASS
@@ -200,11 +226,14 @@ Spec 014, revision 1, Bolt 1. Base main at <SHA>.
 
 | AC ID | Implementation file and line | Test or QA evidence | Result |
 | --- | --- | --- | --- |
-| AC-01 | quota.ts:42 | quota.test.ts:81 repeated usage events | PASS |
+| AC-01 | quota.ts:42 queues one alert per threshold | quota.test.ts:81 repeated usage events | PASS |
 
+Spec 014, revision 1, Bolt 1. Base main at <SHA>. Scope limited to AC-01.
 AC-02 — deferred to Bolt 2.
-Caller evidence — both quota consumers inspected, including unchanged billing.ts:17.
-Test evidence — full gate passed. No UI changed in this Bolt.
+Caller evidence — searched the checkout and inspected both consumers at
+billing.ts:17 and usage.ts:31. External callers were outside the review.
+Test evidence — two identical events queued one alert. The full gate passed.
+No UI changed in this Bolt.
 
 ## Pre-Merge & Production Rollout Checklist
 Apply the additive quota events migration before enabling the alert flag.
@@ -213,7 +242,7 @@ Disable the flag to roll back notifications.
 
 ## Command guards and reviewer capabilities
 
-Antigravity, Claude Code, Cursor and Codex use the [shell launcher](./scripts/destructive-guard.sh) and adjacent [Python file](./scripts/destructive-guard.py). Keep them together. Use POSIX sh and Python 3 on macOS, Linux or WSL. **Upgrade both files** when replacing a vendored single-file launcher. The separate [native Windows Antigravity project template](./skills/init-repo/resources/agy-windows-hooks.template.json) uses `python` on PATH under cmd.exe. The bundled POSIX plugin command requires a POSIX host. Windows CI exercises the project command independently of the application.
+Antigravity, Claude Code, Cursor and Codex use the [shell launcher](./scripts/destructive-guard.sh) and adjacent [Python file](./scripts/destructive-guard.py). Keep them together. Use POSIX sh and Python 3 on macOS, Linux or WSL. **Upgrade both files** when replacing a vendored single-file launcher. The separate [native Windows Antigravity project template](./skills/init-repo/resources/agy-windows-hooks.template.json) uses `python` on PATH under cmd.exe. The bundled POSIX plugin command requires a POSIX host.
 
 Pi and OpenCode use their own standalone extension or plugin. [Shared fixtures](./tests/guard_fixtures.json) document examples of the policy.
 
@@ -227,7 +256,19 @@ Use the named verifier only if it can search unchanged files in a read-only cont
 
 Project and plugin skills may coexist, for example `ship` and `yadl:ship` in Codex. Check the host's available skills and name the intended one. Antigravity's `enabled` setting in the root hook configuration applies only to that host.
 
-The [contributor guide](./CONTRIBUTING.md) covers generated files, version policy and offline checks. Before a release, use the [six smoke tests](./tests/workflow_scenarios.md) to check the four skills and the verifier in a real client.
+The [contributor guide](./CONTRIBUTING.md) covers generated files, version policy and local test commands.
+
+## Testing and releases
+
+[GitHub Actions](./.github/workflows/ci.yml) runs on pull requests to `main`, pushes to `main`, merge groups and manual dispatch. CI needs no model, provider account or LLM API key.
+
+| Where | What runs |
+| --- | --- |
+| Linux and macOS | Python 3.12 and Node.js 22 check generated files, run the Python suite and exercise the Pi and OpenCode guards. Pull requests and merge groups also check the package version against the base commit. |
+| Windows | Python 3.12 runs the [native Antigravity project hook test](./tests/host_smoke_test.py) through `cmd.exe`. Coverage is limited to that hook. |
+| Local release checks | [`./scripts/verify-release.sh`](./scripts/verify-release.sh) runs the offline suites, checks the diff and validates the plugin with Antigravity and Claude Code. |
+
+Before a release, follow the [release checklist](./CONTRIBUTING.md#release-checklist) to confirm client discovery and run [six live smoke tests](./tests/workflow_scenarios.md) with one available client and model. Use fresh sessions and disposable Git checkouts. Explicitly load each skill, inspect tool history and file changes, and run the verifier read-only on two contrasting requirements. Record the commit, client, model, results and untested hosts. Broader model comparisons are optional.
 
 ## Credits & Inspiration
 
