@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propose an improvement to YADL skills, verifiers, or harness integrations
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Friction
+      description: What real-world engineering loop or harness gap are you hitting?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Change
+      description: Describe the behavior and confirm how it preserves on-demand skill loading and cross-harness parity.
+    validations:
+      required: true

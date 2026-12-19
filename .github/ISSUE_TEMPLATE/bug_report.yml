@@ -1,0 +1,43 @@
+name: Bug Report
+description: Report a workflow skill defect, manifest issue, or reviewer issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security Note:** If you found a security vulnerability, please report it privately via **[GitHub Security Advisories](https://github.com/minhio/yadl/security/advisories/new)** instead of filing a public issue.
+  - type: dropdown
+    id: harness
+    attributes:
+      label: AI Coding Harness
+      options:
+        - Google Antigravity (agy)
+        - Claude Code
+        - OpenAI Codex
+        - Cursor
+        - Pi (pi.dev)
+        - OpenCode (2.x)
+        - GitHub Copilot
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: YADL & Harness Version / OS
+      placeholder: "yadl v0.0.1, Claude Code 2.1.x, macOS 15.4"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal command, prompt, or example spec to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Observed Behavior
+    validations:
+      required: true

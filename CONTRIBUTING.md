@@ -1,0 +1,34 @@
+# Contributing to YADL
+
+Use a feature branch and a pull request. Keep each skill self-contained for standalone installs. The package ships no always-on root instructions. Keep maintainer rules in `.agents/rules/maintainer.md`.
+
+## Edit the source and regenerate
+
+Use Python 3.11 or newer. Run `python3 scripts/sync.py` after changing a canonical input. The generator uses only the standard library.
+
+| Canonical input | Generated output |
+| --- | --- |
+| `plugin.json` | Name, version, author and description across the other manifests, plus owner and entry metadata in both catalogs |
+| `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/verifier.md` and the Copilot, Codex and OpenCode templates |
+| `skills/spec/references/spec.template.md` and `plan.template.json` | Initializer’s narrative and plan templates |
+
+Bump `plugin.json` above the target version for any distributed change. Use a patch for corrections, a minor release for new compatible capabilities and a major release for breaking workflow contracts. Run sync and keep versions out of marketplace entries. [The CI check](./scripts/check_version.py) covers distributed directories and manifests. Documentation, maintainer tooling, tests and CI alone need no bump.
+
+## Checks
+
+```bash
+python3 scripts/sync.py --check
+python3 -m unittest discover -s tests -p '*_test.py' -v
+```
+
+CI runs these checks on Linux, macOS and Windows without a model or provider account. Python discovery includes the standalone verification plan and receipt tests. On Windows use `python` in place of `python3`. To check the version locally after committing, use `python3 scripts/check_version.py origin/main`.
+
+## Release checklist
+
+1. Run `./scripts/verify-release.sh` with Antigravity and Claude Code installed. It includes the checks above and strict native validation. Record CLI versions and results. The native validators run locally, outside the portable CI jobs.
+2. In a disposable user profile install the release candidate locally. Check Codex for four namespaced skills and Pi for all four skills. Confirm the selected hosts discover the skills and any configured verifier profiles. Verify effective read-only search access independently.
+3. Run the [six smoke tests](./tests/workflow_scenarios.md). Prefer the current session’s harness and model unless the user specifies another pair. Record the actual pair, any fallback reason, failures, blocked cases and untested hosts. Investigate failures before release. Broader model comparisons are optional research.
+
+## Security reports
+
+Follow [SECURITY.md](./SECURITY.md) and use [private reporting](https://github.com/minhio/yadl/security/advisories/new) for security issues.

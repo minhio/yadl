@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="13" y1="13" x2="115" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <linearGradient id="border" x1="13" y1="13" x2="115" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="topArc" x1="34" y1="40" x2="94" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="botArc" x1="94" y1="88" x2="34" y2="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer badge (10.1% margin for clean plugin-card framing in light & dark themes) -->
+  <rect x="13" y="13" width="102" height="102" rx="24" fill="url(#bg)" stroke="url(#border)" stroke-width="4"/>
+
+  <!-- Upper clockwise Dev Loop arc (spec -> ship) -->
+  <path d="M 34.20 55.46 A 31 31 0 0 1 93.80 55.46" stroke="url(#topArc)" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M 87.20 48.62 L 93.80 55.46 L 97.66 46.78" stroke="#0EA5E9" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Lower clockwise Dev Loop arc (verify -> memory) -->
+  <path d="M 93.80 72.54 A 31 31 0 0 1 34.20 72.54" stroke="url(#botArc)" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M 40.80 79.38 L 34.20 72.54 L 30.34 81.22" stroke="#34D399" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Central Two-Axis Verifier gate seal -->
+  <circle cx="64" cy="64" r="14.5" fill="#10B981"/>
+  <path d="M 58.2 64.2 L 62.2 68.2 L 70.2 60.0" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

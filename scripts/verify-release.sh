@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Maintainer release gate. Requires both native validators.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python3 --version
+./scripts/sync.sh --check
+python3 -m unittest discover -s tests -p '*_test.py' -v
+agy --version
+agy plugin validate . --strict
+claude --version
+claude plugin validate . --strict
+claude plugin validate .claude-plugin/plugin.json --strict
+git diff --check
+git diff --cached --check

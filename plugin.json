@@ -1,0 +1,18 @@
+{
+  "name": "yadl",
+  "displayName": "YADL",
+  "version": "0.0.1",
+  "author": {
+    "name": "Minh Nguyen",
+    "url": "https://github.com/minhio"
+  },
+  "repository": "https://github.com/minhio/yadl",
+  "homepage": "https://github.com/minhio/yadl",
+  "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Initialize this repo for the YADL workflow",
+    "Use spec to resolve open decisions and write measurable acceptance criteria",
+    "Ship the approved spec with full verification and rollout checklist"
+  ]
+}

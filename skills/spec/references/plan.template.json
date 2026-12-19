@@ -1,0 +1,24 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 1,
+  "status": "Draft",
+  "approvals": [],
+  "criteria": {
+    "AC-01": {
+      "given": "Submit the same usage event twice at 80%",
+      "expected": "Exactly one alert reaches the queue",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "tests.test_quota.QuotaTests.test_duplicate"],
+      "capture": "Named test and observed queue size after both submissions",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "View quota warnings at 375px",
+      "expected": "Warning is fully visible and dismissible by keyboard",
+      "method": "qa",
+      "procedure": "Open the seeded billing page at 375px, tab to Dismiss and press Enter",
+      "capture": "Before and after capture, focus target and console output",
+      "bolt": 2
+    }
+  }
+}
