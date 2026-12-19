@@ -254,7 +254,13 @@ Disable the flag to roll back notifications.
 
 ## Command guards and reviewer capabilities
 
-Antigravity, Claude Code, Cursor and Codex use the [shell launcher](./scripts/destructive-guard.sh) and adjacent [Python file](./scripts/destructive-guard.py). Keep them together. Use POSIX sh and Python 3 on macOS, Linux or WSL. **Upgrade both files** when replacing a vendored single-file launcher. The separate [native Windows Antigravity project template](./skills/init-repo/resources/agy-windows-hooks.template.json) uses `python` on PATH under cmd.exe. The bundled POSIX plugin command requires a POSIX host.
+### Command guards
+
+Guards inspect command text to catch accidental destructive operations. Keep host permission checks enabled and use operating system isolation, least privilege and remote branch protection to enforce access limits.
+
+Antigravity, Claude Code, Cursor and Codex use the [shell launcher](./scripts/destructive-guard.sh) and adjacent [Python file](./scripts/destructive-guard.py). **Upgrade both files** when replacing a vendored single-file launcher. The launcher requires POSIX `sh` and `python3` on macOS, Linux or WSL. **If `python3` is missing, the launcher warns and skips the check.** The [native Windows Antigravity project template](./skills/init-repo/resources/agy-windows-hooks.template.json) uses `python` on PATH under cmd.exe.
+
+After installation, confirm the host runs the hook. For allowed commands, Cursor receives `{}` and the other three hosts receive empty stdout.
 
 Pi and OpenCode use their own standalone extension or plugin. [Shared fixtures](./tests/guard_fixtures.json) document examples of the policy.
 
@@ -262,13 +268,21 @@ Pi and OpenCode use their own standalone extension or plugin. [Shared fixtures](
 - **Request confirmation** for hard resets, forced cleaning, feature-branch force pushes, recognized destructive SQL and database resets, and recognized deployment operations. Simple Git push previews and documented CLI help examples are exempt. The filters are conservative about ambiguous options.
 - Pi blocks confirmation requests without an interactive UI. Codex returns denial for confirmation-tier commands. Asking again does not authorize a retry. The owner can independently review and perform the intended operation manually.
 
-Use the named verifier only if it can search unchanged files in a read-only context. OpenCode can use [Explore](https://opencode.ai/docs/agents/). Codex roles inherit the parent sandbox. For stronger isolation use a separate restricted process. See [security and host limitations](./SECURITY.md).
+### Reviewer permissions
+
+Before accepting a receipt, confirm the verifier can read the full diff and search unchanged files in a read-only environment.
+
+- Antigravity, Claude Code and Copilot profiles request read and search tools. Some hosts also identify the verifier in tool events so hooks can apply additional checks.
+- The OpenCode profile denies shell access and edits. [Explore](https://opencode.ai/docs/agents/) is an alternative reader.
+- The Codex role disables shell access and permission requests, but [inherits the parent sandbox](https://developers.openai.com/codex/subagents/). For separate isolation, use `codex exec -s read-only`.
+
+If no reviewer meets these requirements, mark the review **BLOCKED**.
 
 ## Customization and maintenance
 
 Project and plugin skills may coexist, for example `ship` and `yadl:ship` in Codex. Check the host's available skills and name the intended one. Antigravity's `enabled` setting in the root hook configuration applies only to that host.
 
-The [contributor guide](./CONTRIBUTING.md) covers generated files, version policy and local test commands.
+The [contributor guide](./CONTRIBUTING.md) covers generated files, version policy and local test commands. See the [security policy](./SECURITY.md) for supported versions and private reporting.
 
 ## Testing and releases
 
