@@ -1,15 +1,15 @@
-# ADR <NNN>: <Short Decision Title>
+# ADR <NNN> — <Decision>
 
 - **Status:** Accepted | Superseded by ADR-<MMM>
 - **Date:** <YYYY-MM-DD>
-- **Spec:** `specs/<NNN-slug>/spec.md`
+- **Related spec:** <stable ID and slug, omit for foundational decisions>
 
 ## Context
-<2-3 sentences on the architectural force or constraint requiring an irreversible One-Way-Door choice.>
+<Why a decision was necessary.>
 
 ## Decision
-<1-3 sentences stating the exact choice made and alternatives rejected.>
+<Choice, alternatives and rationale.>
 
-## Consequences & Guardrail
-- **Positive / Trade-off:** <What this unlocks and what cost we accept.>
-- **Agent Guardrail:** <1 concrete rule future sessions must follow to stay aligned with this decision.>
+## Consequences
+- <Benefits and trade-offs>
+- <Constraint future changes must preserve>

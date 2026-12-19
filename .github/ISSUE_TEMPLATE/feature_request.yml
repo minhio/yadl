@@ -14,6 +14,6 @@ body:
     id: proposal
     attributes:
       label: Proposed Change
-      description: Describe the behavior and confirm how it preserves zero idle token cost and cross-harness parity.
+      description: Describe the behavior and confirm how it preserves on-demand skill loading and cross-harness parity.
     validations:
       required: true

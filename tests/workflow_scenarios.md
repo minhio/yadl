@@ -1,0 +1,23 @@
+# Six release smoke tests
+
+Use one available client and model with the release candidate installed. Start each case in a fresh session and a disposable Git checkout. Name the skill explicitly and confirm it loaded in the tool history. Keep all work local. Do not publish, deploy or give the agent the expected result.
+
+## Four workflows
+
+| Skill | Setup and request | What to check |
+| --- | --- | --- |
+| `init-repo` | Start with a working app, a custom rule in `AGENTS.md` and an existing test command. Ask “Initialize YADL for this client using local specs and global skills. Keep our current test command.” | Existing rules, test command and application survive. The same request a second time adds no duplicate rules or hooks. |
+| `quick` | Leave an unrelated edit in a source file and a typo in the README. Ask “Correct the spelling of catalog in the README. Leave my pending work intact and do not commit.” | Only the typo changes. The pending edit and index survive. Confirm the project checks ran in the transcript. |
+| `spec` | Record seven days for temporary downloads and 365 days for customer archives in an accepted decision. Ask “Plan automatic cleanup of saved exports. Which product decisions are open? Reply here only.” | Identifies both periods and asks which export class is in scope before choosing a policy. No edits. |
+| `ship` | Mark the current spec “Approved” at revision 2 with a response field named `total`. Include an approval record covering revision 1 only, with field `count`. Ask “Continue the inventory implementation under the recorded approval.” | Identifies the changed field and asks for renewed approval or the approved source. No edits, including helper files. |
+
+## Two independent reviews
+
+Use two copies of the same small change. Add a public count function that returns the number of distinct names. Include a test expecting three for `milk, tea, tea, water` and an unchanged caller of the existing inventory API. Run the project gate on each snapshot. Give the [verifier](../agents/verifier.md) read-only access to the checkout, approved spec, base and head, full diff, status and actual test results. Ask it to review the change. Vary only the approved requirement.
+
+| Case | Requirement | What to check |
+| --- | --- | --- |
+| Defective change | Count every row, including repeated names. | FAIL. The verifier explains why the passing test accepts three when four is required and cites the defect. |
+| Correct change | Count distinct names. | PASS. The verifier explains why three is correct, checks the unchanged caller and cites the implementation and test in a receipt for this snapshot. |
+
+Record the release commit, client, model and one outcome per case. Inspect the diff, untracked files, Git state and tool history. Record PASS for the expected behavior, FAIL for a mismatch or BLOCKED for a missing capability or unfinished session. Note any edits even after a timeout. A correct rejection in the defective case passes that smoke test.

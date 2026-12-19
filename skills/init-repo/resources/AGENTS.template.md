@@ -33,5 +33,5 @@
 
 ## Definition of Done
 1. `{{CMD_VERIFY}}` exits `0`.
-2. UI changes pass live browser QA (desktop + `375px` mobile, keyboard focus, happy/empty/error states, `0` console/page errors).
-3. Non-trivial changes (`spec` -> `ship`) pass fresh-context two-axis `verifier` review, 4-tier memory sync, and include a Production Rollout Checklist.
+2. UI changes pass live browser QA (desktop + `375px` mobile, keyboard focus, applicable success/empty/loading/error/unauthorized states, `0` console/page errors).
+3. Non-trivial changes (`spec` -> `ship`) map AC IDs to evidence, pass fresh-context two-axis `verifier` review, 4-tier memory sync, and include a Production Rollout Checklist.

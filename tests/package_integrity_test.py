@@ -26,20 +26,38 @@ EXPECTED_SKILLS = {"init-repo", "quick", "spec", "ship"}
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 
 
+def packaged_files():
+    raw = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT, text=True,
+    )
+    return [ROOT / path for path in raw.split("\0") if path]
+
+
+def strict_json(text):
+    def unique(pairs):
+        data = dict(pairs)
+        if len(pairs) != len(data):
+            raise ValueError("Duplicate JSON key")
+        return data
+
+    def invalid(value):
+        raise ValueError(f"Non-finite JSON constant {value}")
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=invalid)
+
+
 class PackageIntegrityTest(unittest.TestCase):
     def test_all_json_files_parse_strictly(self):
-        tracked = subprocess.check_output(
-            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-            cwd=ROOT,
-            text=True,
-        ).splitlines()
-        json_files = [p for p in tracked if p.endswith(".json")]
+        json_files = [p for p in packaged_files() if p.suffix == ".json"]
         self.assertGreaterEqual(len(json_files), 8)
-        for rel in json_files:
-            path = ROOT / rel
-            with self.subTest(file=rel):
-                data = json.loads(path.read_text(encoding="utf-8"))
+        for path in json_files:
+            with self.subTest(file=path.relative_to(ROOT)):
+                data = strict_json(path.read_text(encoding="utf-8"))
                 self.assertIsInstance(data, (dict, list))
+        for bad in ('{"a":0,"a":1}', '[NaN]', '[Infinity]', '[-Infinity]'):
+            with self.assertRaises(ValueError):
+                strict_json(bad)
 
     def test_agy_plugin_manifest_schema(self):
         data = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
@@ -96,10 +114,10 @@ class PackageIntegrityTest(unittest.TestCase):
             "OpenCode guard must target OpenCode 2.x only (no legacy 1.x server() export)",
         )
 
-    def test_zero_idle_token_invariant(self):
+    def test_no_bundled_always_on_rules(self):
         self.assertFalse(
             (ROOT / "rules").exists(),
-            "Hard Invariant 1 violated: plugin rules/ directory must not exist (zero idle token cost).",
+            "Hard Invariant 1 violated: plugin rules/ directory must not exist.",
         )
         for forbidden_root_rule in ("AGENTS.md", "agents.md", "CLAUDE.md"):
             self.assertFalse(
@@ -126,7 +144,7 @@ class PackageIntegrityTest(unittest.TestCase):
         self.assertTrue((ROOT / "hooks" / "cursor-hooks.json").is_file())
 
     def test_skills_self_containment_and_frontmatter(self):
-        all_skill_mds = sorted(ROOT.rglob("SKILL.md"))
+        all_skill_mds = sorted(path for path in packaged_files() if path.name == "SKILL.md")
         expected_paths = sorted(
             ROOT / "skills" / name / "SKILL.md" for name in EXPECTED_SKILLS
         )

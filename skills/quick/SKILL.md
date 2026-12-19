@@ -1,36 +1,38 @@
 ---
 name: quick
 description: >-
-  Size-0 fast-path for trivial, low-risk changes (<=2 files, zero schema/API/auth/dependency
-  changes, zero one-way doors) such as copy/CSS tweaks, config tuning, or obvious
-  micro-bugfixes. Skips spec ceremony while enforcing full verification and auto-escalation.
+  Handle a low-risk micro-edit or small bug fix in up to two source, test or
+  config files with full verification. Escalate contract or rollout changes.
 ---
 
-# Size-0 Fast-Path Workflow (`quick`)
+# Quick
 
-Use this skill to ship tiny, unambiguous changes without paying full `spec` -> `ship` ceremony overhead—while keeping strict verification backpressure.
+## 1. Check scope before editing and after every discovery
 
-## Step 1: Hard Scope & Escalation Gate
-Read `AGENTS.md` (and `docs/gotchas.md` if present), locate the target files, and verify **ALL FIVE** Size-0 conditions hold:
-1. **File Count:** Touches **`<= 2` application source/test files** total (Step 3 documentation/config syncs to `README.md` or `.env.example` do not count toward this 2-file limit).
-2. **Zero Contract / Schema Drift:** No DB migrations, shared API schema edits, or cross-module signature changes.
-3. **Zero Security / Money Blast Radius:** Does not alter authentication, tenant isolation, permissions, or billing logic.
-4. **Zero New Dependencies:** Adds no packages to `package.json` / lockfiles.
-5. **Zero One-Way Doors:** Requirements and UX behavior are 100% unambiguous.
+Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. Use `quick` only if **all** conditions hold.
 
-> **Auto-Escalation Circuit Breaker:** If inspection—or any mid-edit discovery—violates *any* condition above (e.g., a 3rd file needs non-trivial changes or a shared type shifts), **stop editing immediately** and switch to the `spec` skill. Never shoehorn medium tasks through `quick`.
+1. At most two source, test or configuration files in total. Only incidental README and `.env.example` documentation sync is exempt.
+2. No change to schemas, migrations, APIs, shared signatures or external behavior contracts.
+3. No auth, permissions, tenant isolation, billing or infrastructure changes.
+4. No dependency additions, upgrades, removals or lockfile changes.
+5. Unambiguous, reversible behavior with zero manual rollout actions.
 
-## Step 2: Disciplined Micro-Execution
-1. Create or use a clean branch (`fix/<short-slug>` or `chore/<short-slug>`).
-2. **If Bugfix:** Reproduce the failure with a targeted failing test *first*, then apply the minimal fix. Never weaken or delete pre-existing test assertions.
-3. **If UI Change:** Reuse existing repo UI primitives and design tokens—do not invent ad-hoc styles.
+If any condition fails, **stop editing and reply in chat only**. Leave the checkout untouched, including specs and helper files. Preserve user work and any partial diff without resetting, stashing or committing it.
 
-## Step 3: Mandatory Deterministic & Browser Verification
-1. Sync `.env.example` or `README.md` only if a config default changed, then run the canonical full `verify` gate from `AGENTS.md` (e.g., `pnpm verify`) after the final edit until exit code `0` (trace root cause first; stop and escalate after 3 failed fix attempts).
-2. **If UI Changed:** Verify live rendering across desktop and `375px` mobile viewports with `0` console/page errors using the highest available Browser QA tier (built-in `browser` subagent -> subagent-wrapped Browser MCP -> headless Playwright CLI).
+Report the failed condition, affected files, partial changes and test results. Give the user a ready-to-use `spec` prompt for the full request. Never ask to waive a limit or pick a subset yourself. Offer a narrower scope only if it can ship independently and meets all five conditions. Wait for the user's choice.
 
-## Step 4: Clean Commit & Fast Handoff
-Commit cleanly and open a concise PR (or report the ready diff if local-only) listing:
-- Application source/test files changed (`<= 2`, plus any `README.md` / `.env.example` sync)
-- `verify` gate + Browser QA pass confirmation
-- Confirmation of `0` production rollout actions required
+Only switch to `spec` if the user explicitly requested planning. An implementation request alone does not authorize writing a draft.
+
+## 2. Make the smallest change
+
+Follow the user's branch and delivery preferences. Isolate the work on a clean branch when appropriate. Reproduce bugs with a targeted test first and confirm the intended failure. Test both the fix and the behavior the user explicitly asks to preserve. Keep all existing assertions. Reuse UI components and tokens.
+
+## 3. Verify the actual result
+
+Find the full gate in project instructions or CI. If no single command exists, run the equivalent project checks and name them. Report a missing gate or unavailable required tooling as BLOCKED. Diagnose failures before editing and stop after three unsuccessful fixes.
+
+After the last edit run the full gate. For UI changes, confirm the server serves this checkout, then exercise the affected journey on desktop and at 375px, including keyboard focus, labels, applicable empty/loading/error/unauthorized states and console/page errors. Use a native browser, browser MCP or the project's headless runner. Repeat affected checks after repairs. Record evidence or report BLOCKED if unavailable.
+
+## 4. Deliver
+
+Recheck the five conditions and the final diff. Report files, verification evidence, applicable browser results and rollout impact. Claim passing tests only from an observed run. If unable to run them, report BLOCKED and name the missing check. Commit or open a PR only within the requested delivery scope. For local work leave a ready diff.

@@ -6,6 +6,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -319,6 +320,11 @@ class DestructiveGuardShellTest(unittest.TestCase):
         self.assertIs(features.get("shell_tool"), False)
 
     def test_expanded_runtime_home_protection(self):
+        bindir = tempfile.TemporaryDirectory()
+        self.addCleanup(bindir.cleanup)
+        # Changing HOME can break version-manager shims before the guard runs.
+        pathlib.Path(bindir.name, "python3").symlink_to(sys.executable)
+        test_path = bindir.name + os.pathsep + os.environ["PATH"]
         fake_home = "/Users/yadl_test_home"
         for target, expected in (
             (fake_home, "deny"),
@@ -334,8 +340,8 @@ class DestructiveGuardShellTest(unittest.TestCase):
                     "tool_input": {"command": f"rm -rf {target}"},
                 }
             )
-            code, out, _ = run_guard(payload, env_overrides={"HOME": fake_home})
-            self.assertEqual(code, 0)
+            code, out, err = run_guard(payload, env_overrides={"HOME": fake_home, "PATH": test_path})
+            self.assertEqual(code, 0, err)
             if expected == "deny":
                 self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
             else:

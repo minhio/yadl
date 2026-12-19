@@ -1,40 +1,41 @@
 # Contributing to YADL
 
-Thank you for contributing to `yadl` (*Yet Another Dev Loop*). Because `yadl` runs across seven agent distribution channels from a single repository, all pull requests must preserve cross-harness parity and pass the local verification suite.
+Use a feature branch and a pull request. Keep each skill self-contained for standalone installs. The package ships no always-on root instructions. Keep maintainer rules in `.agents/rules/maintainer.md`.
 
-## Hard Architectural Invariants
+## Edit the source and regenerate
 
-1. **Zero Idle Token Cost:** Never add `rules/AGENTS.md` (or root `AGENTS.md` / `CLAUDE.md` plugin rules) to this package. All workflow instructions belong in progressive-disclosure `skills/` so installed users pay zero context tokens in unrelated chats.
-2. **Self-Contained Skills (`npx skills add` Parity):** Every skill under `skills/{init-repo,quick,spec,ship}/` must remain self-contained without relative file links (`../`) reaching outside its own directory.
-3. **Edit Canonical Files, Then Sync:** Do not hand-edit mirrored files under `skills/init-repo/` or duplicate metadata across manifests. Edit the canonical source at the repository root and run `./scripts/sync.sh`:
-   - `plugin.json` (`name`, `version`, `description`) -> syncs `.claude-plugin/*`, `.cursor-plugin/*`, and `package.json`
-   - `scripts/destructive-guard.sh` -> `skills/init-repo/scripts/destructive-guard.sh`
-   - `extensions/pi-destructive-guard.ts` -> `skills/init-repo/scripts/pi-destructive-guard.ts`
-   - `plugins/opencode-destructive-guard.js` -> `skills/init-repo/scripts/opencode-destructive-guard.js`
-   - `agents/verifier.md` -> `skills/init-repo/resources/claude-verifier.template.md`
-   - `skills/spec/references/spec.template.md` -> `skills/init-repo/resources/spec.template.md`
-4. **Shared Guard Fixtures:** Any change to destructive-command parsing or tiers must update `tests/guard_fixtures.json` so all 6 runtime protocols (Antigravity, Claude Code, OpenAI Codex, Cursor, Pi `bash`/`powershell`, and OpenCode 2.x) are tested identically.
-5. **Dual-Validator Compatibility:** Keep Claude hooks at `hooks/claude-hooks.json` and Cursor hooks at `hooks/cursor-hooks.json` (never an unprefixed `hooks/hooks.json` alongside root `hooks.json`).
-6. **SemVer Bump for Distributed Assets:** Claude Code, Cursor, and Codex key their local plugin caches on manifest `version`, ignoring updates when `version` stays unchanged. Any PR modifying distributed files (`skills/`, `agents/`, `hooks.json`, `hooks/`, `scripts/destructive-guard.sh`, `extensions/`, `plugins/`, `assets/`, or manifests) must bump `"version"` (`MAJOR.MINOR.PATCH`) in `plugin.json` and run `./scripts/sync.sh` (do not add `"version"` to `marketplace.json` `plugins[]`). Repo-only changes (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/`, `.agents/`, `scripts/sync.sh`, `tests/`) do not require a version bump.
+Run `./scripts/sync.sh` after changes. The generator needs Python 3.11+ and Node 22.18+ with built-in TypeScript stripping. The distributed guards have no third-party package dependencies.
 
-## Pre-PR Verification Checklist
+| Canonical input | Generated output |
+| --- | --- |
+| `plugin.json` | Name, version, author and description across the other manifests, plus owner and entry metadata in both catalogs |
+| `scripts/destructive-guard.sh` and `scripts/destructive-guard.py` | Both files under `skills/init-repo/scripts/` |
+| `extensions/pi-destructive-guard.ts` | Standalone Pi copy and the marked parser block inside the OpenCode plugin |
+| Adapter outside the generated block in `plugins/opencode-destructive-guard.js` | Standalone OpenCode copy |
+| `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/verifier.md` and the Copilot, Codex and OpenCode templates |
+| `skills/spec/references/spec.template.md` | Initializer's spec template |
+| `hooks.json`, `hooks/claude-hooks.json`, `hooks/cursor-hooks.json` and command mapping in `scripts/sync.py` | Five project hook templates, including native Windows Antigravity and Codex |
 
-Run these commands from the repository root before opening a pull request:
+Keep the Claude and Cursor hook filenames explicit. An additional `hooks/hooks.json` conflicts with native validation. Update both Python and TypeScript behavior and add cases to `tests/guard_fixtures.json` for policy changes.
+
+Bump `plugin.json` above the target version for any distributed change. Use a patch for corrections, a minor release for new compatible capabilities and a major release for breaking workflow contracts. Run sync and keep versions out of marketplace entries. [The CI check](./scripts/check_version.py) covers distributed directories, manifests and both stdio files. Documentation, maintainer tooling, tests and CI alone need no bump.
+
+## Checks
 
 ```bash
-# 1. Propagate (or check) mirrored skill copies & 6 harness manifests
 ./scripts/sync.sh --check
-
-# 2. Run cross-runtime guard & package integrity suites (Python 3.11+ and Node 22.18+)
-python3 tests/guard_test.py
-python3 tests/package_integrity_test.py
+python3 -m unittest discover -s tests -p '*_test.py' -v
 node tests/js_guards_test.mjs
-
-# 3. If installed locally, run strict native plugin validators
-agy plugin validate . --strict
-claude plugin validate . --strict
 ```
 
-## Security Issues
+CI runs these checks on Linux and macOS without a model or provider account. Python discovery includes the standalone verification plan and receipt tests. A separate Windows job runs the project hook command under cmd.exe. To check the version locally after committing, use `python3 scripts/check_version.py origin/main`.
 
-If you discover a destructive-guard bypass or security bug, please follow [SECURITY.md](./SECURITY.md) and use [GitHub Private Vulnerability Reporting](https://github.com/minhio/yadl/security/advisories/new) instead of opening a public issue or PR.
+## Release checklist
+
+1. Run `./scripts/verify-release.sh` with Antigravity and Claude Code installed. It includes the checks above and strict native validation. Record CLI versions and results. The native validators run locally, outside the portable CI jobs.
+2. In a disposable user profile install the release candidate locally. Check Codex for four namespaced skills, the expected hook path and the owner's trust status. Check Pi for four skills and a single `tool_call` handler. Confirm OpenCode discovers the plugin and the read-only verifier. Check Cursor and Copilot with their native clients where available.
+3. Run the [six smoke tests](./tests/workflow_scenarios.md) with one available client and model. Record what ran, failures, blocked cases and untested hosts. Investigate failures before release. Broader model comparisons are optional research.
+
+## Security reports
+
+Follow [SECURITY.md](./SECURITY.md) and use [private reporting](https://github.com/minhio/yadl/security/advisories/new) for security issues.

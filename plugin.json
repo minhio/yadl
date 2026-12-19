@@ -1,18 +1,18 @@
 {
   "name": "yadl",
   "displayName": "YADL",
-  "version": "1.0.1",
+  "version": "1.3.6",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"
   },
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
-  "description": "Yet Another Dev Loop: right-sized Idea-to-Production workflow with Day-0 or brownfield bootstrap (init-repo), Size-0 fast-path (quick), grounded one-way-door specs (spec), and zero-babysitting playbook shipping with 2-axis blast-radius verification (ship).",
+  "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Initialize this repo for the YADL workflow",
-    "Use the spec skill to interview me on one-way doors and write a 1-page spec",
+    "Use spec to resolve open decisions and write measurable acceptance criteria",
     "Ship the approved spec with full verification and rollout checklist"
   ]
 }

@@ -46,106 +46,35 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Enforce SemVer bump on distributed asset changes (PR)
-        if: github.event_name == 'pull_request'
+      - name: Check distributed changes against the event base
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
-          BASE_REF: ${{ github.base_ref }}
-          FALLBACK_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          python3 - <<'PY'
-          import json, os, pathlib, re, subprocess, sys
+          BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: python3 scripts/check_version.py "$BASE_SHA"
 
-          SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
-
-          def git_rev_parse(rev):
-              try:
-                  return subprocess.check_output(
-                      ["git", "rev-parse", "--verify", "--quiet", rev],
-                      text=True,
-                      stderr=subprocess.DEVNULL,
-                  ).strip()
-              except subprocess.CalledProcessError:
-                  return ""
-
-          # On pull_request events, actions/checkout checks out refs/pull/<PR>/merge (a merge commit
-          # whose HEAD^1 parent is the live base branch tip). Prefer HEAD^1 (or origin/$BASE_REF)
-          # over github.event.pull_request.base.sha, which stays frozen on job re-runs.
-          base_ref = os.environ.get("BASE_REF", "").strip()
-          if git_rev_parse("HEAD^2"):
-              base_sha = git_rev_parse("HEAD^1")
-          elif base_ref and git_rev_parse(f"origin/{base_ref}"):
-              base_sha = git_rev_parse(f"origin/{base_ref}")
-          else:
-              base_sha = os.environ["FALLBACK_BASE_SHA"]
-
-          changed = subprocess.check_output(
-              ["git", "diff", "--name-only", f"{base_sha}...HEAD"], text=True
-          ).splitlines()
-
-          distributed_exact = {
-              "plugin.json",
-              "package.json",
-              "hooks.json",
-              "scripts/destructive-guard.sh",
-          }
-          distributed_prefixes = (
-              "skills/",
-              "agents/",
-              "hooks/",
-              "extensions/",
-              "plugins/",
-              "assets/",
-              ".claude-plugin/",
-              ".cursor-plugin/",
-          )
-          touched = [
-              p for p in changed
-              if p in distributed_exact or p.startswith(distributed_prefixes)
-          ]
-          if not touched:
-              print("✔ Repo-only changes detected; SemVer bump not required.")
-              sys.exit(0)
-
-          try:
-              base_raw = subprocess.check_output(
-                  ["git", "show", f"{base_sha}:plugin.json"],
-                  text=True,
-                  stderr=subprocess.DEVNULL,
-              )
-          except subprocess.CalledProcessError:
-              print("✔ Base ref has no plugin.json; skipping SemVer comparison.")
-              sys.exit(0)
-
-          base_ver = str(json.loads(base_raw).get("version", ""))
-          head_ver = str(json.loads(pathlib.Path("plugin.json").read_text()).get("version", ""))
-
-          def parse_semver(v):
-              m = SEMVER_RE.match(v)
-              if not m:
-                  raise ValueError(f"Invalid strict MAJOR.MINOR.PATCH SemVer: {v!r}")
-              return tuple(int(part) for part in m.groups())
-
-          if parse_semver(head_ver) <= parse_semver(base_ver):
-              print(
-                  f"✘ Distributed files changed ({', '.join(touched[:5])}) but plugin.json "
-                  f"version ({head_ver}) was not bumped above base ({base_ver}).\n"
-                  "  Bump 'version' in plugin.json and run ./scripts/sync.sh so Claude Code, "
-                  "Cursor, and Codex plugin caches invalidate on update.",
-                  file=sys.stderr,
-              )
-              sys.exit(1)
-
-          print(f"✔ Distributed changes accompanied by SemVer bump ({base_ver} -> {head_ver}).")
-          PY
-
-      - name: Check mirrored skill assets & 6-manifest parity
+      - name: Check generated assets, templates and manifest parity
         run: ./scripts/sync.sh --check
 
-      - name: Run package & multi-harness manifest integrity suite
-        run: python3 tests/package_integrity_test.py
+      - name: Run package, workflow, verification plan, release and stdio guard tests
+        run: python3 -m unittest discover -s tests -p '*_test.py' -v
 
-      - name: Run 4-protocol stdio destructive-guard suite
-        run: python3 tests/guard_test.py
-
-      - name: Run Pi & OpenCode 2.x destructive-guard suite
+      - name: Run Pi and OpenCode 2.x guard suite
         run: node tests/js_guards_test.mjs
+
+  windows:
+    name: Windows native Python hook
+    runs-on: windows-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Exercise the Windows project hook with cmd.exe
+        run: python tests/host_smoke_test.py
