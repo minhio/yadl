@@ -58,6 +58,21 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual(result.stdout, b"")
                 self.assertEqual(path.read_text(), original)
 
+    def test_existing_handler_with_duplicate_or_stale_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp).resolve() / "settings.json"
+            template = RES / "codex-hooks.template.json"
+            for folder in (".agents", ".old"):
+                data = json.loads(template.read_text())
+                entries = data["hooks"]["PreToolUse"]
+                entries.append(json.loads(json.dumps(entries[0]).replace(".agents", folder)))
+                target.write_text(json.dumps(data))
+                result = subprocess.run([sys.executable, INIT / "scripts/merge_hooks.py", target,
+                                         template], capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(result.stdout)
+                self.assertEqual(json.loads(target.read_text()), data)
+
     def test_reviewer_contracts(self):
         expected = (SHIP / "verifier-rubric.md").read_text()
         for path in [ROOT / "agents/verifier.md", *RES.glob("*verifier*.md")]:
@@ -93,6 +108,10 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("Unexpected criterion", run(example + extra, "before-fix", "AC-01").stderr)
             self.assertIn("Duplicate criterion", run(example + extra.replace("02", "01"),
                                                      "before-fix", "AC-01").stderr)
+            for conflict in ("- **Verdict** — FAIL", "  - Axis B — FAIL", "* Axis A: BLOCKED",
+                             "AC-01 | api.ts:1 | test.ts:2 | FAIL"):
+                with self.subTest(conflict=conflict):
+                    self.assertNotEqual(run(example + conflict, "before-fix", "AC-01").returncode, 0)
 
     def test_independent_evidence_required_for_delivery(self):
         example = (ROOT / "README.md").read_text().split("## Verifier Receipt", 1)[1].split(chr(96) * 3, 1)[0]

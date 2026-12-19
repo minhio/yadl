@@ -61,14 +61,20 @@ def check(receipt, snapshot, criteria):
         errors.append("Expected distinct in-scope AC IDs")
     for key, expected in (("Snapshot", snapshot), ("Axis A", "PASS"),
                           ("Axis B", "PASS"), ("Verdict", "PASS")):
-        entries = re.findall(rf"^- {key} — (.+)$", receipt, flags=re.MULTILINE)
-        if entries != [expected]:
+        # Count Markdown variants too. A second, differently styled decision
+        # must not disappear just because it isn't in the canonical format.
+        label = re.compile(rf"^[\s>*_+#~`-]*{key}[*_`]*\s*[:—–-]", re.I)
+        entries = [line for line in receipt.splitlines() if label.match(line)]
+        if entries != [f"- {key} — {expected}"]:
             errors.append(f"Expected one {key} entry matching {expected!r}")
 
     rows = {}
     for line in receipt.splitlines():
         line = line.strip()
-        if not re.match(r"^\|\s*AC-", line):
+        if not re.match(r"^(?:\|\s*[*_`]*AC-|[*_`]*AC-[\w.-]+[*_`]*\s*\|)", line, re.I):
+            continue
+        if not (line.startswith("|") and line.endswith("|")):
+            errors.append("Expected a complete criterion row with surrounding pipes")
             continue
         cells = [part.strip() for part in line.strip("|").split("|")]
         if len(cells) != 4 or not all(cells) or cells[-1] != "PASS":

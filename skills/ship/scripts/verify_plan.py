@@ -28,7 +28,16 @@ def working_snapshot(repo=None):
 
     if git("rev-parse", "--show-prefix").strip():
         raise ValueError("Run from the repository root")
-    digest = hashlib.sha256(git("rev-parse", "--verify", "HEAD"))
+    try:
+        head = git("rev-parse", "--verify", "--quiet", "HEAD")
+    except subprocess.CalledProcessError as error:
+        # Only an unborn branch can legitimately lack a base commit.
+        ref = git("symbolic-ref", "HEAD").decode().strip()
+        if (error.returncode != 1 or not ref.startswith("refs/heads/") or
+                subprocess.run(["git", "show-ref", "--quiet", "--verify", ref], cwd=repo).returncode != 1):
+            raise
+        head = b"unborn\0" + ref.encode()
+    digest = hashlib.sha256(head)
     digest.update(git("ls-files", "--stage", "-z"))
     names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
     root = Path(repo or ".")
@@ -71,6 +80,8 @@ def resolve_snapshot(identifier, repo=None):
         if subprocess.check_output(["git", "--no-optional-locks", "status", "--porcelain=v1",
                                     "--untracked-files=all", "--ignore-submodules=none"], cwd=repo):
             raise ValueError("Commit snapshot requires a clean checkout")
+    elif not re.fullmatch(r"external-[A-Za-z0-9][A-Za-z0-9._-]*", identifier):
+        raise ValueError("Omit the snapshot, supply the full HEAD SHA or use external-<id>")
     return identifier
 
 
