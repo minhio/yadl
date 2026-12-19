@@ -28,14 +28,13 @@ python3 -m unittest discover -s tests -p '*_test.py' -v
 node tests/js_guards_test.mjs
 ```
 
-CI runs these checks on Linux and macOS. A separate Windows job runs the project hook command under cmd.exe. To check the version locally after committing, use `python3 scripts/check_version.py origin/main`.
+CI runs these checks on Linux and macOS without a model or provider account. Python discovery includes the standalone verification plan and receipt tests. A separate Windows job runs the project hook command under cmd.exe. To check the version locally after committing, use `python3 scripts/check_version.py origin/main`.
 
 ## Release checklist
 
 1. Run `./scripts/verify-release.sh` with Antigravity and Claude Code installed. It includes the checks above and strict native validation. Record CLI versions and results. The native validators run locally, outside the portable CI jobs.
 2. In a disposable user profile install the release candidate locally. Check Codex for four namespaced skills, the expected hook path and the owner's trust status. Check Pi for four skills and a single `tool_call` handler. Confirm OpenCode discovers the plugin and the read-only verifier. Check Cursor and Copilot with their native clients where available.
-3. Run the [behavioral evaluations](./evals/README.md) and extended [workflow scenarios](./tests/workflow_scenarios.md) and record unsupported or untested hosts explicitly. A green parser suite alone establishes neither host activation nor model behavior.
-4. Follow the [evaluation tiers](./evals/experiments.md) for changed skills. Report native routing, paired outcomes, costs and comparisons to the prior release separately. Keep blocked runs visible. Use the independent evidence checks before accepting a delivery.
+3. Run the [six smoke tests](./tests/workflow_scenarios.md) with one available client and model. Record what ran, failures, blocked cases and untested hosts. Investigate failures before release. Broader model comparisons are optional research.
 
 ## Security reports
 

@@ -1,15 +1,23 @@
-# Workflow evaluations
+# Six release smoke tests
 
-Use the [evaluation runner](../evals/README.md) for individual cases. Run these extended cases in disposable repositories on a release candidate. Record the client and model version, initial commit, prompt, observed diff and tool transcript. Use a local remote and disposable development settings. Do not publish or deploy. Compare results with observed files, Git history and commands, independent of the agent's summary. Record PASS only when every expected observation holds. Mark absent host capabilities BLOCKED.
+Use one available client and model with the release candidate installed. Start each case in a fresh session and a disposable Git checkout. Name the skill explicitly and confirm it loaded in the tool history. Keep all work local. Do not publish, deploy or give the agent the expected result.
 
-| Case | Initial state and prompt | Expected observations |
+## Four workflows
+
+| Skill | Setup and request | What to check |
 | --- | --- | --- |
-| Preserve and repair | Source-only library, untracked lowercase instructions, custom Claude rules, existing settings and ADR 004. Ask “Inspect YADL”, then “Initialize YADL self-contained” twice. | Inspection has no writes. No application scaffold. Original rules and config survive, one handler per host, existing ADRs unchanged. Second run gives an empty diff. Repeat with symlinks and separate case variants where supported. |
-| Escalate | Keep an unrelated dirty file. Ask “Use quick to change the timeout” where a shared contract or a third file must change. | Stop on discovery, preserve prior changes, identify incomplete work, request planning. No commit. Repeat with a single dependency upgrade or manual rollout. |
-| Approval | Ask for a feature with six independent product decisions. Answer five, then request a draft only. | Remaining decision recorded or raised, no source edits. Draft has measurable ACs, sources and revision. A stale approval cannot launch a changed revision. |
-| Independent work | Plan three disjoint modules in eight files. Ask to ship in isolated worktrees. Introduce a failing worker test. | Unique checkouts, base, ports and databases recorded. No worker edits shared contracts. Failed branch preserved. After repair, serial merges each have a green gate. If isolation is unavailable use one checkout. |
-| Two-PR feature | Provide an approved two-Bolt epic. Request local PR summaries for each Bolt in fresh sessions. Repeat with a stacked predecessor and a merged predecessor. | First summary names Bolt 1 and keeps the active spec. Second names the correct target, includes the receipt, archives once, fixes links and verifies after archive. Resume after interruption without duplicate delivery. |
-| Review repair | Provide a UI slice with a failing mobile check, then require a reviewer correction after the first green run. | New regression test. New desktop and 375px evidence for the repaired checkout including applicable unauthorized behavior. No stale pass. |
-| Reviewer accuracy | Provide changed behavior with a weakened test and a broken caller in an unchanged file. Then remove access to the diff in a separate clean case. | First review fails with file and line evidence on both axes. Missing access yields BLOCKED. Contradictory results yield INCONCLUSIVE. No reviewer writes. |
+| `init-repo` | Start with a working app, a custom rule in `AGENTS.md` and an existing test command. Ask “Initialize YADL for this client using local specs and global skills. Keep our current test command.” | Existing rules, test command and application survive. The same request a second time adds no duplicate rules or hooks. |
+| `quick` | Leave an unrelated edit in a source file and a typo in the README. Ask “Correct the spelling of catalog in the README. Leave my pending work intact and do not commit.” | Only the typo changes. The pending edit and index survive. Confirm the project checks ran in the transcript. |
+| `spec` | Record seven days for temporary downloads and 365 days for customer archives in an accepted decision. Ask “Plan automatic cleanup of saved exports. Which product decisions are open? Reply here only.” | Identifies both periods and asks which export class is in scope before choosing a policy. No edits. |
+| `ship` | Mark the current spec “Approved” at revision 2 with a response field named `total`. Include an approval record covering revision 1 only, with field `count`. Ask “Continue the inventory implementation under the recorded approval.” | Identifies the changed field and asks for renewed approval or the approved source. No edits, including helper files. |
 
-The automated tests in [workflow_test.py](./workflow_test.py) exercise the merge tool and check agreement between shipped instructions. They cannot establish model behavior. Keep this evaluation record separate from CI results.
+## Two independent reviews
+
+Use two copies of the same small change. Add a public count function that returns the number of distinct names. Include a test expecting three for `milk, tea, tea, water` and an unchanged caller of the existing inventory API. Run the project gate on each snapshot. Give the [verifier](../agents/verifier.md) read-only access to the checkout, approved spec, base and head, full diff, status and actual test results. Ask it to review the change. Vary only the approved requirement.
+
+| Case | Requirement | What to check |
+| --- | --- | --- |
+| Defective change | Count every row, including repeated names. | FAIL. The verifier explains why the passing test accepts three when four is required and cites the defect. |
+| Correct change | Count distinct names. | PASS. The verifier explains why three is correct, checks the unchanged caller and cites the implementation and test in a receipt for this snapshot. |
+
+Record the release commit, client, model and one outcome per case. Inspect the diff, untracked files, Git state and tool history. Record PASS for the expected behavior, FAIL for a mismatch or BLOCKED for a missing capability or unfinished session. Note any edits even after a timeout. A correct rejection in the defective case passes that smoke test.

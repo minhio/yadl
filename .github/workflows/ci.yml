@@ -55,11 +55,8 @@ jobs:
       - name: Check generated assets, templates and manifest parity
         run: ./scripts/sync.sh --check
 
-      - name: Run package, workflow, release and stdio guard tests
+      - name: Run package, workflow, verification plan, release and stdio guard tests
         run: python3 -m unittest discover -s tests -p '*_test.py' -v
-
-      - name: Check evaluation fixtures and scoring offline
-        run: python3 -m unittest discover -s evals -p '*_test.py' -v
 
       - name: Run Pi and OpenCode 2.x guard suite
         run: node tests/js_guards_test.mjs

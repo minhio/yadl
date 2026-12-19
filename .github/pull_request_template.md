@@ -8,4 +8,4 @@
 - [ ] Distributed changes include a version bump in `plugin.json` and regenerated mirrors.
 - [ ] Python discovery and `node tests/js_guards_test.mjs` pass. Guard changes include shared fixtures.
 - [ ] Skills work standalone and no always-on plugin rules were added.
-- [ ] Native validator results, applicable workflow scenarios and outstanding host checks are recorded.
+- [ ] Record any applicable host checks and known limitations. The six live smoke tests are part of release preparation.

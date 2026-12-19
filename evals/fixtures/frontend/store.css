@@ -1,3 +1,0 @@
-:root { --accent: #215548; --gap: 1rem; }
-main { margin: var(--gap); }
-button { background: var(--accent); color: white; padding: .5rem; }

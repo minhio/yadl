@@ -6,7 +6,6 @@ python3 --version
 node --version
 ./scripts/sync.sh --check
 python3 -m unittest discover -s tests -p '*_test.py' -v
-python3 -m unittest discover -s evals -p '*_test.py' -v
 node tests/js_guards_test.mjs
 agy --version
 agy plugin validate . --strict
