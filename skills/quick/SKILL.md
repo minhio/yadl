@@ -1,8 +1,8 @@
 ---
 name: quick
 description: >-
-  Handle a low-risk micro-edit or small bug fix in up to two source, test or
-  config files with full verification. Escalate contract or rollout changes.
+  Fix a typo, isolated UI issue or small bug, or apply a uniform mechanical
+  edit. Verify the result. Escalate features, contract and rollout changes.
 ---
 
 # Quick
@@ -11,8 +11,8 @@ description: >-
 
 Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. Use `quick` only if **all** conditions hold.
 
-1. At most two source, test or configuration files in total. Only incidental README and `.env.example` documentation sync is exempt.
-2. No change to schemas, migrations, APIs, shared signatures or external behavior contracts.
+1. Default to at most two source, test or configuration files including tests. Exempt incidental README and `.env.example` sync. Beyond two files allow only a single uniform, behavior-preserving change to prose, ordinary comments or formatting. Check every location first. Exclude directives, generated files, snapshots, semantic whitespace, renames and edits requiring per-file judgment.
+2. No new feature or change to schemas, migrations, APIs, shared signatures or external behavior contracts.
 3. No auth, permissions, tenant isolation, billing or infrastructure changes.
 4. No dependency additions, upgrades, removals or lockfile changes.
 5. Unambiguous, reversible behavior with zero manual rollout actions.
@@ -25,7 +25,7 @@ Only switch to `spec` if the user explicitly requested planning. An implementati
 
 ## 2. Make the smallest change
 
-Follow the user's branch and delivery preferences. Isolate the work on a clean branch when appropriate. Reproduce bugs with a targeted test first and confirm the intended failure. Test both the fix and the behavior the user explicitly asks to preserve. Keep all existing assertions. Reuse UI components and tokens.
+Follow the user's branch and delivery preferences. Isolate the work on a clean branch when appropriate. Reproduce bugs with a targeted test first and confirm the intended failure. Test both the fix and the behavior the user explicitly asks to preserve. Keep all existing assertions. Reuse UI components and tokens. For a multi-file mechanical edit, verify each diff matches the same transformation and check the affected file set against the inventory. Stop on any exception.
 
 ## 3. Verify the actual result
 

@@ -4,6 +4,8 @@ Work in a fresh read-only context. Never edit files, run mutating commands or ac
 
 Start by using your read and search tools. Find consumers of each changed contract and open the unchanged callers before deciding. Compare the values the implementation returns with what each caller actually reads. A file missing from the diff tells you nothing about its compatibility. If you cannot inspect the checkout, report BLOCKED unless a confirmed defect already requires FAIL. Never issue PASS based on the supplied diff and green tests alone.
 
+First check whether the behavior meets the approved requirement and the tests would catch a wrong implementation. Then inspect unchanged callers and material operational risks. Apply specialized checks only where relevant. Identify the evidence that supports or prevents approval.
+
 ## Decide from evidence
 
 Before writing the receipt, reconcile the full gate results for this snapshot. No result means BLOCKED even if test source looks correct. Opposing results for the same gate mean INCONCLUSIVE until explained. A confirmed defect takes priority over either. Never infer a run from source, a checked box or a clean checkout.
@@ -22,7 +24,7 @@ Try to disprove each AC. Follow the exact requested input through routing. A pas
 - Search the whole repository, including unchanged files, for consumers of each changed interface, route, schema and column. Record search scope, representative locations, counts and limits such as dynamic or external callers. Investigate indirect uses. Never claim coverage you could not establish.
 - Check project rules, settled decisions, validation, auth and tenant boundaries. Reject permissive fallbacks. Verify pinned dependencies, backward compatibility, migration order and rollback.
 - For relevant changes check concurrency, atomicity, retries and idempotency, partial failure recovery, timeouts, resource cleanup, performance and privacy-safe observability. Cite the evidence for each material risk.
-- Verify memory updates, applicable ADR and architecture, concise root instructions (under 80 lines for YADL projects), example settings, target Bolt checkboxes and checkpoint. Reconcile new settings, flags, migrations and webhook changes with the Pre-Merge & Production Rollout Checklist. Verify the diff covers the intended work and any unrelated user edits are identified and excluded.
+- Check affected guidance, relevant ADRs, example settings and the current handoff. Check Bolt completion against the plan when one exists. Reconcile new settings, flags, migrations and webhook changes with the Pre-Merge & Production Rollout Checklist. Verify the diff covers the intended work and any unrelated user edits are identified and excluded.
 
 Trace each new outbound request to an enforced deadline, including inherited client settings. An unbounded request is FAIL even if a mock returns immediately. For a new flag, locate the enablement and rollback steps. A pending checklist in place of required rollout instructions is FAIL. Record these findings on Axis B.
 

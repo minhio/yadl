@@ -9,7 +9,11 @@ import tempfile
 import unittest
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
-EXAMPLE = (SKILLS / "spec/references/verification-plan.md").read_text()
+APPROVED = """- **Status:** Approved
+- **Revision:** 1
+- **Approval:** 1 | all | user request
+"""
+EXAMPLE = APPROVED + (SKILLS / "spec/references/verification-plan.md").read_text()
 
 
 class VerifyPlanTest(unittest.TestCase):
@@ -106,7 +110,10 @@ class VerifyPlanTest(unittest.TestCase):
     def test_full_scope_requires_every_command_and_observation(self):
         self.set_command("python3 first.py")
         extra = "| AC-03 | Add an item | Count increases | test | python3 next.py | Both counts | 2 |"
-        self.spec.write_text(self.spec.read_text().replace("\n\n## Writing", "\n" + extra + "\n\n## Writing"))
+        lines = self.spec.read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if line.startswith("| AC-02 "))
+        lines.insert(index + 1, extra)
+        self.spec.write_text("\n".join(lines))
         for name in ("first", "next"):
             (self.repo / (name + ".py")).write_text(f'print("observed {name}")')
         missing = self.invoke("--run", "python3 first.py", success=False)
@@ -140,12 +147,44 @@ class VerifyPlanTest(unittest.TestCase):
         self.spec.write_text("# Revised requirement\n" + EXAMPLE)
         self.assertIn("spec_sha256", self.invoke(*args, success=False).stderr)
 
+    def test_approval_precedes_execution_and_evidence(self):
+        self.set_command("python3 marker.py")
+        (self.repo / "marker.py").write_text('from pathlib import Path\nPath("ran").touch()')
+        original = self.spec.read_text()
+        args = ("--revision", "1", "--bolt", "1", "--run", "python3 marker.py")
+        for change in ("", APPROVED.replace("Approved", "Draft"), APPROVED.replace("1 |", "2 |"),
+                       APPROVED.replace("all", "bolt 2"), APPROVED.replace("user request", "pending"),
+                       APPROVED.replace("1 | all | user request", "pending"), APPROVED * 2,
+                       APPROVED + "  - **Revision:** 2\n", APPROVED + "Approval: pending\n"):
+            with self.subTest(header=change):
+                self.spec.write_text(original.replace(APPROVED, change))
+                self.invoke(*args, success=False)
+                self.assertFalse((self.repo / "ran").exists())
+        self.spec.write_text(original)
+        self.invoke("--revision", "2", "--run", "python3 marker.py", success=False)
+        self.assertFalse((self.repo / "ran").exists())
+        self.invoke(*args)
+        self.assertTrue((self.repo / "ran").exists())
+
+    def test_partial_and_cumulative_approval(self):
+        partial = EXAMPLE.replace("all | user request", "bolt 2 | user request")
+        self.spec.write_text(partial)
+        self.complete(self.invoke("--bolt", "2"))
+        self.invoke("--bolt", "2", "--evidence", self.evidence, "--revision", "1")
+        self.invoke("--bolt", "2", "--evidence", self.evidence, "--revision", "2", success=False)
+        self.invoke(success=False)
+        self.spec.write_text("- **Approval:** 1 | bolt 1 | earlier request\n" + partial)
+        self.invoke("--revision", "1")
+
     def test_template_and_invalid_plans(self):
         template = (SKILLS / "spec/references/spec.template.md").read_text()
         self.spec.write_text(template)
         self.invoke(success=False)
         self.spec.write_text(template.split("| AC-01")[0] + "| AC-01" + EXAMPLE.split("| AC-01")[1])
-        self.invoke()
+        self.invoke(success=False)
+        self.assertEqual(set(json.loads(self.invoke("--draft").stdout)), {"AC-01", "AC-02"})
+        self.invoke("--draft", "--run", "python3 marker.py", success=False)
+        self.spec.write_text(EXAMPLE)
         self.invoke("--bolt", "3", success=False)
         for old, new in [("AC-02", "AC-01"), ("| qa |", "| skip |"), ("| 2 |", "| 0 |"),
                          ("| test |", "| |"), ("| qa |", "| [TBD] |")]:
