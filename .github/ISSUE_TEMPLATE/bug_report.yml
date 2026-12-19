@@ -18,8 +18,7 @@ body:
         - Cursor
         - Pi (pi.dev)
         - OpenCode (2.x)
-        - GitHub Copilot / npx skills CLI
-        - Other
+        - GitHub Copilot
     validations:
       required: true
   - type: input

@@ -53,18 +53,17 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ## Installation
 
-Choose one installation method per host. All four skills are available through the Skills CLI. A native plugin may also register a dedicated reviewer. The `ship` skill always includes the [review rubric](./skills/ship/references/verifier-rubric.md). Confirm [reviewer permissions](#reviewer-permissions) before delivery.
+YADL supports seven harnesses. Choose one installation method per harness. The Skills CLI installs the selected skills. A native plugin may also register a dedicated reviewer. The `ship` skill always includes the [review rubric](./skills/ship/references/verifier-rubric.md). Confirm [reviewer permissions](#reviewer-permissions) before delivery.
 
-| Host | Installation | Independent review |
-| --- | --- | --- |
-| Antigravity | Native plugin | Bundled verifier profile |
-| Claude Code | Native plugin | Bundled verifier profile |
-| Codex | Marketplace, four skills under `yadl:` | Separate project role or read-only CLI |
-| Cursor | Native plugin | Bundled profile, native discovery unverified |
-| Pi | Pi package | Separate restricted CLI session |
-| OpenCode 2.x | Skills CLI | Project profile or `@explore` |
-| GitHub Copilot | Skills CLI | Separate project profile |
-| Other Skills CLI clients | Selected skills | Provide a separate read-only reviewer |
+| Harness | Recommended installation | Skills CLI target | Independent review |
+| --- | --- | --- | --- |
+| Google Antigravity | Native plugin | `antigravity` | Bundled verifier profile |
+| Claude Code | Native plugin | `claude-code` | Bundled verifier profile |
+| OpenAI Codex | Marketplace, four skills under `yadl:` | `codex` | Separate project role or read-only CLI |
+| Cursor | Native plugin | `cursor` | Bundled profile, native discovery unverified |
+| Pi | Pi package | `pi` | Separate restricted CLI session |
+| OpenCode 2.x | Skills CLI | `opencode` | Project profile or `@explore` |
+| GitHub Copilot | Skills CLI | `github-copilot` | Separate project profile |
 
 **Upgrading from 1.x** — YADL 2.0 removes command hooks and no longer intercepts tool calls. Keep your host's permissions and sandbox in place. Upgrading the package leaves manually installed integrations untouched. Check project settings and any separately copied Pi or OpenCode files for old YADL registrations. Preserve unrelated settings.
 
@@ -87,19 +86,16 @@ pi install git:github.com/minhio/yadl
 npx skills add minhio/yadl -a opencode -g
 ```
 
-### 3. Universal `skills` CLI (Codex, GitHub Copilot, Windsurf, Cline, Roo)
+### 3. Skills CLI
 
-Choose a [target client](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) or let the CLI detect installed clients. Run one of these alternatives.
+Replace `github-copilot` with the [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table above. Choose global or project installation.
 
 ```bash
 # Install globally for GitHub Copilot
 npx skills add minhio/yadl -a github-copilot -g
 
-# Install globally for auto-detected clients
-npx skills add minhio/yadl -g
-
 # Install in the current project and record the selection in skills-lock.json
-npx skills add minhio/yadl
+npx skills add minhio/yadl -a github-copilot
 ```
 
 For a self-contained Copilot setup, ask `init-repo` to install the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md`.
