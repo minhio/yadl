@@ -1,0 +1,22 @@
+{
+  "agy-verifier.template.md": [
+    "adf1152b4dfb437ed689ca1a6ce3c739342d9d6607b7734e9458c33e738ea107",
+    "a9854a45b586233aed26d63186484fcb1a379d066aef4f93e25e547f81729db4"
+  ],
+  "claude-verifier.template.md": [
+    "99cd69331c2196ddfc53db1260c5034aaa6154276105e4b2d5a48bf01d7b936b",
+    "66338e0ccd822e5d203ef73f1b70c94d5bcdfa565717d330b053320ec0d218e5"
+  ],
+  "codex-verifier.template.toml": [
+    "6779b653453e93f302d5fe655fdaedcc458fc1595fa96a92f846a0506e2369ad",
+    "9bb4425d6c39578d76512d231d18b95718fdc8bf074062c1c945a3ac9bb74d02"
+  ],
+  "copilot-verifier.agent.template.md": [
+    "4427eeb13a6a85ba19fe66411e9c69e59f4bc1ac1d92388ae69873674ceed668",
+    "2e3d19e054539ea2271ee0d2a54859ef221d71caee73c80a10436c7eb6798c25"
+  ],
+  "opencode-verifier.template.md": [
+    "36ccd97ce628aa3dc6dae3c3df050765773142178f0727a34eec56f152b2c343",
+    "c36470778c0a95f601d31e4d7fa862a04915fc0d04a330de36e25499dfc1d6b6"
+  ]
+}

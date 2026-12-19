@@ -25,7 +25,10 @@ class WorkflowTest(unittest.TestCase):
         for path in [ROOT / "agents/verifier.md", *RES.glob("*verifier*.md")]:
             self.assertEqual(path.read_text().split("\n---\n", 1)[1].strip(), expected.strip(), path)
         codex = tomllib.loads((RES / "codex-verifier.template.toml").read_text())
-        self.assertEqual(codex["name"], "verifier")
+        self.assertEqual(codex["name"], "yadl-verifier")
+        for host in ("agy", "claude", "copilot"):
+            profile = next(RES.glob(f"{host}-verifier*.md"))
+            self.assertIn("\nname: yadl-verifier\n", profile.read_text())
         self.assertIsInstance(codex["description"], str)
         self.assertEqual(codex["developer_instructions"], expected)
         for value in codex["features"].values():

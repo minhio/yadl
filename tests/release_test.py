@@ -61,11 +61,14 @@ class ReleaseTest(unittest.TestCase):
         self.commit()
         self.check_version(base, 0)
 
-    def test_sync_restores_templates_and_is_idempotent(self):
+    def copy_package(self):
         for folder in ("agents", "scripts", "skills", ".claude-plugin", ".cursor-plugin"):
             shutil.copytree(ROOT / folder, self.repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
         for name in ("package.json", "plugin.json"):
             shutil.copy(ROOT / name, self.repo)
+
+    def test_sync_restores_templates_and_is_idempotent(self):
+        self.copy_package()
         resources = self.repo / "skills/init-repo/resources"
         changed = [resources / "spec.template.md", resources / "plan.template.json",
                    resources / "claude-verifier.template.md"]
@@ -83,6 +86,61 @@ class ReleaseTest(unittest.TestCase):
         self.git("add", ".")
         subprocess.run(sync, cwd=self.repo, check=True)
         self.assertEqual(self.git("diff", "--name-only"), "")
+
+    def test_refresh_only_recognized_project_verifiers(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        template = init / "resources/claude-verifier.template.md"
+        command = [sys.executable, init / "scripts/refresh_verifier.py", "claude-code"]
+
+        def run(*flags):
+            return subprocess.check_output([*command, *flags], cwd=self.repo, text=True)
+
+        folder = self.repo / ".claude/agents"
+        profile = folder / "yadl-verifier.md"
+        legacy = folder / "verifier.md"
+        self.assertIn("missing", run("--apply"))
+        self.assertFalse(folder.exists())
+        folder.mkdir(parents=True)
+        previous = template.read_bytes()
+        profile.write_bytes(previous)
+        custom = previous.replace(b"name: yadl-verifier", b"name: verifier") + b"# local rule\n"
+        legacy.write_bytes(custom)
+
+        # Simulate the next release without relying on Git history in the installed skill.
+        rubric = self.repo / "skills/ship/references/verifier-rubric.md"
+        rubric.write_text(rubric.read_text() + "\nNew review instruction.\n")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+        self.assertIn("outdated", run())
+        self.assertEqual(profile.read_bytes(), previous)
+        self.assertIn("refreshed", run("--apply"))
+        self.assertEqual(profile.read_bytes(), template.read_bytes())
+        self.assertIn("current", run("--apply"))
+        self.assertIn("preserved", run("--legacy", "--apply"))
+        self.assertEqual(legacy.read_bytes(), custom)
+
+        profile.unlink()
+        original = previous.replace(b"name: yadl-verifier", b"name: verifier")
+        legacy.write_bytes(original.replace(b"\n", b"\r\n"))
+        self.assertIn("refreshed", run("--legacy", "--apply"))
+        expected = template.read_bytes().replace(b"name: yadl-verifier", b"name: verifier")
+        self.assertEqual(legacy.read_bytes(), expected.replace(b"\n", b"\r\n"))
+        self.assertIn("current", run("--legacy", "--apply"))
+        self.assertFalse(profile.exists())
+
+    def test_refresh_skips_linked_directories(self):
+        folder = self.repo / "other"
+        folder.mkdir()
+        try:
+            (self.repo / ".codex").symlink_to(folder, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"Directory links unavailable: {error}")
+        script = ROOT / "skills/init-repo/scripts/refresh_verifier.py"
+        result = subprocess.run([sys.executable, script, "codex", "--apply"],
+                                cwd=self.repo, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("linked path", result.stderr)
+        self.assertEqual(list(folder.iterdir()), [])
 
 
 if __name__ == "__main__":

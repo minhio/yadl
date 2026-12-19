@@ -9,11 +9,11 @@ description: >-
 
 ## 1. Inventory before writing
 
-Identify the requested operation. **Inspect** is read-only. **Initialize** adds missing pieces. **Repair** fixes missing or outdated files in an existing setup. Never initialize automatically from another skill.
+Identify the requested operation. **Inspect** is read-only. **Initialize** adds missing pieces. **Repair** fixes missing or outdated files in an existing setup. A verifier refresh is a repair limited to existing project profiles. Never initialize automatically from another skill.
 
 Locate the repository root and package boundaries. Inventory tracked and untracked paths, casing, symlinks, local changes, instruction files, custom skills, verifiers, decision IDs and existing templates. Check applicable rules. Report conflicts and proposed changes. Distinguish documented commands from observed results. Mark unrun checks as unverified.
 
-Use the hosts the user names, otherwise the current client. Ask if the target is unclear. A directory left by another tool does not select that host. In inspect mode, use section 4 to report which reviewer each host would reuse, install or skip and any fallback. Stop without writing.
+Use the hosts the user names, otherwise the current client. Ask if the target is unclear. A directory left by another tool does not select that host. In inspect mode, use section 4 to report which reviewer each host would reuse, install, refresh or skip and any fallback. Stop without writing. For verifier-only requests, limit work to sections 1, 2, 4 and 6. Skip project setup questions and all unrelated edits.
 
 - **Greenfield** means empty, Git metadata or a starter README only. Ask only unsettled choices for runtime and application, data and auth, deployment and previews, task source and portability. Offer numbered options with a recommended default. Initialize Git as needed, ignore local secrets, add example configuration, appropriate strict tooling, a minimal entry point and one real passing canary wired to a deterministic full gate. Record a consequential stack choice as ADR 001 when there is a decision and rationale to preserve. Leave Git uncommitted unless authorized.
 - **Brownfield** includes source-only projects, libraries, infrastructure and monorepos even without manifests. Inspect runtimes, integrations, boundaries, existing CI, tests and dev server. Reuse current commands. If a unified gate is missing, propose the exact command for confirmation and retain package-specific checks. Never scaffold over an existing app.
@@ -37,19 +37,21 @@ Default to lean setup. Reuse existing documentation in place, link only files th
 
 ## 4. Set up independent review in either mode
 
-During initialization or repair, handle each selected host independently. Global skills still get a project verifier when needed. Keep global settings unchanged.
+Work from the project root, one selected host at a time. Global skills can use a project verifier. Leave global and plugin profiles unchanged. Pi uses the fallback directly.
 
-1. Check available agents, installed plugins and project and global profiles for a dedicated verifier, including namespaced or customized equivalents. Reuse an existing reviewer. Skip registration if the user opted out or a profile is disabled. Preserve conflicting or undiscovered profiles and report the issue. Never overwrite a custom reviewer or register a duplicate.
-2. If missing and registration is allowed, copy the matching bundled profile below to its project path, creating missing parent directories. Apply the ownership rules above. Do this by default without a separate setup question. A general-purpose reader is a fallback and does not replace registration. Pi uses the fallback directly.
-3. Check discovery and read-only search capabilities where the host exposes them. Distinguish a file on disk from a usable agent. If writing is restricted, discovery needs a reload, or capabilities are uncertain, report the limitation and the independent review fallback. Do not grant trust or expand permissions.
+1. Inventory project, plugin and global reviewers, including custom agents. Respect opt-outs, disabled profiles and project preferences. Never infer ownership or suitability from a name. Reuse a compatible existing reviewer unless the user requests a separate YADL agent.
+2. Check existing project files with the [profile helper](./scripts/refresh_verifier.py) before deciding to reuse or install. Run `python3 "<installed init-repo>/scripts/refresh_verifier.py" codex` with the selected host ID. For the original `verifier` filename (without `yadl-`), add `--legacy`. Preview only during inspection or initialization.
+3. **Repair only** — Leave current, customized, linked, disabled or conflicting profiles alone. If both files are YADL copies, report the duplicate and skip both. For a single `outdated` result, rerun the same command with `--apply`. The helper matches the whole file against [known templates](./resources/verifier-history.json) and keeps its path and agent name. If the helper cannot run or write, report pending repair. Never substitute a manual overwrite.
+4. During initialization or full repair, install a missing reviewer by default when allowed. Copy the template to its `yadl-verifier` path, creating missing parents. A fallback reader does not count as a registration. Preserve unrelated `verifier` files. Never duplicate an existing YADL registration, overwrite an occupied name or install a missing agent during a refresh-only request.
+5. Check discovery and read-only search capabilities where available. Report restricted paths, reload needs, undiscovered profiles and the fallback. Never grant trust or expand permissions.
 
-- **Antigravity** — Install the [verifier](./resources/agy-verifier.template.md) at `.agents/agents/verifier.md`.
-- **Claude Code** — Install the [verifier](./resources/claude-verifier.template.md) at `.claude/agents/verifier.md`.
-- **Codex** — Install the [role](./resources/codex-verifier.template.toml) at `.codex/agents/verifier.toml`.
-- **Cursor** — Install the [verifier](./resources/claude-verifier.template.md) at `.cursor/agents/verifier.md`.
-- **OpenCode 2.x** — Install the [profile](./resources/opencode-verifier.template.md) at `.opencode/agents/verifier.md`.
+- **Antigravity** (`antigravity`) — Install the [verifier](./resources/agy-verifier.template.md) at `.agents/agents/yadl-verifier.md`.
+- **Claude Code** (`claude-code`) — Install the [verifier](./resources/claude-verifier.template.md) at `.claude/agents/yadl-verifier.md`.
+- **Codex** (`codex`) — Install the [role](./resources/codex-verifier.template.toml) at `.codex/agents/yadl-verifier.toml`.
+- **Cursor** (`cursor`) — Install the [verifier](./resources/claude-verifier.template.md) at `.cursor/agents/yadl-verifier.md`.
+- **OpenCode 2.x** (`opencode`) — Install the [profile](./resources/opencode-verifier.template.md) at `.opencode/agents/yadl-verifier.md`.
 - **Pi** — Use a separate read-only CLI session with the rubric from `ship`.
-- **GitHub Copilot** — Install the [profile](./resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md`.
+- **GitHub Copilot** (`github-copilot`) — Install the [profile](./resources/copilot-verifier.agent.template.md) at `.github/agents/yadl-verifier.agent.md`.
 
 ## 5. Copy skills only for Self-Contained Repo
 
@@ -57,4 +59,4 @@ For Lean Repo skip this step. Otherwise vendor quick, spec and ship including re
 
 ## 6. Verify and report
 
-Run the project gate, then confirm another inventory requires no further changes. Report files changed, preserved conflicts and exit status. For each host give the actual invocation names for quick, spec and ship, the reviewer reused or installed (name and path where known), fallback and any pending or unverified capabilities.
+Run the project gate, then confirm another inventory requires no further changes. Report files changed, preserved conflicts and exit status. For each host give the actual invocation names for quick, spec and ship, the reviewer reused, installed or refreshed (name and path where known), fallback and any pending or unverified capabilities.

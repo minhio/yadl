@@ -1,5 +1,5 @@
 ---
-name: verifier
+name: yadl-verifier
 description: >-
   Independent read-only adversarial code, blast-radius, and spec reviewer. Performs
   a two-axis audit (Spec & Test Integrity + Full-Repo Blast Radius, Constitution,

@@ -4,7 +4,7 @@
 
 Check actual tools and sandbox permissions. Require a fresh context with read and search access to the diff, evidence and unchanged files, and no ability to edit the checkout. A profile or instruction alone cannot guarantee isolation. Codex roles inherit the parent sandbox.
 
-1. Prefer an authorized project, plugin or global verifier following the [current rubric](./verifier-rubric.md). Respect project preferences and disabled profiles.
+1. Prefer an authorized project, plugin or global verifier following the [current rubric](./verifier-rubric.md). Respect project preferences and disabled profiles. If several qualify and no preference is set, prefer `yadl-verifier`. A name alone never qualifies a reviewer.
 2. Otherwise supply the rubric to a restricted reader such as OpenCode `@explore`, Claude Explore, `codex exec -s read-only` or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`.
 3. If neither qualifies, report BLOCKED, name the missing capability and leave the spec active for handoff. Never self-review or relax permissions.
 
