@@ -120,6 +120,47 @@ def read_plan(text, bolt=None):
     return selected
 
 
+def check_approval(text, plan, revision):
+    """Check recorded scope before execution. The caller verifies the source."""
+    header = re.split(r"^## ", text, maxsplit=1, flags=re.M)[0]
+
+    def fields(name):
+        label = re.compile(rf"^[\s>*_+-]*{name}[*_]*\s*:", re.I)
+        values = []
+        for line in header.splitlines():
+            if label.match(line):
+                prefix = f"- **{name}:** "
+                if not line.startswith(prefix):
+                    raise ValueError(f"Ambiguous {name} field, use {prefix!r}")
+                values.append(line[len(prefix):].strip())
+        return values
+
+    revisions = fields("Revision")
+    if len(revisions) != 1 or not re.fullmatch(r"[1-9][0-9]*", revisions[0]):
+        raise ValueError("Expected one numeric Revision in the spec header")
+    current = revisions[0]
+    if revision is not None and str(revision) != current:
+        raise ValueError("Requested revision differs from the current spec")
+    statuses = fields("Status")
+    if len(statuses) != 1 or statuses[0] not in (
+            "Approved", "In-Progress (Multi-Bolt)", "Shipped (Pending Merge)", "Shipped"):
+        raise ValueError("Expected one approved or in-progress delivery status")
+    scopes = set()
+    for record in fields("Approval"):
+        parts = [s.strip() for s in record.split("|")]
+        if len(parts) != 3 or parts[0] != current:
+            raise ValueError("Missing or stale approval for the current revision")
+        _, scope, source = parts
+        if not re.fullmatch(r"all|bolt [1-9][0-9]*", scope) or scope in scopes:
+            raise ValueError("Invalid or duplicate approval scope")
+        if not source or source.lower() in ("pending", "tbd", "[tbd]") or source.startswith("<"):
+            raise ValueError("Missing approval source")
+        scopes.add(scope)
+    needed = {f"bolt {step['bolt']}" for step in plan.values()}
+    if "all" not in scopes and not needed <= scopes:
+        raise ValueError("Approval does not cover every selected Bolt")
+
+
 def execute(plan, commands, timeout):
     # Markdown is data. Only explicit caller arguments can reach subprocess.
     expected = {step["procedure"] for step in plan.values() if step["method"] == "test"}
@@ -182,7 +223,9 @@ def main():
     parser.add_argument("spec", type=Path)
     parser.add_argument("snapshot", nargs="?", help="Omit to fingerprint the current Git checkout")
     parser.add_argument("--bolt", type=int, help="Limit review to this Bolt, default all ACs")
+    parser.add_argument("--revision", type=int, help="Require this approved revision")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--draft", action="store_true", help="Inspect the plan only, without approval or execution")
     mode.add_argument("--run", action="append", help="Explicit trusted test command, repeat for each")
     mode.add_argument("--evidence", type=Path, help="Validate completed evidence")
     parser.add_argument("--receipt", type=Path, help="Also require a matching PASS receipt")
@@ -195,6 +238,12 @@ def main():
     try:
         spec = args.spec.read_text(encoding="utf-8")
         plan = read_plan(spec, args.bolt)
+        if args.draft:
+            if args.revision is not None:
+                raise ValueError("Draft inspection cannot verify a revision")
+            print(json.dumps(plan, indent=2, ensure_ascii=False))
+            return 0
+        check_approval(spec, plan, args.revision)
         snapshot = resolve_snapshot(args.snapshot)
         exits = execute(plan, args.run, args.timeout) if args.run else {}
         if args.run and resolve_snapshot(args.snapshot) != snapshot:

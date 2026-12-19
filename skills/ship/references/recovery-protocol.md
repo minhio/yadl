@@ -1,6 +1,6 @@
 # Recovery and resume
 
-At each handoff record the phase (preflight, build, verify, review or delivery), spec revision, Bolt, branch, actual base, last tested snapshot, completed ACs, pending files, failed hypotheses and next action. Use Discovery & Handoff Notes or a local handoff when file changes are disallowed. Do not store secret values.
+At each handoff record the phase (preflight, build, verify, review or delivery), spec revision, Bolt, branch, actual base, last tested snapshot, completed ACs, remaining ACs, pending files, blockers, failed hypotheses and next action. Use the spec’s Handoff section or a local handoff when file changes are disallowed. Do not store secret values.
 
 - On restart compare status, base, diff and approval with the checkpoint. Reuse only evidence for the same snapshot. Verify the previous Bolt's merge or stack target. Resume the earliest incomplete phase, without redoing completed deliveries.
 - Diagnose the first failing check before editing. After three failed repair hypotheses or three unsuccessful review rounds, stop and supply the evidence and remaining decision.

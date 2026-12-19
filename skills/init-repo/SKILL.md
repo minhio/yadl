@@ -1,8 +1,8 @@
 ---
 name: init-repo
 description: >-
-  Initialize, inspect or repair a YADL repository, including a new project,
-  existing codebase or monorepo. Use only on explicit request.
+  Set up YADL in a new or existing project, inspect an installation or repair
+  outdated skills, hooks and reviewer profiles. Use only on explicit request.
 ---
 
 # Initialize, inspect or repair
@@ -13,7 +13,7 @@ Identify the requested operation. **Inspect** is read-only. **Initialize** adds 
 
 Locate the repository root and package boundaries. Inventory tracked and untracked paths, casing, symlinks, local changes, instruction files, custom skills, hooks, verifiers, decision IDs and existing templates. Check applicable rules. Report conflicts and proposed changes. Distinguish documented commands from observed results. Mark unrun checks as unverified. In inspect mode stop here with missing, current and conflicting components.
 
-- **Greenfield** means empty, Git metadata or a starter README only. Ask only unsettled choices for runtime and application, data and auth, deployment and previews, task source and portability. Offer numbered options with a recommended default. Initialize Git as needed, ignore local secrets, add example configuration, appropriate strict tooling, a minimal entry point and one real passing canary wired to a deterministic full gate. Record the initial stack as ADR 001.
+- **Greenfield** means empty, Git metadata or a starter README only. Ask only unsettled choices for runtime and application, data and auth, deployment and previews, task source and portability. Offer numbered options with a recommended default. Initialize Git as needed, ignore local secrets, add example configuration, appropriate strict tooling, a minimal entry point and one real passing canary wired to a deterministic full gate. Record a consequential stack choice as ADR 001 when there is a decision and rationale to preserve. Leave Git uncommitted unless authorized.
 - **Brownfield** includes source-only projects, libraries, infrastructure and monorepos even without manifests. Inspect runtimes, integrations, boundaries, existing CI, tests and dev server. Reuse current commands. If a unified gate is missing, propose the exact command for confirmation and retain package-specific checks. Never scaffold over an existing app.
 
 Infer or ask for the task source (local specs, GitHub or Linear plus specs), Lean Repo (default, global skills) or Self-Contained Repo (vendored), and only the hosts actually used.
@@ -24,12 +24,14 @@ Apply these rules to every destination below. Create missing files, skip equival
 
 Normalize a lone lowercase `agents.md` through a unique temporary name when required by the filesystem. Use `git mv` only for tracked files, an ordinary rename for untracked files. Compare both the Git index and exact directory entries. If distinct case variants coexist, reconcile all unique rules before proposing consolidation. Preserve `CLAUDE.md` and existing imports. Add a single `@AGENTS.md` import only if needed and avoid circular imports.
 
-## 3. Build the memory files
+## 3. Add only useful project guidance
+
+Default to lean setup. Reuse existing documentation in place, link only files that exist and omit unused template fields. Honor explicit requests for fuller scaffolding.
 
 - Adapt [project instructions](./resources/AGENTS.template.md) with real commands, paths and glossary. Keep new root instructions under 80 lines. Agree major restructuring of existing rules before moving subsystem instructions closer to their code.
-- Under `docs/decisions/` merge the [index](./resources/decisions-index.template.md) and [ADR template](./resources/adr.template.md). Preserve accepted decisions and IDs. Seed only evidenced missing foundational decisions using unused numbers. Remove placeholder rows once populated.
-- Fill `docs/architecture.md` from the [architecture map](./resources/architecture.template.md) and `docs/gotchas.md` from [gotchas](./resources/gotchas.template.md). Tailor the diagram to real data flow.
-- Merge the [spec template](./resources/spec.template.md) into `specs/_template.md` and prepare `specs/archive/` without touching existing work.
+- When recording a durable decision or maintaining an existing decision log, under `docs/decisions/` merge the [index](./resources/decisions-index.template.md) and [ADR template](./resources/adr.template.md). Preserve accepted decisions and IDs. Seed only evidenced missing foundational decisions using unused numbers. Remove placeholder rows once populated.
+- Add an [architecture map](./resources/architecture.template.md) in `docs/architecture.md` only for meaningful boundaries or data flows. Record [gotchas](./resources/gotchas.template.md) in `docs/gotchas.md` only for observed surprises.
+- Merge the [spec template](./resources/spec.template.md) into `specs/_template.md` when local planning is enabled. Preserve existing specs. Create the archive at first delivery.
 
 ## 4. Self-contained installations only
 
