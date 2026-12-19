@@ -108,7 +108,10 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn("Unexpected criterion", run(example + extra, "before-fix", "AC-01").stderr)
             self.assertIn("Duplicate criterion", run(example + extra.replace("02", "01"),
                                                      "before-fix", "AC-01").stderr)
+            headings = "**Axis A — Spec and test integrity**\n### Axis B — Caller impact and rollout"
+            self.assertEqual(run(example + headings, "before-fix", "AC-01").returncode, 0)
             for conflict in ("- **Verdict** — FAIL", "  - Axis B — FAIL", "* Axis A: BLOCKED",
+                             "**Axis A — FAIL**",
                              "AC-01 | api.ts:1 | test.ts:2 | FAIL"):
                 with self.subTest(conflict=conflict):
                     self.assertNotEqual(run(example + conflict, "before-fix", "AC-01").returncode, 0)

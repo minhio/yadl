@@ -64,7 +64,17 @@ def check(receipt, snapshot, criteria):
         # Count Markdown variants too. A second, differently styled decision
         # must not disappear just because it isn't in the canonical format.
         label = re.compile(rf"^[\s>*_+#~`-]*{key}[*_`]*\s*[:—–-]", re.I)
-        entries = [line for line in receipt.splitlines() if label.match(line)]
+        entries = []
+        for line in receipt.splitlines():
+            match = label.match(line)
+            if not match:
+                continue
+            # Reviewers also use the axis names as explanatory headings.
+            if key.startswith("Axis ") and not line.startswith(f"- {key} — "):
+                value = line[match.end():].lstrip(" *_`")
+                if not re.match(r"(?:PASS|FAIL|BLOCKED|INCONCLUSIVE)\b", value, re.I):
+                    continue
+            entries.append(line)
         if entries != [f"- {key} — {expected}"]:
             errors.append(f"Expected one {key} entry matching {expected!r}")
 
