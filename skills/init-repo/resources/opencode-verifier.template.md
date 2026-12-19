@@ -43,7 +43,7 @@ Use the first applicable result for each AC, each axis and the overall verdict.
 3. INCONCLUSIVE — Evidence conflicts or cannot establish correctness. Name the resolving check.
 4. PASS — All applicable checks verified. Overall PASS requires every required AC, both axes and the full gate to pass without unresolved conflicts.
 
-Return **only one JSON object** without fences, duplicate keys, extra fields or trailing text. Replace every example value. Use one entry per required AC ID. Copy `snapshot`, `spec_sha256` and `bolt` exactly from validated evidence and the integer revision from `plan.json`. Use the target Bolt number for partial review and null for single or cumulative delivery. Report unavailable inputs in `review` and use null for missing values. Keep verdicts in their designated fields.
+Return **only one JSON object** without fences, duplicate keys, extra fields or trailing text. Replace every example value. Use one entry per required AC ID. Take the integer revision from `plan.json`. Copy `snapshot`, `spec_sha256` and `bolt` exactly from validated evidence. The runner validates the combined digest of the narrative and full plan. Leave digest calculation to the runner. Use the target Bolt number for partial review and null for single or cumulative delivery. Report unavailable inputs in `review` and use null for missing values. Keep verdicts in their designated fields.
 
 ```json
 {
