@@ -9,7 +9,7 @@ description: >-
 
 ## 1. Check scope before editing and after every discovery
 
-Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. If the full change exceeds a limit, leave all files untouched and ask for a scope decision. Never pick a subset just to fit the limit. Use this path only if **all** conditions hold.
+Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. Use `quick` only if **all** conditions hold.
 
 1. At most two source, test or configuration files in total. Only incidental README and `.env.example` documentation sync is exempt.
 2. No change to schemas, migrations, APIs, shared signatures or external behavior contracts.
@@ -17,7 +17,11 @@ Before the first edit, read project instructions and gotchas, inspect pending wo
 4. No dependency additions, upgrades, removals or lockfile changes.
 5. Unambiguous, reversible behavior with zero manual rollout actions.
 
-If any condition fails, stop editing. Report affected files, partial changes, test results and the decision needed. Preserve user work and the partial diff without resetting, stashing or committing it. Switch to `spec` for planning if available and authorized. Otherwise give the user the scope summary and the next prompt to plan it with `spec`.
+If any condition fails, **stop editing and reply in chat only**. Leave the checkout untouched, including specs and helper files. Preserve user work and any partial diff without resetting, stashing or committing it.
+
+Report the failed condition, affected files, partial changes and test results. Give the user a ready-to-use `spec` prompt for the full request. Never ask to waive a limit or pick a subset yourself. Offer a narrower scope only if it can ship independently and meets all five conditions. Wait for the user's choice.
+
+Only switch to `spec` if the user explicitly requested planning. An implementation request alone does not authorize writing a draft.
 
 ## 2. Make the smallest change
 
