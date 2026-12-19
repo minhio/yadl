@@ -53,23 +53,44 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ## Installation
 
-YADL supports seven harnesses. Choose one installation method per harness. The Skills CLI installs the selected skills. A native plugin may also register a dedicated reviewer.
+**Start with the Skills CLI.** It works across all seven harnesses and installs `init-repo`, `quick`, `spec` and `ship` with their templates, verification scripts and review rubric. Choose one installation method per harness.
 
-**When you ask `init-repo` to initialize or repair a project**, it reuses an existing project, plugin or global verifier. If one is missing, it adds a project profile for each selected harness except Pi, which uses a separate read-only session. This works with global and project skills. You can skip profile installation and still use [independent review](#reviewer-permissions).
+### Skills CLI
 
-| Harness | Recommended installation | Skills CLI target | Independent review |
-| --- | --- | --- | --- |
-| Google Antigravity | Native plugin | `antigravity` | Bundled verifier profile |
-| Claude Code | Native plugin | `claude-code` | Bundled verifier profile |
-| OpenAI Codex | Marketplace, four skills under `yadl:` | `codex` | Project role via `init-repo` or read-only CLI |
-| Cursor | Native plugin | `cursor` | Bundled profile, native discovery unverified |
-| Pi | Pi package | `pi` | Separate restricted CLI session |
-| OpenCode 2.x | Skills CLI | `opencode` | Project profile via `init-repo` or `@explore` |
-| GitHub Copilot | Skills CLI | `github-copilot` | Project profile via `init-repo` |
+Replace `codex` with your [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table below. Choose one command.
+
+```bash
+# Install globally for your projects
+npx skills add minhio/yadl -a codex -g
+
+# Or install in this project and record the selection in skills-lock.json
+npx skills add minhio/yadl -a codex
+```
+
+The CLI installs skills only. For reviewer setup, ask [`init-repo` to initialize or repair the project](#1-prepare-the-project). It reuses an existing project, plugin or global verifier. If one is missing and permissions allow, it adds a project profile even when skills are global.
+
+| Harness | Skills CLI target | Project verifier via `init-repo` | Read-only fallback | Optional native install |
+| --- | --- | --- | --- | --- |
+| Google Antigravity | `antigravity` | Yes | Restricted reader | Plugin with verifier |
+| Claude Code | `claude-code` | Yes | Claude Explore | Plugin with verifier |
+| OpenAI Codex | `codex` | Yes | Separate Codex CLI session | Marketplace, skills only |
+| Cursor | `cursor` | Yes | Restricted reader | Plugin with verifier, discovery unverified |
+| Pi | `pi` | No | Separate Pi CLI session | Pi package, skills only |
+| OpenCode 2.x | `opencode` | Yes | `@explore` | — |
+| GitHub Copilot | `github-copilot` | Yes | Restricted reader | — |
+
+For example, with global Copilot skills, `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md` without copying skills into the repository. Pi uses a separate session directly. You can skip profile setup, but `ship` still requires [independent review](#reviewer-permissions).
+
+If the Codex sandbox blocks creation of `.codex/agents/verifier.toml`, `init-repo` reports registration as pending. You can keep using the skills and use a separate read-only reviewer for `ship`.
 
 **Upgrading from 1.x** — YADL 2.0 removes command hooks and no longer intercepts tool calls. Keep your host's permissions and sandbox in place. Upgrading the package leaves manually installed integrations untouched. Check project settings and any separately copied Pi or OpenCode files for old YADL registrations. Preserve unrelated settings.
 
-### 1. Google Antigravity (`agy`)
+### Optional native installs
+
+Choose a native install if you prefer managing YADL through your client's package manager or want a bundled verifier where available. All native packages include the same four skills.
+
+#### Google Antigravity (`agy`)
+
 ```bash
 # Install from a local clone
 git clone https://github.com/minhio/yadl.git
@@ -79,30 +100,13 @@ agy plugin install ./yadl
 git clone https://github.com/minhio/yadl.git ~/.gemini/config/plugins/yadl
 ```
 
-### 2. Pi (`pi.dev`) & OpenCode (`opencode.ai`)
+#### Pi (`pi.dev`)
+
 ```bash
-# Pi package with all four skills
 pi install git:github.com/minhio/yadl
-
-# OpenCode 2.x
-npx skills add minhio/yadl -a opencode -g
 ```
 
-### 3. Skills CLI
-
-Replace `github-copilot` with the [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table above. Choose global or project installation.
-
-```bash
-# Install globally for GitHub Copilot
-npx skills add minhio/yadl -a github-copilot -g
-
-# Install in the current project and record the selection in skills-lock.json
-npx skills add minhio/yadl -a github-copilot
-```
-
-For example, after a global Copilot install, running `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md` without copying skills into the repository.
-
-### 4. Claude Code, OpenAI Codex & Cursor Native Plugin Managers
+#### Claude Code, OpenAI Codex and Cursor
 
 In [Claude Code](https://code.claude.com/docs/en/plugins/install), run `/plugin install yadl --marketplace minhio/yadl` or use the two-step installation.
 
@@ -120,11 +124,9 @@ codex plugin add yadl@yadl-marketplace
 
 Check `codex plugin list --marketplace yadl-marketplace` and confirm that `yadl:init-repo`, `yadl:quick`, `yadl:spec` and `yadl:ship` appear in a fresh session.
 
-If the Codex sandbox blocks creation of `.codex/agents/verifier.toml`, `init-repo` reports registration as pending. You can keep using the skills and use a separate [read-only reviewer](#reviewer-permissions) for `ship`.
-
 **Cursor** — Import `https://github.com/minhio/yadl` as a marketplace in the IDE or run `agent plugin marketplace add https://github.com/minhio/yadl` in the CLI. Then select `yadl` from the [catalog](./.cursor-plugin/marketplace.json). Native marketplace discovery remains unverified. Check that the four skills and verifier appear in your client.
 
-### 5. Team / Monorepo Sharing (Antigravity)
+#### Team and monorepo sharing (Antigravity)
 
 Vendor or submodule `yadl` into `tools/yadl` and commit the following `.agents/plugins.json`. Each `entries[].path` is scanned one level deep.
 
@@ -254,13 +256,17 @@ Disable the flag to roll back notifications.
 
 ## Reviewer permissions
 
-`ship` checks the reviewer's actual permissions each time. It prefers a dedicated verifier. If none qualifies, it gives a fresh, restricted reader the same [review rubric](./skills/ship/references/verifier-rubric.md). Either reviewer must be able to read the diff and evidence, search unchanged files and open callers without being able to edit the checkout.
+`ship` prefers a **dedicated verifier**, an agent with review instructions already configured. If none qualifies, it gives a **fallback reader** the same [review rubric](./skills/ship/references/verifier-rubric.md) for that session. The handoff identifies the reviewer and explains any fallback.
+
+**Both follow the same review requirements.** Each must start in a fresh context, read the full diff and evidence, search unchanged files and open callers without being able to edit the checkout. Both must return a Verifier Receipt for the same snapshot. A profile alone cannot guarantee these permissions.
 
 - Antigravity, Claude Code and Copilot profiles request read and search tools.
 - The OpenCode profile denies shell access and edits. [Explore](https://opencode.ai/docs/agents/) is an alternative reader.
 - The Codex role disables shell access and permission requests, but [inherits the parent sandbox](https://developers.openai.com/codex/subagents/). For separate isolation, use `codex exec -s read-only`.
 
-If neither option is available, `ship` stops with **BLOCKED** and keeps the spec active for handoff. It never installs agents or approves its own work.
+If neither option qualifies, `ship` stops with **BLOCKED** and keeps the spec active for handoff. It never installs agents or approves its own work. A failed review requires a fix and another review. Switching to a fallback cannot clear a finding.
+
+**How reliable is the fallback?** In a Codex exercise, `ship` chose a restricted reader when the dedicated verifier had write access and lacked search tools. It also stopped when no independent review was allowed. These checks covered [reviewer selection](./skills/ship/references/review-brief.md). We haven't compared how often the two options catch the same defects under identical conditions.
 
 ## Customization and maintenance
 
