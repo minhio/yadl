@@ -44,6 +44,9 @@ def generated_files():
             digest = hashlib.sha256(profile.encode("utf-8")).hexdigest()
             known[path.name] = [h for h in known.get(path.name, []) if h != digest] + [digest]
     yield history, encoded(known)
+    ship = ROOT / "skills/ship"
+    yield ship / "resources" / history.name, encoded(known)
+    yield ship / "scripts/check_verifier.py", read(RES.parent / "scripts/check_verifier.py")
 
 
 def verifier_profiles():
@@ -74,6 +77,7 @@ def main():
             if args.check:
                 errors.append(f"Drift in {path.relative_to(ROOT)}")
             else:
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(expected.encode())
     if errors:
         sys.exit("\n".join(errors + ["Run ./scripts/sync.sh to update generated files."]))

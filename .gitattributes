@@ -3,3 +3,4 @@
 *.json text eol=lf
 *.toml text eol=lf
 *.sh text eol=lf
+skills/ship/scripts/check_verifier.py text eol=lf

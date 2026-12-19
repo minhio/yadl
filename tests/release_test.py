@@ -96,10 +96,15 @@ class ReleaseTest(unittest.TestCase):
         def run(*flags):
             return subprocess.check_output([*command, *flags], cwd=self.repo, text=True)
 
+        def reminder(host="claude-code"):
+            script = self.repo / "skills/ship/scripts/check_verifier.py"
+            return subprocess.check_output([sys.executable, script, host], cwd=self.repo, text=True)
+
         folder = self.repo / ".claude/agents"
         profile = folder / "yadl-verifier.md"
         legacy = folder / "verifier.md"
         self.assertIn("missing", run("--apply"))
+        self.assertEqual(reminder(), "")
         self.assertFalse(folder.exists())
         folder.mkdir(parents=True)
         previous = template.read_bytes()
@@ -112,17 +117,27 @@ class ReleaseTest(unittest.TestCase):
         rubric.write_text(rubric.read_text() + "\nNew review instruction.\n")
         subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
         self.assertIn("outdated", run())
+        self.assertIn("init-repo", reminder())
+        self.assertEqual(reminder("codex"), "")
+        self.assertEqual(reminder("pi"), "")
         self.assertEqual(profile.read_bytes(), previous)
         self.assertIn("refreshed", run("--apply"))
         self.assertEqual(profile.read_bytes(), template.read_bytes())
         self.assertIn("current", run("--apply"))
+        self.assertEqual(reminder(), "")
         self.assertIn("preserved", run("--legacy", "--apply"))
         self.assertEqual(legacy.read_bytes(), custom)
 
         profile.unlink()
+        self.assertEqual(reminder(), "")
         original = previous.replace(b"name: yadl-verifier", b"name: verifier")
         legacy.write_bytes(original.replace(b"\n", b"\r\n"))
+        self.assertIn("outdated", reminder())
+        profile.write_bytes(previous)
+        self.assertEqual(reminder(), "")  # Two managed profiles need manual resolution.
+        profile.unlink()
         self.assertIn("refreshed", run("--legacy", "--apply"))
+        self.assertEqual(reminder(), "")
         expected = template.read_bytes().replace(b"name: yadl-verifier", b"name: verifier")
         self.assertEqual(legacy.read_bytes(), expected.replace(b"\n", b"\r\n"))
         self.assertIn("current", run("--legacy", "--apply"))

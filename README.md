@@ -99,7 +99,9 @@ npx skills update -g --source minhio/yadl
 npx skills update -p --source minhio/yadl
 ```
 
-For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. To refresh a project verifier, start a fresh session in each affected project and use this prompt.
+For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. After approval, `ship` checks the active harness’s project verifier when Python 3 is available. If it recognizes an outdated YADL copy, it reminds you in chat and continues without editing the profile.
+
+To refresh the verifier, start a fresh session in the affected project and ask the updated skill to do it.
 
 ```text
 Use init-repo to refresh only the existing YADL project verifier.

@@ -15,7 +15,9 @@ Start with read-only inspection of project instructions, `spec.md` and its sibli
 
 An explicit ship request identifying the current revision or Bolt authorizes only that scope. Confirm the source, unresolved decisions, requirements and intended base before recording approval. Stop on ambiguity, missing approval or [TBD] decisions. Inspect the [plan and approval fields](./references/run-plan.md) with the [runner](./scripts/verify_plan.py) before implementation. Review the executable, arguments and permissions for every selected test.
 
-Only after approval is confirmed, check applicable decisions, architecture, gotchas and pending work. Preserve unrelated changes and the approved spec across branches. Resolve checkout ownership before moving files. Record the base commit or unborn branch. Run the project gate or equivalent CI checks. Stop before code or helper edits if unavailable or failing, except for a demonstrated failure caused by the approved bug.
+After confirming approval, run the [read-only verifier check](./scripts/check_verifier.py) once from the project root with `python3 "<installed ship>/scripts/check_verifier.py" <host>`. Use the active host ID (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. If the check prints a reminder, relay it once in chat and continue. Otherwise stay silent. Never refresh a profile during shipping. Independent review still requires the current rubric.
+
+Check applicable decisions, architecture, gotchas and pending work. Preserve unrelated changes and the approved spec across branches. Resolve checkout ownership before moving files. Record the base commit or unborn branch. Run the project gate or equivalent CI checks. Stop before code or helper edits if unavailable or failing, except for a demonstrated failure caused by the approved bug.
 
 ## 2. Implement
 
