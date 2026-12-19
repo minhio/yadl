@@ -1,5 +1,4 @@
 """Regression tests against disposable Git histories and generated files."""
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -52,8 +51,8 @@ class ReleaseTest(unittest.TestCase):
         base3 = self.commit()
         self.check_version(base2, 1)
         self.git("switch", "-qc", "work")
-        (self.repo / "scripts").mkdir()
-        (self.repo / "scripts/destructive-guard.py").write_text("# change")
+        (self.repo / "agents").mkdir()
+        (self.repo / "agents/verifier.md").write_text("# change")
         self.commit()
         self.git("switch", "-q", "main")
         self.git("merge", "-q", "--no-ff", "-m", "test merge", "work")
@@ -62,27 +61,26 @@ class ReleaseTest(unittest.TestCase):
         self.commit()
         self.check_version(base, 0)
 
-    def test_sync_recovers_paths_and_is_idempotent(self):
-        for folder in ("agents", "extensions", "hooks", "plugins", "scripts", "skills",
-                       ".claude-plugin", ".cursor-plugin"):
-            shutil.copytree(ROOT / folder, self.repo / folder)
-        for name in ("package.json", "plugin.json", "hooks.json"):
+    def test_sync_restores_templates_and_is_idempotent(self):
+        for folder in ("agents", "scripts", "skills", ".claude-plugin", ".cursor-plugin"):
+            shutil.copytree(ROOT / folder, self.repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        for name in ("package.json", "plugin.json"):
             shutil.copy(ROOT / name, self.repo)
         resources = self.repo / "skills/init-repo/resources"
-        for name in ("claude-settings", "codex-hooks", "cursor-hooks", "agy-hooks", "agy-windows-hooks"):
-            path = resources / f"{name}.template.json"
-            path.write_text(path.read_text().replace("destructive-guard.", "missing-file."))
-        result = subprocess.run(["./scripts/sync.sh", "--check"], cwd=self.repo,
-                                text=True, capture_output=True)
+        changed = [resources / "spec.template.md", resources / "claude-verifier.template.md"]
+        for path in changed:
+            path.write_text("stale")
+        sync = [sys.executable, "scripts/sync.py"]
+        result = subprocess.run([*sync, "--check"], cwd=self.repo, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("claude-settings", result.stderr)
-        self.assertIn("codex-hooks", result.stderr)
-        subprocess.run(["./scripts/sync.sh"], cwd=self.repo, check=True)
-        subprocess.run(["./scripts/sync.sh", "--check"], cwd=self.repo, check=True)
-        for path in resources.glob("*.json"):
-            self.assertEqual(json.loads(path.read_text()), json.loads((ROOT / path.relative_to(self.repo)).read_text()))
+        for path in changed:
+            self.assertIn(path.name, result.stderr)
+        subprocess.run(sync, cwd=self.repo, check=True)
+        subprocess.run([*sync, "--check"], cwd=self.repo, check=True)
+        for path in changed:
+            self.assertEqual(path.read_bytes(), (ROOT / path.relative_to(self.repo)).read_bytes())
         self.git("add", ".")
-        subprocess.run(["./scripts/sync.sh"], cwd=self.repo, check=True)
+        subprocess.run(sync, cwd=self.repo, check=True)
         self.assertEqual(self.git("diff", "--name-only"), "")
 
 

@@ -5,7 +5,7 @@
 [![CI](https://github.com/minhio/yadl/actions/workflows/ci.yml/badge.svg)](https://github.com/minhio/yadl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-YADL is a set of four skills for coding assistants. It helps teams choose how much planning a change needs, connect requirements to tests and review the result before delivery. The host follows Markdown instructions. Command hooks and package checks run separately.
+YADL is a set of four skills for coding assistants. It helps teams choose how much planning a change needs, connect requirements to tests and review the result before delivery.
 
 | Skill | Use it for | Expected result |
 | --- | --- | --- |
@@ -53,16 +53,20 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ## Installation
 
-Choose one installation method per host. Confirm discovery and permissions before relying on a hook or reviewer.
+Choose one installation method per host. All four skills are available through the Skills CLI. A native plugin may also register a dedicated reviewer. The `ship` skill always includes the [review rubric](./skills/ship/references/verifier-rubric.md). Confirm [reviewer permissions](#reviewer-permissions) before delivery.
 
-| Method | Skills | Command guard | Reviewer |
-| --- | --- | --- | --- |
-| Skills CLI | Selected skills | Separate setup | The `ship` skill includes a rubric for a fresh reader |
-| Antigravity, Claude Code or Cursor plugin | Four | Bundled host hook | Plugin profile where supported |
-| Codex marketplace | Four under `yadl:` | Bundled, requires trust | Separate project role or read-only CLI |
-| Pi package | Four | Bundled extension | Fresh restricted CLI |
-| OpenCode 2.x | Skills CLI | Copy the plugin below | Project profile or `@explore` |
-| Self-contained initialization | Project copies of quick, spec and ship | Selected hosts with guard support | Project profiles or restricted reader |
+| Host | Installation | Independent review |
+| --- | --- | --- |
+| Antigravity | Native plugin | Bundled verifier profile |
+| Claude Code | Native plugin | Bundled verifier profile |
+| Codex | Marketplace, four skills under `yadl:` | Separate project role or read-only CLI |
+| Cursor | Native plugin | Bundled profile, native discovery unverified |
+| Pi | Pi package | Separate restricted CLI session |
+| OpenCode 2.x | Skills CLI | Project profile or `@explore` |
+| GitHub Copilot | Skills CLI | Separate project profile |
+| Other Skills CLI clients | Selected skills | Provide a separate read-only reviewer |
+
+**Upgrading from 1.x** — YADL 2.0 removes command hooks and no longer intercepts tool calls. Keep your host's permissions and sandbox in place. Upgrading the package leaves manually installed integrations untouched. Check project settings and any separately copied Pi or OpenCode files for old YADL registrations. Preserve unrelated settings.
 
 ### 1. Google Antigravity (`agy`)
 ```bash
@@ -76,18 +80,12 @@ git clone https://github.com/minhio/yadl.git ~/.gemini/config/plugins/yadl
 
 ### 2. Pi (`pi.dev`) & OpenCode (`opencode.ai`)
 ```bash
-# Pi: installs all 4 skills + interactive TUI destructive-command extension via package.json
+# Pi package with all four skills
 pi install git:github.com/minhio/yadl
-# (or from a local checkout: pi install ./yadl)
 
-# OpenCode 2.x, from the parent directory of a fresh clone
-git clone https://github.com/minhio/yadl.git ./yadl
-npx skills add ./yadl -a opencode -g
-mkdir -p ~/.config/opencode/plugins
-cp -i ./yadl/plugins/opencode-destructive-guard.js ~/.config/opencode/plugins/yadl-guard.js
+# OpenCode 2.x
+npx skills add minhio/yadl -a opencode -g
 ```
-
-Reload OpenCode and confirm discovery of `yadl-guard.js` in its startup logs. [OpenCode plugin discovery](https://opencode.ai/docs/plugins/)
 
 ### 3. Universal `skills` CLI (Codex, GitHub Copilot, Windsurf, Cline, Roo)
 
@@ -104,7 +102,7 @@ npx skills add minhio/yadl -g
 npx skills add minhio/yadl
 ```
 
-For a self-contained Copilot setup, ask `init-repo` to install the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md`. YADL supplies no Copilot command hook.
+For a self-contained Copilot setup, ask `init-repo` to install the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md`.
 
 ### 4. Claude Code, OpenAI Codex & Cursor Native Plugin Managers
 
@@ -122,9 +120,9 @@ codex plugin marketplace add minhio/yadl
 codex plugin add yadl@yadl-marketplace
 ```
 
-**Codex activation** — Open `/hooks` in the CLI or Settings → Hooks on desktop. Review the command, script and source, then trust the intended hook. Repeat after changes when prompted. Installed and enabled hooks can still be pending review. [Codex hook trust](https://developers.openai.com/codex/hooks/)
+Check `codex plugin list --marketplace yadl-marketplace` and confirm that `yadl:init-repo`, `yadl:quick`, `yadl:spec` and `yadl:ship` appear in a fresh session.
 
-**Cursor** — Import `https://github.com/minhio/yadl` as a marketplace in the IDE or run `agent plugin marketplace add https://github.com/minhio/yadl` in the CLI. Then select `yadl` from the [catalog](./.cursor-plugin/marketplace.json). Native marketplace discovery remains unverified. Check that the four skills and the hook appear in your client.
+**Cursor** — Import `https://github.com/minhio/yadl` as a marketplace in the IDE or run `agent plugin marketplace add https://github.com/minhio/yadl` in the CLI. Then select `yadl` from the [catalog](./.cursor-plugin/marketplace.json). Native marketplace discovery remains unverified. Check that the four skills and verifier appear in your client.
 
 ### 5. Team / Monorepo Sharing (Antigravity)
 
@@ -252,27 +250,11 @@ Apply the additive quota events migration before enabling the alert flag.
 Disable the flag to roll back notifications.
 ```
 
-## Command guards and reviewer capabilities
-
-### Command guards
-
-Guards inspect command text to catch accidental destructive operations. Keep host permission checks enabled and use operating system isolation, least privilege and remote branch protection to enforce access limits.
-
-Antigravity, Claude Code, Cursor and Codex use the [shell launcher](./scripts/destructive-guard.sh) and adjacent [Python file](./scripts/destructive-guard.py). **Upgrade both files** when replacing a vendored single-file launcher. The launcher requires POSIX `sh` and `python3` on macOS, Linux or WSL. **If `python3` is missing, the launcher warns and skips the check.** The [native Windows Antigravity project template](./skills/init-repo/resources/agy-windows-hooks.template.json) uses `python` on PATH under cmd.exe.
-
-After installation, confirm the host runs the hook. For allowed commands, Cursor receives `{}` and the other three hosts receive empty stdout.
-
-Pi and OpenCode use their own standalone extension or plugin. [Shared fixtures](./tests/guard_fixtures.json) document examples of the policy.
-
-- **Deny** recursive forced deletion of root or home and explicit forced pushes or remote deletions targeting main or master. A plain `HEAD:main` specifies a destination. An explicit force flag or leading `+` indicates force.
-- **Request confirmation** for hard resets, forced cleaning, feature-branch force pushes, recognized destructive SQL and database resets, and recognized deployment operations. Simple Git push previews and documented CLI help examples are exempt. The filters are conservative about ambiguous options.
-- Pi blocks confirmation requests without an interactive UI. Codex returns denial for confirmation-tier commands. Asking again does not authorize a retry. The owner can independently review and perform the intended operation manually.
-
-### Reviewer permissions
+## Reviewer permissions
 
 Before accepting a receipt, confirm the verifier can read the full diff and search unchanged files in a read-only environment.
 
-- Antigravity, Claude Code and Copilot profiles request read and search tools. Some hosts also identify the verifier in tool events so hooks can apply additional checks.
+- Antigravity, Claude Code and Copilot profiles request read and search tools.
 - The OpenCode profile denies shell access and edits. [Explore](https://opencode.ai/docs/agents/) is an alternative reader.
 - The Codex role disables shell access and permission requests, but [inherits the parent sandbox](https://developers.openai.com/codex/subagents/). For separate isolation, use `codex exec -s read-only`.
 
@@ -280,7 +262,7 @@ If no reviewer meets these requirements, mark the review **BLOCKED**.
 
 ## Customization and maintenance
 
-Project and plugin skills may coexist, for example `ship` and `yadl:ship` in Codex. Check the host's available skills and name the intended one. Antigravity's `enabled` setting in the root hook configuration applies only to that host.
+Project and plugin skills may coexist, for example `ship` and `yadl:ship` in Codex. Check the host's available skills and name the intended one.
 
 The [contributor guide](./CONTRIBUTING.md) covers generated files, version policy and local test commands. See the [security policy](./SECURITY.md) for supported versions and private reporting.
 
@@ -290,8 +272,7 @@ The [contributor guide](./CONTRIBUTING.md) covers generated files, version polic
 
 | Where | What runs |
 | --- | --- |
-| Linux and macOS | Python 3.12 and Node.js 22 check generated files, run the Python suite and exercise the Pi and OpenCode guards. Pull requests and merge groups also check the package version against the base commit. |
-| Windows | Python 3.12 runs the [native Antigravity project hook test](./tests/host_smoke_test.py) through `cmd.exe`. Coverage is limited to that hook. |
+| Linux, macOS and Windows | Python 3.12 checks generated files and runs the package, workflow, verification plan and release tests. Pull requests and merge groups also check the package version against the base commit. |
 | Local release checks | [`./scripts/verify-release.sh`](./scripts/verify-release.sh) runs the offline suites, checks the diff and validates the plugin with Antigravity and Claude Code. |
 
 Before a release, follow the [release checklist](./CONTRIBUTING.md#release-checklist) to confirm client discovery and run [six live smoke tests](./tests/workflow_scenarios.md) with one available client and model. Use fresh sessions and disposable Git checkouts. Explicitly load each skill, inspect tool history and file changes, and run the verifier read-only on two contrasting requirements. Record the commit, client, model, results and untested hosts. Broader model comparisons are optional.
@@ -302,7 +283,7 @@ Before a release, follow the [release checklist](./CONTRIBUTING.md#release-check
 
 - **[`mattpocock/skills`](https://github.com/mattpocock/skills) (Matt Pocock):** Inspired the human-only one-time repository bootstrap pattern (`/setup-matt-pocock-skills`), domain glossary seeding, boundary-only `/tdd` seam testing (mocking strictly external boundaries to prevent tautological tests), two-axis `/code-review` (separating Spec Conformance from Standards/Smells), and multi-session `/handoff` checkpointing.
 - **[`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) (Lauren Tan / `@poteto`):** Inspired intent-based playbook routing (`/poteto-mode` across Feature, Bugfix reproduce-first, and Refactor), *"scaffold-before-features"* (wiring the verification harness before feature code), and the **One-Way-Door** decision filter (`/architect`) that only interrupts humans on irreversible choices.
-- **[`garrytan/gstack`](https://github.com/garrytan/gstack) (Garry Tan):** Inspired multi-lens pre-code pressure testing, live browser `/qa` paired with mandatory regression-test locking, `/document-release` zero-rot documentation drift synchronization, and deterministic pre-execution destructive-command hooks.
+- **[`garrytan/gstack`](https://github.com/garrytan/gstack) (Garry Tan):** Inspired multi-lens pre-code pressure testing, live browser `/qa` paired with mandatory regression-test locking and documentation checks at release time.
 - **[`github/spec-kit`](https://github.com/github/spec-kit) (GitHub):** Inspired Spec-Driven Development (SDD) separation between permanent project governance (*Constitution*) and per-feature executable specifications, structured `/clarify` ambiguity taxonomies, and single-trigger post-spec execution.
 - **[`awslabs/aidlc-workflows`](https://github.com/awslabs/aidlc-workflows) (AWS AI-DLC):** Inspired framing AI delivery around *Inception* (front-loaded intent & decision elaboration) and *Construction Bolts* (tightly scoped, independently verifiable vertical slices) with explicit human governance gates.
 - **[`obra/superpowers`](https://github.com/obra/superpowers) (Jesse Vincent) & [`gsd-build/get-shit-done`](https://github.com/gsd-build/get-shit-done) (TÂCHES):** Inspired the root-cause-first 3-strike debugging circuit breaker (`systematic-debugging`), fresh `verify` execution after the final edit (`verification-before-completion`), and goal-backward anti-stub/end-to-end wiring checks in `verifier`.

@@ -6,27 +6,18 @@ This file governs agent edits when `yadl/` itself is opened as the active worksp
 - `plugin.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `package.json` (`pi`), `.claude-plugin/marketplace.json`, `.cursor-plugin/marketplace.json` — Multi-harness manifests & catalogs (keep `name`, `version`, `author`, and `description` synchronized).
 - `skills/{init-repo,quick,spec,ship}/SKILL.md` — Progressive-disclosure workflow skills shared across all harnesses (must remain self-contained when installed standalone via `npx skills add`).
 - `skills/ship/references/verifier-rubric.md` — canonical reviewer body, generated into `agents/verifier.md` and all read-only profiles. Preserve the host headers and conditional tool restrictions.
-- `hooks.json`, `hooks/claude-hooks.json`, `hooks/cursor-hooks.json` and the adjacent `scripts/destructive-guard.sh` and `scripts/destructive-guard.py` implement the stdio integrations.
-- Edit shared JS parser behavior in `extensions/pi-destructive-guard.ts`. Edit only the adapter outside the generated block in `plugins/opencode-destructive-guard.js`.
-- `scripts/sync.sh` uses `scripts/sync.py` to regenerate and check manifest metadata, guards, profiles, specs and project hook templates. See CONTRIBUTING.md for canonical sources.
-- `tests/` — Cross-runtime guard & package integrity test suites (`tests/guard_fixtures.json`, `tests/guard_test.py`, `tests/js_guards_test.mjs`, `tests/package_integrity_test.py`).
+- `scripts/sync.sh` uses `scripts/sync.py` to regenerate and check manifest metadata, reviewer profiles and the spec template. See CONTRIBUTING.md for canonical sources.
+- `tests/` covers package integrity, workflows, verification plans, receipt checks and release tooling.
 - `.github/` (`workflows/ci.yml`, `dependabot.yml`, `CODEOWNERS`, `ISSUE_TEMPLATE/`, `pull_request_template.md`), `SECURITY.md`, `CONTRIBUTING.md` — Public CI, supply-chain pinning, vulnerability reporting, and contributor governance.
 
 ## Canonical Verification Commands
-- **Asset & Manifest Parity Check:** `./scripts/sync.sh --check` (run `./scripts/sync.sh` after editing canonical guards, templates, or `plugin.json`)
-- **Cross-Runtime Guard & Package Integrity Suite:** `python3 -m unittest discover -s tests -p '*_test.py' -v && node tests/js_guards_test.mjs`
+- **Asset & Manifest Parity Check:** `./scripts/sync.sh --check` (run `./scripts/sync.sh` after editing canonical profiles, templates or `plugin.json`)
+- **Workflow and package integrity suite:** `python3 -m unittest discover -s tests -p '*_test.py' -v`
 - **Antigravity Strict Check:** `agy plugin validate . --strict`
 - **Claude Code Strict Check:** `claude plugin validate . --strict`
-- **4-Protocol Hook Smoke Test (Antigravity, Claude Code, OpenAI Codex, Cursor):**
-  ```bash
-  ./scripts/destructive-guard.sh <<< '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"git push --force origin main"}}}'
-  ./scripts/destructive-guard.sh <<< '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push --force origin main"}}'
-  ./scripts/destructive-guard.sh <<< '{"hook_event_name":"PreToolUse","model":"gpt-5-codex","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"git reset --hard"}}'
-  ./scripts/destructive-guard.sh <<< '{"hook_event_name":"beforeShellExecution","command":"git push --force origin main","cwd":"."}'
-  ```
 
 ## Hard Invariants
 1. **On-demand workflow loading:** Never add `rules/AGENTS.md` to this plugin—keep workflow instructions inside `skills/` to limit unrelated context.
-2. **True Cross-Harness Parity:** Every skill must remain self-contained across Google Antigravity, Claude Code, OpenAI Codex, Cursor, Pi, OpenCode 2.x, GitHub Copilot, and `npx skills add` targets without broken relative paths outside each skill directory, and pre-execution safety guards must enforce identical command tiers across all 6 hook-capable runtimes (Antigravity, Claude Code, Codex, Cursor, Pi, and OpenCode 2.x).
-3. **Strict Dual-Validator Gate:** Do not place `hooks/hooks.json` (unprefixed) alongside root `hooks.json`—use `hooks/claude-hooks.json` referenced from `.claude-plugin/plugin.json` so both `agy plugin validate . --strict` and `claude plugin validate . --strict` pass with zero warnings.
-4. **Bump SemVer for Distributed Changes (Plugin Cache Invalidation):** Claude Code, Cursor, and Codex key local plugin caches on manifest `version` (`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`), treating unchanged versions as a no-op on update. Whenever an update touches distributed assets (`skills/`, `agents/`, `hooks.json`, `hooks/`, `scripts/destructive-guard.sh`, `scripts/destructive-guard.py`, `extensions/`, `plugins/`, `assets/`, or manifests), bump `"version"` in `plugin.json` (`PATCH` for bugfixes/prompt/guard/asset refinements, `MINOR` for compatible capabilities, skills, agents, hooks or harnesses, `MAJOR` for breaking workflow contracts) and run `./scripts/sync.sh` (never add `"version"` to `marketplace.json` `plugins[]`, which triggers a `claude plugin validate --strict` duplicate-version warning). Skip version bumps for repo-only changes (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/`, `.agents/`, `scripts/sync.sh`, `tests/`).
+2. **True Cross-Harness Parity:** Every skill must remain self-contained across Google Antigravity, Claude Code, OpenAI Codex, Cursor, Pi, OpenCode 2.x, GitHub Copilot, and `npx skills add` targets without broken relative paths outside each skill directory.
+3. **Strict dual validation** — Both `agy plugin validate . --strict` and `claude plugin validate . --strict` must pass.
+4. **Bump SemVer for Distributed Changes (Plugin Cache Invalidation):** Claude Code, Cursor, and Codex key local plugin caches on manifest `version` (`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`), treating unchanged versions as a no-op on update. Whenever an update touches distributed assets (`skills/`, `agents/`, `assets/`, or manifests), bump `"version"` in `plugin.json` (`PATCH` for bugfixes/prompt/asset refinements, `MINOR` for compatible capabilities, skills, agents or harnesses, `MAJOR` for breaking workflow contracts) and run `./scripts/sync.sh` (never add `"version"` to `marketplace.json` `plugins[]`, which triggers a `claude plugin validate --strict` duplicate-version warning). Skip version bumps for repo-only changes (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/`, `.agents/`, `scripts/sync.sh`, `tests/`).
