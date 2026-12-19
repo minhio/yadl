@@ -2,18 +2,21 @@
 
 ## Choose a reviewer
 
-At each review, use the first authorized option that can work in a fresh context, read the full diff and evidence, search and open unchanged files, and cannot modify the checkout. Check the host's actual tools and sandbox. A profile file or a read-only instruction alone cannot establish isolation. Codex roles inherit the parent sandbox.
+Check actual tools and sandbox permissions. Require a fresh context with read and search access to the diff, evidence and unchanged files, and no ability to edit the checkout. A profile or instruction alone cannot guarantee isolation. Codex roles inherit the parent sandbox.
 
-1. Look for a dedicated project, plugin or global verifier in the host's available agents. Respect project preferences and disabled profiles. Confirm the reviewer can follow the [current rubric](./verifier-rubric.md).
-2. If no dedicated verifier qualifies, supply that rubric to a restricted reader such as OpenCode `@explore`, Claude Explore or a separate CLI session. Examples include `codex exec -s read-only` in a restricted environment or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`.
-3. If neither qualifies, report BLOCKED. Name the missing capability, keep the spec active and provide the handoff for a separate reviewer. Never substitute the implementing session or relax permissions.
+1. Prefer an authorized project, plugin or global verifier following the [current rubric](./verifier-rubric.md). Respect project preferences and disabled profiles.
+2. Otherwise supply the rubric to a restricted reader such as OpenCode `@explore`, Claude Explore, `codex exec -s read-only` or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`.
+3. If neither qualifies, report BLOCKED, name the missing capability and leave the spec active for handoff. Never self-review or relax permissions.
 
-Record the selected reviewer and any fallback reason in the handoff. Switch reviewers for missing capabilities only. Preserve findings and conflicting evidence across attempts.
+Record the reviewer and fallback reason. Switch only for missing capabilities. Preserve findings and conflicting evidence across attempts.
 
 ## Request and check the review
 
-Supply `spec.md` and `plan.json`, revision, exact `snapshot`, `spec_sha256` and `bolt` from validated evidence, required ACs, instructions, base and head, status, complete `git diff <target>...HEAD` or local diff including new file contents, plan, observed results and test or QA artifacts. Before the first commit supply the entire project and identify the unborn branch.
+Supply the reviewer with the following inputs.
 
-For partial review, end with separate required and deferred AC lists. Ask for deferred IDs in `review` and regression review of prior work. For final delivery require cumulative coverage of every AC.
+- **Plan** — Project instructions, `spec.md`, `plan.json` and the revision from `plan.json`.
+- **Checkout** — Base, head, status and complete `git diff <target>...HEAD` plus local changes and new file contents. Before the first commit identify the unborn branch and supply the entire project.
+- **Evidence** — [Validated record](./run-plan.md#record-independent-evidence), exact `snapshot`, `spec_sha256` and `bolt` from that record, gate results and original test or QA artifacts.
+- **Scope** — Separate required and deferred AC lists for a partial review. Include regressions to earlier work. Require all ACs for final delivery.
 
-Save the entire final response as `receipt.json` without extracting or repairing a fragment. Ask for a corrected response if malformed. Check the explanation for contradictions, missing evidence and unresolved findings even when the JSON passes. Verify caller citations against the checkout and inspect tool history when available. Repeat a review that skipped inspection, supplied no search evidence or assumed unchanged files were compatible. If inspection is unavailable, report BLOCKED.
+Save the entire response unchanged as `receipt.json`. Request a replacement for malformed JSON. Check contradictions, missing evidence, unresolved findings and caller citations against the checkout. Inspect tool history when available. Repeat reviews that skipped inspection or lack caller search evidence. If inspection is unavailable, report BLOCKED.

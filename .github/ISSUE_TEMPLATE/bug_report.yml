@@ -25,7 +25,7 @@ body:
     id: versions
     attributes:
       label: YADL & Harness Version / OS
-      placeholder: "yadl v0.0.2, Claude Code 2.1.x, macOS 15.4"
+      placeholder: "yadl v0.0.3, Claude Code 2.1.x, macOS 15.4"
     validations:
       required: true
   - type: textarea
