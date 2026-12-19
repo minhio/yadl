@@ -14,8 +14,8 @@ RES = INIT / "resources"
 SHIP = SKILLS / "ship/references"
 
 
-def example_receipt():
-    section = (ROOT / "README.md").read_text().split("### Example verifier receipt", 1)[1]
+def example_json(guide, heading):
+    section = (SHIP / guide).read_text().split(heading, 1)[1]
     return section.split("```json", 1)[1].split("```", 1)[0]
 
 
@@ -38,7 +38,13 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn(field, expected)
 
     def test_receipt_is_bound_to_reviewed_snapshot_and_bolt(self):
-        example = example_receipt()
+        plan = json.loads(example_json("run-plan.md", "## Check approval before implementation"))
+        example = example_json("run-plan.md", "## Example receipt for Bolt 1")
+        receipt = json.loads(example)
+        self.assertEqual(receipt["revision"], plan["revision"])
+        self.assertEqual(receipt["bolt"], 1)
+        self.assertEqual(set(receipt["criteria"]),
+                         {ac for ac, row in plan["criteria"].items() if row["bolt"] == 1})
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "receipt.json"
             script = SKILLS / "ship/scripts/check_receipt.py"
@@ -52,7 +58,6 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Missing criterion AC-02", run(example, "before-fix", "AC-01", "AC-02").stderr)
             self.assertIn("Snapshot", run(example, "after-fix", "AC-01").stderr)
-            receipt = json.loads(example)
             row = receipt["criteria"]["AC-01"]
             self.assertNotEqual(run(example, "before-fix", "AC-01", "AC-01").returncode, 0)
             for field in ("axis_a", "axis_b", "verdict"):
@@ -74,13 +79,13 @@ class WorkflowTest(unittest.TestCase):
                         example.replace('"result":', '"result":"FAIL","result":'),
                         example.replace('"AC-01":', '"AC-01":{},"AC-01":'),
                         example.replace('"review":', '"Axis B":"FAIL","review":'),
-                        example.replace('"revision": 1', '"revision": NaN'),
+                        json.dumps({**receipt, "revision": float("nan")}),
                         example.replace('Spec 014', r'\ud800')):
                 self.assertNotEqual(run(bad, "before-fix", "AC-01").returncode, 0)
 
     def test_independent_evidence_required_for_delivery(self):
-        example = example_receipt()
-        block = (SHIP / "evidence.md").read_text().split(chr(96) * 3 + "json")[1].split(chr(96) * 3)[0]
+        example = example_json("run-plan.md", "## Example receipt for Bolt 1")
+        block = example_json("evidence.md", "## Standalone receipt checks")
         with tempfile.TemporaryDirectory() as tmp:
             receipt = Path(tmp) / "receipt.json"
             evidence = Path(tmp) / "evidence.json"

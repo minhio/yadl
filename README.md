@@ -57,7 +57,9 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ### Skills CLI
 
-Replace `codex` with your [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table below. Choose one command.
+Install Git and Node.js with npm and npx. The bundled verification scripts use Python 3. If Python is unavailable, follow the [manual checks](./skills/ship/references/run-plan.md#inspect-before-implementation).
+
+Replace `codex` with your [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table below. Run one command and **select all four skills** when prompted.
 
 ```bash
 # Install globally for your projects
@@ -209,47 +211,37 @@ Start a fresh session with access to that checkout or the commit that includes t
 Ship specs/014-quota-alerts/spec.md revision 1 and open a draft PR.
 ```
 
-An explicit request to ship the current revision or a named Bolt counts as approval for that scope. If you ask to continue under an older approval and the spec has changed, `ship` stops before editing and asks for the approved source or renewed approval. An “Approved” status alone cannot resolve the mismatch.
+An explicit request to ship the current revision or a named Bolt approves that scope. When relying on earlier approval, `ship` compares the revision, requirements and scope with the original request. If they differ, it stops before editing files or running project code and asks for the approved source or renewed approval.
 
-The [plan runner](./skills/ship/references/run-plan.md) checks the recorded revision and approval scope before running commands or accepting evidence. Confirm who approved which terms against the original approval source. Use `--draft` to inspect the planned checks without running them.
+The [plan runner](./skills/ship/references/run-plan.md) checks that the recorded approval covers the requested revision and scope. That check cannot establish who approved the plan or whether someone edited the requirements without changing the revision. Use `--draft` to preview checks without running them.
 
 For a multi-PR plan, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/`, marked `Shipped (Pending Merge)` until merge is confirmed. For local delivery, ask for an uncommitted diff and a PR summary in chat.
 
 ## Verification and project memory
 
-- `ship` [runs the approved plan](./skills/ship/references/run-plan.md) before requesting review. Automated tests use JSON argument arrays such as `["python3", "-m", "unittest"]`. The runner checks each `--run` array against the approved plan and launches the executable directly. Manual QA steps stay in plain text. For each AC, record what actually happened and cite the assertion, log or live capture. A zero exit alone leaves the AC pending. Keep original test output in `run.json` beside the editable `evidence.json`. After review, the runner checks the receipt against the same spec, scope and snapshot. Record any subsequent archive or checkpoint changes separately in the [delivery handoff](./skills/ship/references/delivery-checklist.md).
+Before review, `ship` [runs the approved plan](./skills/ship/references/run-plan.md). The runner matches each `--run` argument array, such as `["python3", "-m", "unittest"]`, against the plan and executes it directly. Perform manual QA separately.
+
+| File | What to keep for a plan with automated tests |
+| --- | --- |
+| `run.json` | Original structured record of test commands and exit codes |
+| `tests.log` | Test output and runner diagnostics captured by the guide’s shell commands |
+| `evidence.json` | Editable copy of the record with observations, citations for each criterion and project check results |
+| `receipt.json` | The independent verifier’s complete reply, saved unchanged |
+
+For QA-only plans, omit `--run` and save the pending record directly as `evidence.json`. For every criterion, record what happened and cite the assertion, log or live capture. A zero exit code alone cannot prove a criterion passed.
+
+Validate the [evidence](./skills/ship/references/evidence.md) before review, then check the receipt against the same spec, scope and snapshot. The [example receipt for Bolt 1](./skills/ship/references/run-plan.md#example-receipt-for-bolt-1) shows a partial review. A full review covers every criterion.
+
+The [verifier](./skills/ship/references/verifier-rubric.md) checks behavior and tests on Axis A and caller impact and rollout on Axis B. Both must pass. A reviewer cannot override missing, conflicting or failing project checks.
+
+Keep the **Pre-Merge & Production Rollout Checklist** and any subsequent archive or checkpoint changes in the [delivery handoff](./skills/ship/references/delivery-checklist.md). For quota alerts, apply the migration before enabling the flag. Disable the flag to roll back notifications.
+
+### Working with the project
+
 - [Execution playbooks](./skills/ship/references/execution-playbooks.md) cover reproduce-first bug fixes, feature tests and behavior-preserving refactors. [Recovery](./skills/ship/references/recovery-protocol.md) explains how to resume after a failed check or interrupted delivery.
 - For disjoint modules, use [parallel workers](./skills/ship/references/worktree-protocol.md) only when authorized and safely isolated. Start from the same verified commit with distinct checkouts, branches, ports and test databases. Antigravity uses [branch workspaces](https://antigravity.google/docs/subagents/). Integrate serially and verify after each merge.
 - [Browser checks](./skills/ship/references/browser-qa.md) cover desktop and 375px, keyboard and labels, applicable empty, loading, success, error and unauthorized states, and console errors. Recheck the changed UI after repairs.
 - Keep project instructions concise. Update relevant architecture notes, decisions and gotchas where the project stores them. Separate active specs from archived records. An ADR references its spec by stable ID.
-- A fresh [verifier](./skills/ship/references/verifier-rubric.md) assesses implementation and tests on Axis A and callers, project constraints and rollout on Axis B. FAIL identifies a defect, BLOCKED identifies a missing prerequisite and INCONCLUSIVE identifies unresolved evidence. [Delivery](./skills/ship/references/delivery-checklist.md) requires both axes to pass and [independent project evidence](./skills/ship/references/evidence.md) for the same snapshot and acceptance criteria. A reviewer cannot override missing, contradictory or failing checks.
-
-### Example verifier receipt
-
-Save the verifier’s entire reply as `receipt.json`. The example uses an illustrative digest. Copy `spec_sha256`, `snapshot` and `bolt` exactly from the [runner](./skills/ship/scripts/verify_plan.py) output. Use `null` for a cumulative review. A human still checks the explanation, citations and original results.
-
-```json
-{
-  "schema": "yadl.receipt.v1",
-  "snapshot": "<reviewed head SHA>",
-  "spec_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-  "revision": 1,
-  "bolt": 1,
-  "axis_a": "PASS",
-  "axis_b": "PASS",
-  "verdict": "PASS",
-  "criteria": {
-    "AC-01": {
-      "implementation": "quota.ts:42 queues one alert per threshold",
-      "evidence": "quota.test.ts:81 repeated usage events queued one alert",
-      "result": "PASS"
-    }
-  },
-  "review": "Spec 014 against main at 84d19ae. AC-02 deferred to Bolt 2. Searched the checkout and checked both callers at billing.ts:17 and usage.ts:31. External callers outside scope. Gate passed. No UI changes. Apply the migration before enabling alerts."
-}
-```
-
-Keep the **Pre-Merge & Production Rollout Checklist** in the delivery note alongside the receipt. For example, apply the additive quota events migration before enabling the alert flag. Disable the flag to roll back notifications.
 
 ## Reviewer permissions
 
@@ -284,14 +276,8 @@ Before a release, follow the [release checklist](./CONTRIBUTING.md#release-check
 
 ## Credits & Inspiration
 
-`yadl` stands on the shoulders of several pioneering open-source agent workflows and software architecture guides:
-
-- **[`mattpocock/skills`](https://github.com/mattpocock/skills) (Matt Pocock):** Inspired the human-only one-time repository bootstrap pattern (`/setup-matt-pocock-skills`), domain glossary seeding, boundary-only `/tdd` seam testing (mocking strictly external boundaries to prevent tautological tests), two-axis `/code-review` (separating Spec Conformance from Standards/Smells), and multi-session `/handoff` checkpointing.
-- **[`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) (Lauren Tan / `@poteto`):** Inspired intent-based playbook routing (`/poteto-mode` across Feature, Bugfix reproduce-first, and Refactor), *"scaffold-before-features"* (wiring the verification harness before feature code), and the **One-Way-Door** decision filter (`/architect`) that only interrupts humans on irreversible choices.
-- **[`garrytan/gstack`](https://github.com/garrytan/gstack) (Garry Tan):** Inspired multi-lens pre-code pressure testing, live browser `/qa` paired with mandatory regression-test locking and documentation checks at release time.
-- **[`github/spec-kit`](https://github.com/github/spec-kit) (GitHub):** Inspired Spec-Driven Development (SDD) separation between permanent project governance (*Constitution*) and per-feature executable specifications, structured `/clarify` ambiguity taxonomies, and single-trigger post-spec execution.
-- **[`awslabs/aidlc-workflows`](https://github.com/awslabs/aidlc-workflows) (AWS AI-DLC):** Inspired framing AI delivery around *Inception* (front-loaded intent & decision elaboration) and *Construction Bolts* (tightly scoped, independently verifiable vertical slices) with explicit human governance gates.
-- **[`obra/superpowers`](https://github.com/obra/superpowers) (Jesse Vincent) & [`gsd-build/get-shit-done`](https://github.com/gsd-build/get-shit-done) (TÂCHES):** Inspired the root-cause-first 3-strike debugging circuit breaker (`systematic-debugging`), fresh `verify` execution after the final edit (`verification-before-completion`), and goal-backward anti-stub/end-to-end wiring checks in `verifier`.
-- **[`Fission-AI/OpenSpec`](https://github.com/Fission-AI/OpenSpec) & [`trailofbits/skills`](https://github.com/trailofbits/skills) (Trail of Bits):** Inspired explicit `[ADD | MODIFY | REMOVE]` contract delta tags for brownfield test-tamper gating (`OpenSpec`) and differential fail-closed security auditing against fallback secrets and loosened auth (`insecure-defaults` / `differential-review`).
-- **[`ARCHITECTURE.md`](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html) (Aleksey Kladov / `matklad`) & [MADR](https://adr.github.io/madr/):** Inspired the concise, non-rotting `docs/architecture.md` bird's-eye topology map and lightweight Markdown Architecture Decision Records (`docs/decisions/`).
-- **Anthropic, OpenAI & Google Antigravity Harness Engineering Guides:** Inspired multi-context session separation (fresh coding session after planning), decoupled fresh-context read-only critic/verifier loops, progressive-disclosure `AGENTS.md` / `SKILL.md` loading, and contract-first isolated git worktree execution.
+- **Planning and delivery** draw on [GitHub Spec Kit](https://github.com/github/spec-kit), [AWS AI-DLC](https://github.com/awslabs/aidlc-workflows) and [OpenSpec](https://github.com/Fission-AI/OpenSpec).
+- **Project setup, testing and review** draw on [Matt Pocock’s skills](https://github.com/mattpocock/skills), [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) and [Garry Tan’s gstack](https://github.com/garrytan/gstack).
+- **Debugging and verification** draw on [Jesse Vincent’s Superpowers](https://github.com/obra/superpowers), [TÂCHES’ Get Shit Done](https://github.com/gsd-build/get-shit-done) and [Trail of Bits’ skills](https://github.com/trailofbits/skills).
+- **Architecture and decision records** follow [Aleksey Kladov’s ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html) and [MADR](https://adr.github.io/madr/).
+- **Skill loading and independent review** draw on guidance from Anthropic, OpenAI and Google Antigravity.
