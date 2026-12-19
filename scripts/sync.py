@@ -1,5 +1,6 @@
 """Generate standalone assets and validate every distributed copy."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -34,6 +35,21 @@ def generated_files():
     for name in ("spec.template.md", "plan.template.json"):
         yield RES / name, read(ROOT / "skills/spec/references" / name)
 
+    history = RES / "verifier-history.json"
+    known = json.loads(read(history))
+    for path, profile in verifier_profiles():
+        yield path, profile
+        if path.parent == RES:
+            # Use canonical output, never a potentially edited generated copy.
+            digest = hashlib.sha256(profile.encode("utf-8")).hexdigest()
+            known[path.name] = [h for h in known.get(path.name, []) if h != digest] + [digest]
+    yield history, encoded(known)
+    ship = ROOT / "skills/ship"
+    yield ship / "resources" / history.name, encoded(known)
+    yield ship / "scripts/check_verifier.py", read(RES.parent / "scripts/check_verifier.py")
+
+
+def verifier_profiles():
     rubric = read(ROOT / "skills/ship/references/verifier-rubric.md")
     for path in (ROOT / "agents/verifier.md", RES / "copilot-verifier.agent.template.md",
                  RES / "opencode-verifier.template.md"):
@@ -41,7 +57,8 @@ def generated_files():
         profile = header + "\n---\n\n" + rubric
         yield path, profile
         if path.name == "verifier.md":
-            yield RES / "claude-verifier.template.md", profile
+            header = header.replace("name: verifier\n", "name: yadl-verifier\n", 1)
+            yield RES / "claude-verifier.template.md", header + "\n---\n\n" + rubric
             native = header.split("\ntools:\n")[0] + "\ntools:\n  - read_file\n  - grep_search\n  - find_by_name\n  - list_dir"
             yield RES / "agy-verifier.template.md", native + "\n---\n\n" + rubric
     toml = RES / "codex-verifier.template.toml"
@@ -60,6 +77,7 @@ def main():
             if args.check:
                 errors.append(f"Drift in {path.relative_to(ROOT)}")
             else:
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(expected.encode())
     if errors:
         sys.exit("\n".join(errors + ["Run ./scripts/sync.sh to update generated files."]))

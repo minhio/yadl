@@ -1,5 +1,5 @@
 ---
-name: verifier
+name: yadl-verifier
 description: Independent read-only two-axis adversarial spec, blast-radius, and constitution verifier before PR creation.
 tools:
   - read

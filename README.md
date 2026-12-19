@@ -81,9 +81,33 @@ The CLI installs skills only. For reviewer setup, ask [`init-repo` to initialize
 | OpenCode 2.x | `opencode` | Yes | `@explore` | — |
 | GitHub Copilot | `github-copilot` | Yes | Restricted reader | — |
 
-For example, with global Copilot skills, `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/verifier.agent.md` without copying skills into the repository. Pi uses a separate session directly. You can skip profile setup, but `ship` still requires [independent review](#reviewer-permissions).
+For example, with global Copilot skills, `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/yadl-verifier.agent.md` without copying skills into the repository. Pi uses a separate session directly. You can skip profile setup, but `ship` still requires [independent review](#reviewer-permissions).
 
-If the Codex sandbox blocks creation of `.codex/agents/verifier.toml`, `init-repo` reports registration as pending. You can keep using the skills and use a separate read-only reviewer for `ship`.
+If the Codex sandbox blocks creation of `.codex/agents/yadl-verifier.toml`, `init-repo` reports registration as pending. You can keep using the skills and use a separate read-only reviewer for `ship`.
+
+### Updating with the Skills CLI
+
+Check for updates, then run the [update command](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-update) that matches your installation.
+
+```bash
+npx skills check --source minhio/yadl
+
+# Global install
+npx skills update -g --source minhio/yadl
+
+# Or project install, from the repository root
+npx skills update -p --source minhio/yadl
+```
+
+For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. After approval, `ship` checks the active harness’s project verifier when Python 3 is available. If it recognizes an outdated YADL copy, it reminds you in chat and continues without editing the profile.
+
+To refresh the verifier, start a fresh session in the affected project and ask the updated skill to do it.
+
+```text
+Use init-repo to refresh only the existing YADL project verifier.
+```
+
+Repair uses Python 3 to update unchanged YADL profiles in place. It preserves customizations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and projects using only the fallback need no profile refresh.
 
 ### Optional native installs
 

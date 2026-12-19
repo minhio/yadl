@@ -11,6 +11,9 @@ Use Python 3.11 or newer. Run `python3 scripts/sync.py` after changing a canonic
 | `plugin.json` | Name, version, author and description across the other manifests, plus owner and entry metadata in both catalogs |
 | `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/verifier.md` and the Copilot, Codex and OpenCode templates |
 | `skills/spec/references/spec.template.md` and `plan.template.json` | Initializer’s narrative and plan templates |
+| `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only reminder in `ship`. Only `init-repo` includes the repair command |
+
+Sync also records project verifier fingerprints in `skills/init-repo/resources/verifier-history.json`. Retain previous releases and review additions before merging. The last entry per template identifies the current profile. Matching uses LF line endings and the `yadl-verifier` name for both generations of project files. The native plugin keeps its own `verifier` name.
 
 Bump `plugin.json` above the target version for any distributed change. Use a patch for corrections, a minor release for new compatible capabilities and a major release for breaking workflow contracts. Run sync and keep versions out of marketplace entries. [The CI check](./scripts/check_version.py) covers distributed directories and manifests. Documentation, maintainer tooling, tests and CI alone need no bump.
 
