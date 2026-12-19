@@ -20,7 +20,9 @@ When a draft is requested, write only the specification. Aim for one page. Expan
 
 ## 2. Resolve decisions
 
-Ask only about unsettled, costly-to-reverse decisions (including migration, public API, permissions, vendor and product scope). Give numbered choices with a recommended default and trade-off, at most five per round. Group related decisions. If more remain, narrow the slice or continue another round. Skip questions when settled. Use existing ADRs and decide reversible details autonomously.
+Ask only about unsettled, costly-to-reverse decisions (including migration, public API, permissions, vendor and product scope). When different rules apply to different categories and scope is unclear, state each rule and ask which categories the change should cover before choosing a policy. Treat how to classify individual items as a separate question.
+
+Give numbered choices with a recommended default and trade-off, at most five per round. Group related decisions. If more remain, narrow the slice or continue another round. Skip questions when settled. Use existing ADRs and decide reversible details autonomously.
 
 ## 3. Write and hand off
 
