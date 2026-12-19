@@ -29,7 +29,9 @@ Run the full gate, applicable [browser checks](./references/browser-qa.md) and e
 
 ## 4. Review
 
-Use a fresh read-only reviewer with effective file and search access. Follow the [review brief](./references/review-brief.md) and require a Verifier Receipt. Never self-certify. Confirm the snapshot independently, inspect caller citations and search evidence, then validate with both `--evidence` and `--receipt`. Both axes and every required AC must pass.
+Follow the [review brief](./references/review-brief.md) to select a fresh independent reviewer automatically. Prefer a usable dedicated verifier, then a restricted reader with the same rubric. If neither can inspect the checkout read-only, report BLOCKED and stop before delivery. Never self-certify or install agents during shipping.
+
+Require a Verifier Receipt. Confirm the snapshot independently, inspect caller citations and search evidence, then validate with both `--evidence` and `--receipt`. Both axes and every required AC must pass.
 
 On FAIL repair and repeat steps 3–4 including affected live QA. Stop after three unsuccessful rounds. On BLOCKED or INCONCLUSIVE follow the recovery protocol.
 

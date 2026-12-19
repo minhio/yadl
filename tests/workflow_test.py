@@ -1,5 +1,4 @@
 """Regression checks for project setup and the contracts shared across skills."""
-import json
 from pathlib import Path
 import subprocess
 import sys
@@ -15,70 +14,18 @@ SHIP = SKILLS / "ship/references"
 
 
 class WorkflowTest(unittest.TestCase):
-    def test_hook_merge_twice(self):
-        for path in sorted(RES.glob("*.json")):
-            with self.subTest(template=path.name), tempfile.TemporaryDirectory() as tmp:
-                target = Path(tmp).resolve() / "local settings.json"
-                original = {"project": {"custom": True}, "hooks": {
-                    "PreToolUse": [{"matcher": "Read", "hooks": [{"command": "inspect"}]}],
-                    "beforeShellExecution": [{"command": "log"}],
-                }}
-                target.write_text(json.dumps(original))
-                args = [sys.executable, INIT / "scripts/merge_hooks.py", target, path]
-                first = subprocess.check_output(args, text=True)
-                self.assertEqual(json.loads(target.read_text()), original)
-                merged = json.loads(first)
-                self.assertEqual(merged["project"], original["project"])
-                for event, entries in original["hooks"].items():
-                    self.assertEqual(merged["hooks"][event][0], entries[0])
-                template = json.loads(path.read_text())
-                if "hooks" in template:
-                    for event, entries in template["hooks"].items():
-                        self.assertEqual(merged["hooks"][event][1:], entries)
-                else:
-                    self.assertEqual(merged["destructive-command-guard"], template["destructive-command-guard"])
-                target.write_text(first)
-                self.assertEqual(subprocess.check_output(args, text=True), first)
-
-    def test_merge_conflicts_leave_original_untouched(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            path = root / "settings.json"
-            link = root / "linked.json"
-            link.symlink_to(path)
-            for dest, original in (
-                (link, "{}"), (path, '{"version":2}'), (path, '{"x":1,"x":2}'),
-                (path, '{"hooks":{"beforeShellExecution":[{"command":"custom/destructive-guard.sh"}]}}'),
-                (path, '{"hooks":{ /* local comment */ }}'),
-            ):
-                path.write_text(original)
-                result = subprocess.run([sys.executable, INIT / "scripts/merge_hooks.py", dest,
-                                         RES / "cursor-hooks.template.json"], capture_output=True)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(result.stdout, b"")
-                self.assertEqual(path.read_text(), original)
-
-    def test_existing_handler_with_duplicate_or_stale_copy(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp).resolve() / "settings.json"
-            template = RES / "codex-hooks.template.json"
-            for folder in (".agents", ".old"):
-                data = json.loads(template.read_text())
-                entries = data["hooks"]["PreToolUse"]
-                entries.append(json.loads(json.dumps(entries[0]).replace(".agents", folder)))
-                target.write_text(json.dumps(data))
-                result = subprocess.run([sys.executable, INIT / "scripts/merge_hooks.py", target,
-                                         template], capture_output=True)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(result.stdout)
-                self.assertEqual(json.loads(target.read_text()), data)
-
     def test_reviewer_contracts(self):
         expected = (SHIP / "verifier-rubric.md").read_text()
         for path in [ROOT / "agents/verifier.md", *RES.glob("*verifier*.md")]:
             self.assertEqual(path.read_text().split("\n---\n", 1)[1].strip(), expected.strip(), path)
         codex = tomllib.loads((RES / "codex-verifier.template.toml").read_text())
+        self.assertEqual(codex["name"], "verifier")
+        self.assertIsInstance(codex["description"], str)
         self.assertEqual(codex["developer_instructions"], expected)
+        for value in codex["features"].values():
+            self.assertIsInstance(value, bool)
+        self.assertIs(codex["features"]["shell_tool"], False)
+        self.assertIs(codex["features"]["request_permissions_tool"], False)
         for verdict in ("PASS", "FAIL", "BLOCKED", "INCONCLUSIVE"):
             self.assertIn(verdict, expected)
         for field in ("Axis A", "Axis B", "target Bolt", "AC ID", "unchanged"):

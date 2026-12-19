@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 
+PYTHON = "python" if os.name == "nt" else "python3"
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 APPROVED = """- **Status:** Approved
 - **Revision:** 1
@@ -67,7 +68,7 @@ class VerifyPlanTest(unittest.TestCase):
         self.spec.write_text(EXAMPLE.replace(procedure, cmd))
 
     def test_regression_and_receipt(self):
-        cmd = "python3 -m unittest test_quota"
+        cmd = f"{PYTHON} -m unittest test_quota"
         self.set_command(cmd)
         test = self.repo / "test_quota.py"
         test.write_text("import unittest\nfrom quota import alerts\nclass Quota(unittest.TestCase):\n"
@@ -92,7 +93,7 @@ class VerifyPlanTest(unittest.TestCase):
         self.invoke(*args, "--receipt", self.receipt, success=False)
 
     def test_only_explicit_in_scope_commands_run(self):
-        command = 'python3 "with spaces.py"'
+        command = f'{PYTHON} "with spaces.py"'
         self.set_command(command)
         (self.repo / "with spaces.py").write_text('from pathlib import Path\nPath("ran").touch()')
         self.invoke()
@@ -108,17 +109,17 @@ class VerifyPlanTest(unittest.TestCase):
         self.invoke("--bolt", "2", "--evidence", self.evidence, success=False)
 
     def test_full_scope_requires_every_command_and_observation(self):
-        self.set_command("python3 first.py")
-        extra = "| AC-03 | Add an item | Count increases | test | python3 next.py | Both counts | 2 |"
+        self.set_command(f"{PYTHON} first.py")
+        extra = f"| AC-03 | Add an item | Count increases | test | {PYTHON} next.py | Both counts | 2 |"
         lines = self.spec.read_text().splitlines()
         index = next(i for i, line in enumerate(lines) if line.startswith("| AC-02 "))
         lines.insert(index + 1, extra)
         self.spec.write_text("\n".join(lines))
         for name in ("first", "next"):
             (self.repo / (name + ".py")).write_text(f'print("observed {name}")')
-        missing = self.invoke("--run", "python3 first.py", success=False)
+        missing = self.invoke("--run", f"{PYTHON} first.py", success=False)
         self.assertNotIn("observed first", missing.stderr)
-        run = self.invoke("--run", "python3 first.py", "--run", "python3 next.py")
+        run = self.invoke("--run", f"{PYTHON} first.py", "--run", f"{PYTHON} next.py")
         self.assertIn("observed first", run.stderr)
         self.assertIn("observed next", run.stderr)
         data = self.complete(run)
@@ -148,10 +149,10 @@ class VerifyPlanTest(unittest.TestCase):
         self.assertIn("spec_sha256", self.invoke(*args, success=False).stderr)
 
     def test_approval_precedes_execution_and_evidence(self):
-        self.set_command("python3 marker.py")
+        self.set_command(f"{PYTHON} marker.py")
         (self.repo / "marker.py").write_text('from pathlib import Path\nPath("ran").touch()')
         original = self.spec.read_text()
-        args = ("--revision", "1", "--bolt", "1", "--run", "python3 marker.py")
+        args = ("--revision", "1", "--bolt", "1", "--run", f"{PYTHON} marker.py")
         for change in ("", APPROVED.replace("Approved", "Draft"), APPROVED.replace("1 |", "2 |"),
                        APPROVED.replace("all", "bolt 2"), APPROVED.replace("user request", "pending"),
                        APPROVED.replace("1 | all | user request", "pending"), APPROVED * 2,
@@ -161,7 +162,7 @@ class VerifyPlanTest(unittest.TestCase):
                 self.invoke(*args, success=False)
                 self.assertFalse((self.repo / "ran").exists())
         self.spec.write_text(original)
-        self.invoke("--revision", "2", "--run", "python3 marker.py", success=False)
+        self.invoke("--revision", "2", "--run", f"{PYTHON} marker.py", success=False)
         self.assertFalse((self.repo / "ran").exists())
         self.invoke(*args)
         self.assertTrue((self.repo / "ran").exists())
@@ -183,7 +184,7 @@ class VerifyPlanTest(unittest.TestCase):
         self.spec.write_text(template.split("| AC-01")[0] + "| AC-01" + EXAMPLE.split("| AC-01")[1])
         self.invoke(success=False)
         self.assertEqual(set(json.loads(self.invoke("--draft").stdout)), {"AC-01", "AC-02"})
-        self.invoke("--draft", "--run", "python3 marker.py", success=False)
+        self.invoke("--draft", "--run", f"{PYTHON} marker.py", success=False)
         self.spec.write_text(EXAMPLE)
         self.invoke("--bolt", "3", success=False)
         for old, new in [("AC-02", "AC-01"), ("| qa |", "| skip |"), ("| 2 |", "| 0 |"),
@@ -235,7 +236,7 @@ class VerifyPlanTest(unittest.TestCase):
         self.invoke(snapshot=self.git("rev-parse", "HEAD"), success=False)
 
     def test_snapshots_rechecked_after_command(self):
-        cmd = "python3 writer.py"
+        cmd = f"{PYTHON} writer.py"
         self.set_command(cmd)
         (self.repo / "writer.py").write_text('from pathlib import Path\nPath("result.txt").touch()')
         head = self.init_repo()

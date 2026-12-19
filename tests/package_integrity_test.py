@@ -50,7 +50,10 @@ def strict_json(text):
 class PackageIntegrityTest(unittest.TestCase):
     def test_all_json_files_parse_strictly(self):
         json_files = [p for p in packaged_files() if p.suffix == ".json"]
-        self.assertGreaterEqual(len(json_files), 8)
+        for manifest in ("plugin.json", "package.json", ".claude-plugin/plugin.json",
+                         ".claude-plugin/marketplace.json", ".cursor-plugin/plugin.json",
+                         ".cursor-plugin/marketplace.json"):
+            self.assertIn(ROOT / manifest, json_files)
         for path in json_files:
             with self.subTest(file=path.relative_to(ROOT)):
                 data = strict_json(path.read_text(encoding="utf-8"))
@@ -105,13 +108,7 @@ class PackageIntegrityTest(unittest.TestCase):
         self.assertIn(
             f"`{major}.x` (`main`)",
             security_md,
-            f"SECURITY.md supported-versions table must match current major version `{major}.x`",
-        )
-        opencode_js = (ROOT / "plugins" / "opencode-destructive-guard.js").read_text(encoding="utf-8")
-        self.assertNotIn(
-            "async server(",
-            opencode_js,
-            "OpenCode guard must target OpenCode 2.x only (no legacy 1.x server() export)",
+            f"SECURITY.md supported version must match current major version `{major}.x`",
         )
 
     def test_no_bundled_always_on_rules(self):
@@ -125,23 +122,12 @@ class PackageIntegrityTest(unittest.TestCase):
                 f"Unexpected root rule file {forbidden_root_rule}; keep maintainer rules in .agents/rules/maintainer.md.",
             )
 
-    def test_dual_validator_hook_layout_invariant(self):
-        self.assertTrue((ROOT / "hooks.json").is_file())
-        self.assertFalse(
-            (ROOT / "hooks" / "hooks.json").exists(),
-            "Hard Invariant 3 violated: hooks/hooks.json conflicts with root hooks.json in strict validators.",
-        )
-        claude_manifest = json.loads(
-            (ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(claude_manifest.get("hooks"), "./hooks/claude-hooks.json")
-        self.assertTrue((ROOT / "hooks" / "claude-hooks.json").is_file())
-
-        cursor_manifest = json.loads(
-            (ROOT / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(cursor_manifest.get("hooks"), "./hooks/cursor-hooks.json")
-        self.assertTrue((ROOT / "hooks" / "cursor-hooks.json").is_file())
+    def test_plugins_do_not_register_command_hooks(self):
+        for host in (".claude-plugin", ".cursor-plugin"):
+            manifest = json.loads((ROOT / host / "plugin.json").read_text(encoding="utf-8"))
+            self.assertNotIn("hooks", manifest, host)
+        for path in ("hooks.json", "hooks/hooks.json"):
+            self.assertFalse((ROOT / path).exists(), path)
 
     def test_skills_self_containment_and_frontmatter(self):
         all_skill_mds = sorted(path for path in packaged_files() if path.name == "SKILL.md")
@@ -194,10 +180,9 @@ class PackageIntegrityTest(unittest.TestCase):
         pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         pi_cfg = pkg.get("pi") or {}
         skills = pi_cfg.get("skills") or []
-        extensions = pi_cfg.get("extensions") or []
-        self.assertEqual(len(skills), len(EXPECTED_SKILLS))
-        self.assertGreaterEqual(len(extensions), 1)
-        for rel in [*skills, *extensions]:
+        self.assertNotIn("extensions", pi_cfg)
+        self.assertCountEqual(skills, [f"./skills/{name}/SKILL.md" for name in EXPECTED_SKILLS])
+        for rel in skills:
             self.assertTrue(
                 (ROOT / rel).is_file(), f"Missing file referenced in package.json pi: {rel}"
             )
@@ -210,6 +195,8 @@ class PackageIntegrityTest(unittest.TestCase):
         fm = text[4:end_idx]
         self.assertRegex(fm, r"(?m)^subagent:\s*true\s*$")
         self.assertRegex(fm, r"(?m)^mainAgent:\s*false\s*$")
+        for tool in ("read_file", "grep_search", "find_by_name", "list_dir", "Read", "Grep", "Glob"):
+            self.assertIn(f"- {tool}", fm)
         self.assertRegex(fm, r"(?m)^readonly:\s*true\s*$")
 
 

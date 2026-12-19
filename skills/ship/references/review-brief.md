@@ -1,6 +1,16 @@
 # Independent review brief
 
-Prefer the installed verifier if it can read and search the checkout without writing. Otherwise use a restricted reader such as OpenCode `@explore`, Claude Explore or an isolated CLI with [the same rubric](./verifier-rubric.md). Examples include `codex exec -s read-only` in a restricted environment or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`. Codex roles inherit parent sandbox settings. Report BLOCKED if independent read-only review is unavailable.
+## Choose a reviewer
+
+At each review, use the first authorized option that can work in a fresh context, read the full diff and evidence, search and open unchanged files, and cannot modify the checkout. Check the host's actual tools and sandbox. A profile file or a read-only instruction alone cannot establish isolation. Codex roles inherit the parent sandbox.
+
+1. Look for a dedicated project, plugin or global verifier in the host's available agents. Respect project preferences and disabled profiles. Confirm the reviewer can follow the [current rubric](./verifier-rubric.md).
+2. If no dedicated verifier qualifies, supply that rubric to a restricted reader such as OpenCode `@explore`, Claude Explore or a separate CLI session. Examples include `codex exec -s read-only` in a restricted environment or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`.
+3. If neither qualifies, report BLOCKED. Name the missing capability, keep the spec active and provide the handoff for a separate reviewer. Never substitute the implementing session or relax permissions.
+
+Record the selected reviewer and any fallback reason in the handoff. Switch reviewers for missing capabilities only. Preserve findings and conflicting evidence across attempts.
+
+## Request and check the review
 
 Supply the approved spec and revision, Bolt and ACs, instructions, base and head, status, complete `git diff <target>...HEAD` or local diff including new file contents, plan, observed results and test or QA artifacts. Before the first commit supply the entire project and identify the unborn branch.
 

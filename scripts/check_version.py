@@ -6,12 +6,8 @@ import subprocess
 import sys
 
 
-DISTRIBUTED = {
-    "plugin.json", "package.json", "hooks.json",
-    "scripts/destructive-guard.sh", "scripts/destructive-guard.py",
-}
-PREFIXES = ("skills/", "agents/", "hooks/", "extensions/", "plugins/", "assets/",
-            ".claude-plugin/", ".cursor-plugin/")
+DISTRIBUTED = {"plugin.json", "package.json"}
+PREFIXES = ("skills/", "agents/", "assets/", ".claude-plugin/", ".cursor-plugin/")
 
 
 def version(ref):
