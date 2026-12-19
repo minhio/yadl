@@ -39,7 +39,7 @@ class VerifyPlanTest(unittest.TestCase):
         self.git("commit", "-qm", "Approved plan")
         return self.git("rev-parse", "HEAD")
 
-    def invoke(self, *args, snapshot="working-1", success=True):
+    def invoke(self, *args, snapshot="external-working-1", success=True):
         identifier = [] if snapshot is None else [snapshot]
         run = subprocess.run([sys.executable, self.runner, self.spec, *identifier, *args],
                               cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=30)
@@ -80,7 +80,7 @@ class VerifyPlanTest(unittest.TestCase):
         self.assertIn("Ran 1 test", green.stderr)
         self.assertEqual(json.loads(green.stdout)["checks"]["AC-01"]["result"], "BLOCKED")
         self.complete(green)
-        receipt = ("- Snapshot — working-1\n- Axis A — PASS\n- Axis B — PASS\n- Verdict — PASS\n"
+        receipt = ("- Snapshot — external-working-1\n- Axis A — PASS\n- Axis B — PASS\n- Verdict — PASS\n"
                    "| AC-01 | quota.py:1 | test_quota.py:4 | PASS |\n")
         self.receipt.write_text(receipt)
         self.invoke(*args, "--receipt", self.receipt)
@@ -136,7 +136,7 @@ class VerifyPlanTest(unittest.TestCase):
                 self.evidence.write_text(json.dumps(changed))
                 self.invoke(*args, success=False)
         self.evidence.write_text(json.dumps(data))
-        self.invoke(*args, snapshot="different", success=False)
+        self.invoke(*args, snapshot="external-different", success=False)
         self.spec.write_text("# Revised requirement\n" + EXAMPLE)
         self.assertIn("spec_sha256", self.invoke(*args, success=False).stderr)
 
@@ -152,6 +152,22 @@ class VerifyPlanTest(unittest.TestCase):
             with self.subTest(value=new):
                 self.spec.write_text(EXAMPLE.replace(old, new))
                 self.invoke(success=False)
+
+    def test_snapshot_labels_require_explicit_external_identifier(self):
+        self.init_repo()
+        for label in ("HEAD", "main", "working-1", "external-", "external-two words"):
+            with self.subTest(label=label):
+                self.invoke(snapshot=label, success=False)
+
+    def test_working_snapshot_before_first_commit(self):
+        self.git("init", "-q", "-b", "main")
+        self.complete(self.invoke("--bolt", "2", snapshot=None))
+        self.invoke("--bolt", "2", "--evidence", self.evidence, snapshot=None)
+        self.git("add", "approved.md")
+        self.invoke("--bolt", "2", "--evidence", self.evidence, snapshot=None, success=False)
+        self.complete(self.invoke("--bolt", "2", snapshot=None))
+        (self.repo / "new.py").write_text("pass")
+        self.invoke("--bolt", "2", "--evidence", self.evidence, snapshot=None, success=False)
 
     def test_working_snapshot_includes_untracked_contents(self):
         self.init_repo()

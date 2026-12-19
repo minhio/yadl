@@ -20,11 +20,11 @@ def merge(existing, template, path=""):
     if isinstance(existing, list) and isinstance(template, list):
         out = existing.copy()
         for entry in template:
-            if entry in out:
-                continue
-            if any("destructive-guard." in json.dumps(item) for item in out):
+            guards = [item for item in out if "destructive-guard." in json.dumps(item)]
+            if guards and guards != [entry]:
                 raise ValueError(f"Review existing YADL handler at {path}")
-            out.append(entry)
+            if entry not in out:
+                out.append(entry)
         return out
     if type(existing) is not type(template) or existing != template:
         raise ValueError(f"Conflicting setting at {path}")
