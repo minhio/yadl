@@ -19,8 +19,8 @@ The following compact format supports checking a JSON receipt in isolation. It o
   "snapshot": "<reviewed head SHA>",
   "gate_exits": [0],
   "checks": {
-    "AC-01": {"result": "PASS", "detail": "quota.test.ts:81 observed one alert after two identical events"},
-    "callers": {"result": "PASS", "detail": "billing.ts:17 and jobs.ts:42 still consume the original fields"},
+    "AC-01": {"result": "PASS", "detail": "tests/test_quota.py:81 observed one alert after two identical events"},
+    "callers": {"result": "PASS", "detail": "billing.py:17 and jobs.py:42 still consume the original fields"},
     "assertions": {"result": "PASS", "detail": "Base comparison shows only added quota tests"},
     "regression": {"result": "N/A", "detail": "New feature, no bug fix"},
     "deadlines": {"result": "N/A", "detail": "Only queues a local job"},
