@@ -230,7 +230,7 @@ Before review, `ship` [runs the approved plan](./skills/ship/references/run-plan
 
 For QA-only plans, omit `--run` and save the pending record directly as `evidence.json`. For every criterion, record what happened and cite the assertion, log or live capture. A zero exit code alone cannot prove a criterion passed.
 
-Validate the [evidence](./skills/ship/references/evidence.md) before review, then check the receipt against the same spec, scope and snapshot. The [example receipt for Bolt 1](./skills/ship/references/run-plan.md#example-receipt-for-bolt-1) shows a partial review. A full review covers every criterion.
+Validate the [evidence](./skills/ship/references/run-plan.md#record-independent-evidence) before review, then check the receipt against the same spec, scope and snapshot. The [example receipt for Bolt 1](./skills/ship/references/run-plan.md#example-receipt-for-bolt-1) shows a partial review. A full review covers every criterion.
 
 The [verifier](./skills/ship/references/verifier-rubric.md) checks behavior and tests on Axis A and caller impact and rollout on Axis B. Both must pass. A reviewer cannot override missing, conflicting or failing project checks.
 

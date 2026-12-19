@@ -1,7 +1,7 @@
 {
   "name": "yadl",
   "displayName": "YADL",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
   "author": {
     "name": "Minh Nguyen",

@@ -1,14 +1,10 @@
 # Execute the approved verification plan
 
-Use the project root as the working directory. Set `runner` to the installed [verify_plan.py](../scripts/verify_plan.py), `spec` to `spec.md` beside `plan.json` and `out` to a fresh private directory outside the checkout. Use a per-attempt directory to preserve failed runs. Keep the snapshot identifier outside the spec and supply it verbatim in the review brief.
-
-For a clean commit set `snapshot=$(git rev-parse HEAD)`. The runner requires the full current SHA and a clean checkout, including the index, submodules and non-ignored new files. It checks again after the tests and during validation. For local changes **omit the snapshot argument throughout**. The runner then fingerprints HEAD, index, tracked files and non-ignored new files at each invocation. It hashes symlink targets without following them. Before the first commit the runner fingerprints the unborn branch, index and files. For external inputs or non-Git work supply an independently verified `external-<id>` (letters, digits, dots, underscores and hyphens, starting with a letter or digit). Only this prefix opts out of Git checks. Bare labels such as `HEAD` are rejected.
-
 ## Check approval before implementation
 
-Read the original approval source and compare its revision, scope and terms with the actual change. The runner checks consistency only. It cannot authenticate approval or detect a requirement edited without a revision bump. Resolve conflicting records before writing anything.
+Compare `spec.md` and its sibling `plan.json` with the original approval. Stop on conflicting terms, scope, revision or unresolved `[TBD]` decisions. The [runner](../scripts/verify_plan.py) checks consistency. It cannot authenticate approval or detect unrecorded changes to requirements.
 
-Read `spec.md` for the narrative. Only the sibling `plan.json` supplies status, revision, approval and acceptance checks. Use one UTF-8 JSON object with exactly the fields shown, unique keys, positive integer revisions and Bolts, and no fences or comments. The example plan has two Bolts. Approval covers only Bolt 1.
+Read the narrative in `spec.md`. Only `plan.json` supplies status, revision, approvals and criteria. Use exactly these fields in one UTF-8 JSON object with unique keys and positive integer revisions and Bolts. Here only Bolt 1 is approved.
 
 ```json
 {
@@ -39,66 +35,78 @@ Read `spec.md` for the narrative. Only the sibling `plan.json` supplies status, 
 }
 ```
 
-Use `all` only for whole-revision approval. Otherwise retain one entry per authorized `bolt N` with its actual source. For later slices use `In-Progress (Multi-Bolt)`. Cumulative verification requires coverage of every Bolt. Resolve `[TBD]` in both files before approval. With `--draft` alone inspect criteria without asserting approval, running commands or generating evidence.
+Use `all` for whole-revision approval or one `bolt N` entry per approved Bolt with its actual source. Use `In-Progress (Multi-Bolt)` for later slices. Single and cumulative deliveries require approval and checks for every Bolt, including live QA for AC-02 here.
 
 ## Inspect before implementation
 
-Pass `--revision` with the independently confirmed revision throughout. The examples use revision 2. When Python or file access is unavailable, check the same fields, commands, evidence and receipt independently with native tools. Record the limitation and stop if any required check cannot be made.
+From the project root, set `runner` to the installed `verify_plan.py` path and `spec` to the `spec.md` path. Without Python or file access, independently check the same fields, commands, evidence and receipt using native tools. Record limitations and stop if any check is impossible.
+
+For a preview without approval, execution or evidence, use `--draft` alone. Otherwise pass the independently confirmed `--revision` throughout. Include `--bolt N` only for partial delivery.
 
 ```sh
-python3 "$runner" "$spec" "$snapshot" --revision 2 --bolt 1
+python3 "$runner" "$spec" --revision 2 --bolt 1
 ```
 
-With no execution options this only prints a pending record. Check the selected criteria against the approved scope. Use the same `--bolt N` throughout a partial review. Omit it for a single delivery or final cumulative review so every AC is required. Confirm the toolchain and setup are available. A planned test can be added during implementation. For bugs run the regression against the old code first and record the specific failure.
-
-For the Bolt 1 approval above, use the following sequence on a local diff. The runner writes a structured record to standard output and sends test output and diagnostics to standard error. The commands below preserve these as `run.json` and `tests.log`. Edit only the copy, `evidence.json`. For cumulative delivery obtain approval for both Bolts, omit `--bolt 1` throughout and include the live check for AC-02.
-
-```sh
-python3 "$runner" "$spec" --revision 2 --bolt 1 --run '["python3", "-m", "unittest", "tests.test_quota.QuotaTests.test_duplicate"]' \
-  > "$out/run.json" 2> "$out/tests.log" || exit 1
-cp "$out/run.json" "$out/evidence.json"
-# Fill the record after inspecting actual results and running QA and the full gate.
-python3 "$runner" "$spec" --revision 2 --bolt 1 --evidence "$out/evidence.json"
-# Obtain independent review, then validate the returned receipt.
-python3 "$runner" "$spec" --revision 2 --bolt 1 --evidence "$out/evidence.json" --receipt "$out/receipt.json"
-```
+Compare the pending criteria with the approved scope. Confirm tooling is available. Add planned tests during implementation as needed. For bugs, reproduce the failure before fixing it.
 
 ## Run on the review snapshot
 
-Review each executable and its arguments against trusted project instructions and the permissions available. Supply one `--run` per distinct `test` procedure. Pass the entire JSON array as one CLI value. The outer single quotes in these shell examples protect the JSON. The first element names the executable. Each following string is one literal argument, including any spaces or punctuation.
+Set `out` to a fresh private directory outside the checkout per attempt. Keep snapshot IDs outside the spec. Choose one mode for execution and both validations.
 
-The runner checks the complete set of arrays before starting any test. Argument order and boundaries must match exactly. Identical commands run once, with separate evidence for each AC. The runner invokes the program directly without adding a shell. The program interprets its options and reports errors at execution time. A program can itself run code, so check wrappers and scripts before authorizing them. The host enforces execution permissions. Each command has a 300-second timeout by default, adjustable with `--timeout`.
+- **Local changes** — Omit the snapshot as shown. Each invocation fingerprints HEAD (including an unborn branch), index, tracked files, non-ignored new files and symlink targets.
+- **Clean commit** — Set `snapshot=$(git rev-parse HEAD)` once and insert `"$snapshot"` after `"$spec"` in each command. Keep the checkout clean, including submodules and non-ignored new files.
+- **External inputs or non-Git work** — Supply an independently verified `external-<id>` instead. Start the ID with a letter or digit and use only letters, digits, dots, underscores and hyphens. This bypasses Git checks.
+
+Check executables, wrappers, scripts and permissions against trusted project instructions. Supply one `--run` per distinct test procedure. Quote each complete JSON array as one argument. The runner matches all arrays exactly before launching programs directly without a shell. Argument order and boundaries matter. Each command has a 300-second timeout by default (`--timeout`).
 
 ```sh
-python3 "$runner" "$spec" "$snapshot" --revision 2 --bolt 1 \
+python3 "$runner" "$spec" --revision 2 --bolt 1 \
   --run '["python3", "-m", "unittest", "tests.test_quota.QuotaTests.test_duplicate"]' \
   > "$out/run.json" 2> "$out/tests.log" || exit 1
 cp "$out/run.json" "$out/evidence.json"
 ```
 
-Inspect the exit status and logs. Failed commands stop review. Never overwrite a failed exit with a pass. On timeout, check for detached workers and leftover resources before retrying. For QA-only plans omit `--run` and save the pending output as `evidence.json`. Perform all `qa` journeys with the appropriate live tools. Missing tooling is BLOCKED.
+Preserve `run.json` (structured results) and `tests.log` (test output and diagnostics). Inspect exits, skipped tests and assertion counts. A zero exit with no relevant tests is insufficient. Failed commands stop review. After timeouts check for leftover workers and resources. Rerun missing results. Never replace a failure with a pass.
 
-Where host policy requires running tests outside the runner, generate the pending record in a fresh directory, use native tools for each approved command and retain the original host logs. Record observed exits and references. Add `--native` to both evidence checks only for this case. Never use it to replace a failed or missing runner record. If the original output is missing, rerun the checks.
+- **Manual QA** — Perform each journey live. Missing tools mean BLOCKED. For QA-only plans, redirect the pending record directly to `evidence.json` without `--run`.
+- **Host-required test execution** — Generate a pending record in a fresh directory, run approved commands with native tools and retain host logs. Record actual exits and references. Add `--native` to both validations only in this case. Never use it to bypass missing or failed runner results.
 
-## Record, check and review
+## Record independent evidence
 
-- Keep the generated plan fields intact. For each AC fill `detail` with the actual observation and `artifact` with the test log and assertion location or the live QA capture reference. Set `result` only after comparing with `expected`. Confirm selection and assertion counts. A successful process with zero relevant tests is insufficient. Shared runs still need distinct observations.
-- Record `gate_exits` and the five shared checks using the [evidence rules](./evidence.md). Retain the original logs, review skipped tests, sanitize sensitive data and confirm the checkout still matches the snapshot. Use a new record after any spec or snapshot change.
-- Validate the completed evidence **before requesting independent review**. Supply the reviewer with the plan revision, artifacts and validated record including `snapshot`, `bolt` and `spec_sha256`. Save the entire [verifier response](./verifier-rubric.md) unchanged as `receipt.json`. After receiving the receipt run the second command before accepting PASS.
+Edit only `evidence.json`. Preserve generated plan fields. Use original logs, trusted CI and direct observations. Never derive results from expectations, implementation summaries or the verifier’s receipt. Omit secrets.
+
+For each AC, record the public behavior observed in `detail` and cite the log and assertion or QA capture in `artifact`. Compare with `expected` before setting `result`. Shared commands need separate observations. Confirm the test would catch missing wiring or fixed responses. Vary inputs when results depend on data.
+
+Record all comparable full gate exits for this snapshot in `gate_exits`. Missing results mean BLOCKED, failures mean FAIL and mixed outcomes mean INCONCLUSIVE until explained. Confirmed defects take precedence.
+
+| Shared check | Evidence to record in `detail` |
+| --- | --- |
+| `callers` | Unchanged consumers and the fields they read |
+| `assertions` | Test changes against the base. Challenge doubtful assertions with wrong output in a disposable copy |
+| `regression` | Bug reproduced on the original code and fixed on the candidate |
+| `deadlines` | Enforced timeout at the outbound transport |
+| `rollout` | Enablement, migration and rollback instructions |
+
+Cite sources for each check. Use PASS, FAIL, BLOCKED or INCONCLUSIVE. Only `regression`, `deadlines` and `rollout` allow N/A with a reason. Unknown applicability means BLOCKED.
+
+## Validate before and after review
+
+Before requesting review, validate evidence against the plan, snapshot and original run where applicable. The digest covers both the narrative and full plan. Stop on any validation error. Refresh evidence after any spec or snapshot change.
 
 ```sh
-python3 "$runner" "$spec" "$snapshot" --revision 2 --bolt 1 --evidence "$out/evidence.json"
-python3 "$runner" "$spec" "$snapshot" --revision 2 --bolt 1 --evidence "$out/evidence.json" \
+python3 "$runner" "$spec" --revision 2 --bolt 1 --evidence "$out/evidence.json"
+```
+
+Follow the [review brief](./review-brief.md) to obtain and inspect `receipt.json`. Validate both files together before accepting PASS. Matching fields cannot establish that citations are genuine or a test proves its requirement. Inspect the originals.
+
+```sh
+python3 "$runner" "$spec" --revision 2 --bolt 1 --evidence "$out/evidence.json" \
   --receipt "$out/receipt.json"
 ```
 
-Any validation error stops delivery. The checker compares the original run with the expected scope, combined digest of the narrative and full JSON plan, snapshot, commands and passing exits. It checks the completed record and receipt separately. It cannot authenticate supplied identifiers, verify that a reference is genuine or judge whether a test proves the outcome. Inspect the original artifacts independently.
-
 ## Example receipt for Bolt 1
 
-This partial review covers AC-01 of revision 2 above (`--bolt 1`). AC-02 belongs to Bolt 2. For a single delivery or cumulative review, use `null` for `bolt` and include every criterion.
-
-The snapshot and digest are illustrative. The verifier copies `snapshot`, `spec_sha256` and `bolt` from the validated evidence and uses the approved plan revision. Check the explanation and citations against the original results.
+This partial review covers AC-01 of revision 2. AC-02 is deferred. The snapshot and digest are illustrative. For single or cumulative delivery use `null` for `bolt` and include every criterion.
 
 ```json
 {
@@ -120,3 +128,30 @@ The snapshot and digest are illustrative. The verifier copies `snapshot`, `spec_
   "review": "Spec 014 against main at 84d19ae. AC-02 deferred to Bolt 2. Searched the checkout and checked both callers at billing.py:17 and jobs.py:42. External callers outside scope. Gate passed. No UI changes. Apply the migration before enabling alerts. Disable the flag to roll back."
 }
 ```
+
+## Standalone receipt checks
+
+Optional diagnostic only. This compact evidence format omits plan binding. Always use the full runner checks above for delivery.
+
+```json
+{
+  "snapshot": "<reviewed head SHA>",
+  "gate_exits": [0],
+  "checks": {
+    "AC-01": {"result": "PASS", "detail": "tests/test_quota.py:81 observed one alert after two identical events"},
+    "callers": {"result": "PASS", "detail": "billing.py:17 and jobs.py:42 still consume the original fields"},
+    "assertions": {"result": "PASS", "detail": "Base comparison shows only added quota tests"},
+    "regression": {"result": "N/A", "detail": "New feature, no bug fix"},
+    "deadlines": {"result": "N/A", "detail": "Only queues a local job"},
+    "rollout": {"result": "PASS", "detail": "Spec 014 lists the additive migration and alert flag rollback"}
+  }
+}
+```
+
+From the installed ship skill directory, provide the independently confirmed project snapshot, actual paths and exact approved AC IDs.
+
+```sh
+python3 scripts/check_receipt.py /path/to/receipt.json "$snapshot" AC-01 --evidence /path/to/evidence.json
+```
+
+Without `--evidence` this checks receipt format only. Stop on errors, resolve findings and obtain fresh evidence and review.

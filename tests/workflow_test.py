@@ -14,8 +14,8 @@ RES = INIT / "resources"
 SHIP = SKILLS / "ship/references"
 
 
-def example_json(guide, heading):
-    section = (SHIP / guide).read_text().split(heading, 1)[1]
+def example_json(heading):
+    section = (SHIP / "run-plan.md").read_text().split(heading, 1)[1].split("\n## ", 1)[0]
     return section.split("```json", 1)[1].split("```", 1)[0]
 
 
@@ -38,8 +38,8 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn(field, expected)
 
     def test_receipt_is_bound_to_reviewed_snapshot_and_bolt(self):
-        plan = json.loads(example_json("run-plan.md", "## Check approval before implementation"))
-        example = example_json("run-plan.md", "## Example receipt for Bolt 1")
+        plan = json.loads(example_json("## Check approval before implementation"))
+        example = example_json("## Example receipt for Bolt 1")
         receipt = json.loads(example)
         self.assertEqual(receipt["revision"], plan["revision"])
         self.assertEqual(receipt["bolt"], 1)
@@ -84,8 +84,8 @@ class WorkflowTest(unittest.TestCase):
                 self.assertNotEqual(run(bad, "before-fix", "AC-01").returncode, 0)
 
     def test_independent_evidence_required_for_delivery(self):
-        example = example_json("run-plan.md", "## Example receipt for Bolt 1")
-        block = example_json("evidence.md", "## Standalone receipt checks")
+        example = example_json("## Example receipt for Bolt 1")
+        block = example_json("## Standalone receipt checks")
         with tempfile.TemporaryDirectory() as tmp:
             receipt = Path(tmp) / "receipt.json"
             evidence = Path(tmp) / "evidence.json"
