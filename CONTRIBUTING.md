@@ -4,7 +4,7 @@ Use a feature branch and a pull request. Keep each skill self-contained for stan
 
 ## Edit the source and regenerate
 
-Use Python 3.11 or newer. Run `python3 scripts/sync.py` after changing a canonical input. The generator uses only the standard library.
+Use Python 3.12 or newer for development and testing. CI runs on 3.12 to check the minimum supported version. Run `python3 scripts/sync.py` after changing a canonical input. The generator uses only the standard library.
 
 | Canonical input | Generated output |
 | --- | --- |

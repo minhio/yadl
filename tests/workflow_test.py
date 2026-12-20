@@ -20,6 +20,15 @@ def example_json(heading):
     return section.split("```json", 1)[1].split("```", 1)[0]
 
 
+def reviewer_section(path, heading):
+    """Ignore wrapping and inline emphasis while keeping unrelated sections out."""
+    _, found, body = path.read_text(encoding="utf-8").partition(f"\n## {heading}\n")
+    if not found:
+        raise AssertionError(f"{path}: missing reviewer section {heading!r}")
+    section = body.partition("\n## ")[0]
+    return " ".join(section.replace("`", "").replace("*", "").split())
+
+
 class WorkflowTest(unittest.TestCase):
     def test_reviewer_contracts(self):
         expected = (SHIP / "verifier-rubric.md").read_text()
@@ -49,18 +58,41 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn(verdict, expected)
         for field in ("Axis A", "Axis B", "target Bolt", "AC ID", "unchanged"):
             self.assertIn(field, expected)
-        review_brief = (SHIP / "review-brief.md").read_text()
-        readme = (ROOT / "README.md").read_text()
-        init_skill = (INIT / "SKILL.md").read_text()
-        for doc in (review_brief, readme, init_skill):
-            self.assertIn("run_command", doc)
-            self.assertIn("research", doc)
-            self.assertIn("--sandbox", doc)
-            self.assertIn("read-only", doc)
-            self.assertIn("BLOCKED", doc)
-        for doc in (review_brief, readme):
-            self.assertIn("CLAUDE.md", doc)
-            self.assertIn("Bash", doc)
+
+        brief = reviewer_section(SHIP / "review-brief.md", "Choose a reviewer")
+        readme = reviewer_section(ROOT / "README.md", "Reviewer permissions")
+        init = reviewer_section(INIT / "SKILL.md", "4. Set up independent review in either mode")
+
+        # The search limitation was observed in one CLI version. A custom
+        # verifier still qualifies if it can search without a shell.
+        for name, doc in (("review brief", brief), ("README", readme), ("init-repo", init)):
+            with self.subTest(document=name, host="Antigravity"):
+                self.assertRegex(doc, r"Antigravity CLI 1\.6\.1 runtime checks[^.]*deprecated no-ops")
+                self.assertRegex(doc, r"confirm(?:s|ed|ing) effective read-only workspace access "
+                                      r"and working repository search")
+        self.assertIn("confirmed read-only access and working repository search", brief)
+        self.assertIn("no write or shell (run_command) tools", brief)
+        for name, doc in (("README", readme), ("init-repo", init)):
+            with self.subTest(document=name, reviewer="custom"):
+                self.assertRegex(doc, r"shell-free \(no run_command\) custom verifier with "
+                                      r"confirmed read-only (?:file and repository )?search")
+
+        # Each document expresses the sandbox requirement and failure case differently.
+        self.assertIn("mandatory Terminal Sandbox / --sandbox for research", brief)
+        self.assertIn("if sandboxing is disabled or effective read-only access and search "
+                      "cannot be confirmed, report BLOCKED", brief)
+        self.assertIn("requires Terminal Sandbox (--sandbox or Sandbox Mode) for research", readme)
+        self.assertRegex(readme, r"working repository search[^.]*otherwise it stops with BLOCKED")
+        self.assertIn("research subagent with Terminal Sandbox (--sandbox) enabled", init)
+        self.assertIn("if Terminal Sandbox is disabled for research or read-only search access "
+                      "cannot be established, review reports BLOCKED", init)
+
+        for name, doc in (("review brief", brief), ("README", readme)):
+            with self.subTest(document=name, host="Claude Explore"):
+                self.assertRegex(doc, r"Claude Explore \(?(?:omits CLAUDE\.md at startup|"
+                                      r"starts without CLAUDE\.md)")
+                self.assertRegex(doc, r"retains Bash and MCP tools under parent (?:session )?permissions"
+                                      r"[—,;: ]+(?:so )?confirm non-mutating access")
 
     def test_receipt_is_bound_to_reviewed_snapshot_and_bolt(self):
         plan = json.loads(example_json("## Check approval before implementation"))

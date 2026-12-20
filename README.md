@@ -57,7 +57,7 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ### Skills CLI
 
-Install Git and Node.js with npm and npx. The bundled verification scripts use Python 3. If Python is unavailable, follow the [manual checks](./skills/ship/references/run-plan.md#inspect-before-implementation).
+Install Git and Node.js with npm and npx. Use Python 3.12 or newer for the bundled verification scripts. If a supported Python version is unavailable, follow the [manual checks](./skills/ship/references/run-plan.md#inspect-before-implementation).
 
 Replace `codex` with your [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table below. Run one command and **select all four skills** when prompted.
 
@@ -99,7 +99,7 @@ npx skills update -g --source minhio/yadl
 npx skills update -p --source minhio/yadl
 ```
 
-For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. After approval, `ship` checks the active harness’s project verifier when Python 3 is available. If it recognizes an outdated or retired YADL copy, it reminds you in chat and continues without editing the profile.
+For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. After approval, `ship` checks the active harness’s project verifier when Python 3.12 or newer is available. If it recognizes an outdated or retired YADL copy, it reminds you in chat and continues without editing the profile.
 
 To refresh the verifier, start a fresh session in the affected project and ask the updated skill to do it.
 
@@ -107,7 +107,7 @@ To refresh the verifier, start a fresh session in the affected project and ask t
 Use init-repo to refresh only the existing YADL project verifier.
 ```
 
-Repair uses Python 3 to update unchanged YADL profiles in place (and remove single retired YADL Antigravity profiles, whose legacy search tools were observed to be no-ops in Antigravity CLI 1.6.1). It preserves customizations, skips duplicate registrations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and fresh Antigravity setups using only the fallback need no profile refresh.
+Repair uses Python 3.12 or newer to update unchanged YADL profiles in place (and remove single retired YADL Antigravity profiles, whose legacy search tools were observed to be no-ops in Antigravity CLI 1.6.1). It preserves customizations, skips duplicate registrations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and fresh Antigravity setups using only the fallback need no profile refresh.
 
 ### Optional native installs
 
