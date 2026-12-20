@@ -210,7 +210,7 @@ class PackageIntegrityTest(unittest.TestCase):
         )
         self.assertFalse(
             (ROOT / "skills" / "init-repo" / "resources" / "agy-verifier.template.md").exists(),
-            "agy-verifier.template.md is retired because Antigravity 1.6+ custom agents lack non-shell search tools",
+            "agy-verifier.template.md is retired; Antigravity uses the built-in research fallback",
         )
 
         path = ROOT / "agents" / "claude" / "verifier.md"

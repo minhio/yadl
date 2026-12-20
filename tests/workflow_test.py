@@ -52,14 +52,12 @@ class WorkflowTest(unittest.TestCase):
         review_brief = (SHIP / "review-brief.md").read_text()
         readme = (ROOT / "README.md").read_text()
         init_skill = (INIT / "SKILL.md").read_text()
-        self.assertIn("Antigravity `research`", review_brief)
-        self.assertIn("Built-in `research` (sandboxed)", readme)
-        self.assertIn("built-in `research` subagent", init_skill)
-        for doc in (review_brief, readme):
+        for doc in (review_brief, readme, init_skill):
+            self.assertIn("research", doc)
             self.assertIn("--sandbox", doc)
-            self.assertIn("grep_search", doc)
-            self.assertIn("no-ops", doc)
+            self.assertIn("read-only", doc)
             self.assertIn("BLOCKED", doc)
+        for doc in (review_brief, readme):
             self.assertIn("CLAUDE.md", doc)
             self.assertIn("Bash", doc)
 

@@ -1,12 +1,12 @@
 {
   "schema": "yadl.plan.v1",
-  "revision": 2,
+  "revision": 3,
   "status": "Shipped (Pending Merge)",
   "approvals": [
     {
-      "revision": 2,
+      "revision": 3,
       "scope": "all",
-      "source": "User instruction to investigate Antigravity 1.6.1 verifier compatibility and implement the simplest forward-compatible solution"
+      "source": "User instruction to investigate and implement fixes for the three PR #4 independent review findings on the existing PR branch"
     }
   ],
   "criteria": {
@@ -41,7 +41,7 @@
     },
     "AC-03": {
       "given": "Inspect fallback reviewer and sandbox guidance in README.md, skills/init-repo/SKILL.md and skills/ship/references/review-brief.md",
-      "expected": "Guidance documents Antigravity 1.6+ no-op custom search tools, routes Antigravity to built-in research with Terminal Sandbox required (or BLOCKED when disabled), and warns that Claude Explore omits CLAUDE.md and retains Bash/MCP under parent permissions",
+      "expected": "Guidance distinguishes observed Antigravity CLI 1.6.1 behavior from universal sandbox guarantees, routes Antigravity to built-in research with Terminal Sandbox required and confirmed read-only search access (or BLOCKED otherwise), and warns that Claude Explore omits CLAUDE.md and retains Bash/MCP under parent permissions",
       "method": "test",
       "procedure": [
         "python3",
@@ -54,8 +54,8 @@
       "bolt": 1
     },
     "AC-04": {
-      "given": "Run check_verifier.py and refresh_verifier.py against linked sibling files and historical v0.0.1/v0.0.4 Antigravity and Claude project verifier files",
-      "expected": "check_verifier.py skips linked sibling files without aborting, warns on outdated active profiles and retired Antigravity profiles, and refresh_verifier.py --apply removes unmodified retired Antigravity profiles while preserving custom files",
+      "given": "Run check_verifier.py and refresh_verifier.py against linked or custom sibling files, duplicate managed registrations, and frozen historical v0.0.1/v0.0.4 Antigravity verifier fixtures across rubric updates",
+      "expected": "check_verifier.py skips linked sibling files without aborting and suppresses automatic-removal reminders on duplicate managed profiles; refresh_verifier.py preserves duplicate managed profiles with a conflict error while removing single retired Antigravity profiles across default and --legacy paths independently of future rubric changes",
       "method": "test",
       "procedure": [
         "python3",

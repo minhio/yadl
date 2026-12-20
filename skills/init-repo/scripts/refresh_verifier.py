@@ -10,7 +10,7 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 from check_verifier import (PROFILES, RESOURCES, RETIRED, classify, digest, known_profiles,
-                            name_fields, profile_stat, project_path)
+                            managed_sibling, name_fields, profile_stat, project_path)
 
 
 def retire(path, template, apply, legacy=False):
@@ -21,12 +21,21 @@ def retire(path, template, apply, legacy=False):
     original = path.read_bytes()
     known = known_profiles(template)
     status = classify(original, template, legacy, known, retired=True)
-    if not apply or status != "retired":
+    if status != "retired":
+        return status
+    sibling = managed_sibling(path, template, legacy, known, retired=True)
+    if sibling is not None:
+        if apply:
+            raise ValueError(f"duplicate YADL profile at {sibling}")
+        return f"duplicate YADL profile ({sibling}), preserved"
+    if not apply:
         return status
     if not info.st_mode & stat.S_IWUSR:
         raise ValueError("read-only profile")
     current = profile_stat(path)
-    if not os.path.samestat(current, info) or current.st_mode != info.st_mode or path.read_bytes() != original:
+    if (not os.path.samestat(current, info) or current.st_mode != info.st_mode
+            or path.read_bytes() != original
+            or managed_sibling(path, template, legacy, known, retired=True) is not None):
         raise ValueError("profile changed during repair")
     path.unlink()
     return "removed retired profile"
@@ -43,6 +52,12 @@ def refresh(path, template, apply, legacy=False):
     if digest(latest) != known[-1]:
         raise ValueError("bundled template differs from the release record")
     status = classify(original, template, legacy, known)
+    if status in ("current", "outdated"):
+        sibling = managed_sibling(path, template, legacy, known)
+        if sibling is not None:
+            if apply:
+                raise ValueError(f"duplicate YADL profile at {sibling}")
+            return f"duplicate YADL profile ({sibling}), preserved"
     if not apply or status != "outdated":
         return status
     if legacy and template != "opencode-verifier.template.md":
@@ -60,7 +75,9 @@ def refresh(path, template, apply, legacy=False):
             output.write(latest)
         temp.chmod(stat.S_IMODE(info.st_mode))
         current = profile_stat(path)
-        if not os.path.samestat(current, info) or current.st_mode != info.st_mode or path.read_bytes() != original:
+        if (not os.path.samestat(current, info) or current.st_mode != info.st_mode
+                or path.read_bytes() != original
+                or managed_sibling(path, template, legacy, known) is not None):
             raise ValueError("profile changed during repair")
         os.replace(temp, path)
     finally:

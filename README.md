@@ -81,7 +81,7 @@ The CLI installs skills only. For reviewer setup, ask [`init-repo` to initialize
 | OpenCode 2.x | `opencode` | Yes | `@explore` | — |
 | GitHub Copilot | `github-copilot` | Yes | Restricted reader | — |
 
-For example, with global Copilot skills, `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/yadl-verifier.agent.md` without copying skills into the repository. Antigravity uses its built-in `research` subagent (with Terminal Sandbox enabled) and Pi uses a separate session directly. You can skip profile setup, but `ship` still requires [independent review](#reviewer-permissions).
+For example, with global Copilot skills, `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/yadl-verifier.agent.md` without copying skills into the repository. Antigravity uses its built-in `research` subagent (with Terminal Sandbox enabled and read-only search access confirmed) and Pi uses a separate session directly. You can skip profile setup, but `ship` still requires [independent review](#reviewer-permissions).
 
 If the Codex sandbox blocks creation of `.codex/agents/yadl-verifier.toml`, `init-repo` reports registration as pending. You can keep using the skills and use a separate read-only reviewer for `ship`.
 
@@ -107,7 +107,7 @@ To refresh the verifier, start a fresh session in the affected project and ask t
 Use init-repo to refresh only the existing YADL project verifier.
 ```
 
-Repair uses Python 3 to update unchanged YADL profiles in place (and remove retired YADL Antigravity profiles whose legacy search tools became no-ops in Antigravity 1.6+). It preserves customizations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and fresh Antigravity setups using only the fallback need no profile refresh.
+Repair uses Python 3 to update unchanged YADL profiles in place (and remove single retired YADL Antigravity profiles, whose legacy search tools were observed to be no-ops in Antigravity CLI 1.6.1). It preserves customizations, skips duplicate registrations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and fresh Antigravity setups using only the fallback need no profile refresh.
 
 ### Optional native installs
 
@@ -274,7 +274,7 @@ Keep the **Pre-Merge & Production Rollout Checklist** and any subsequent archive
 **Both follow the same review requirements.** Each must start in a fresh context, read the full diff and evidence, search unchanged files and open callers without being able to edit the checkout. Both must return a Verifier Receipt for the same snapshot. A profile alone cannot guarantee these permissions.
 
 - Claude Code and Copilot profiles request read and search tools. Claude Explore omits `CLAUDE.md` at startup and retains `Bash` and MCP tools under parent session permissions, so confirm non-mutating access before using it as a fallback.
-- Antigravity 1.6+ deprecated custom-agent `grep_search`, `find_by_name` and `list_dir` into no-ops (leaving custom Markdown agents with `read_file` only), so `ship` uses Antigravity's built-in `research` subagent. Require Terminal Sandbox (`--sandbox` or Sandbox Mode) so `research` enforces OS-level read-only workspace mounts; if sandboxing is disabled, `ship` stops with **BLOCKED**.
+- In Antigravity CLI 1.6.1 runtime checks, custom-agent `grep_search`, `find_by_name` and `list_dir` were deprecated no-ops (leaving custom Markdown agents with `read_file` only), so YADL retires its dedicated Antigravity profile and routes reviews to Antigravity's built-in `research` subagent with Terminal Sandbox (`--sandbox` or Sandbox Mode) enabled. Because [Antigravity's sandbox documentation](https://antigravity.google/docs/sandbox/) describes ordinary sandboxed workspace mounts as writable (even though CLI 1.6.1 demoted `research` to read-only mounts), `ship` requires Terminal Sandbox and confirms effective read-only workspace access and working repository search before reviewing—otherwise it stops with **BLOCKED**.
 - The OpenCode profile denies shell access and edits. [Explore](https://opencode.ai/docs/agents/) is an alternative reader.
 - The Codex role disables shell access and permission requests, but [inherits the parent sandbox](https://developers.openai.com/codex/subagents/). For separate isolation, use `codex exec -s read-only`.
 

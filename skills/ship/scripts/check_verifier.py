@@ -43,6 +43,11 @@ def project_path(filename, legacy):
     return Path(filename.replace("/yadl-verifier.", "/verifier.") if legacy else filename)
 
 
+def sibling_path(path, legacy):
+    name = f"yadl-{path.name}" if legacy else path.name.removeprefix("yadl-")
+    return path.with_name(name)
+
+
 def classify(original, template, legacy, known, *, retired=False):
     # Compare both generations using the name in current project templates.
     if legacy and template != "opencode-verifier.template.md":
@@ -61,6 +66,18 @@ def classify(original, template, legacy, known, *, retired=False):
     return "custom or unknown, preserved"
 
 
+def managed_sibling(path, template, legacy, known, *, retired=False):
+    sibling = sibling_path(path, legacy)
+    try:
+        profile_stat(sibling)
+        raw = sibling.read_bytes()
+    except (OSError, ValueError):
+        return None
+    status = classify(raw, template, not legacy, known, retired=retired)
+    recognized = ("retired",) if retired else ("current", "outdated")
+    return sibling if status in recognized else None
+
+
 def name_fields(template):
     old = b'name = "verifier"' if template.endswith(".toml") else b'---\nname: verifier'
     return old, old.replace(b"verifier", b"yadl-verifier")
@@ -69,26 +86,8 @@ def name_fields(template):
 def reminder(host):
     if host == "pi":
         return
-    if host in RETIRED:
-        filename, template = RETIRED[host]
-        known = known_profiles(template)
-        retired_paths = []
-        for legacy in (False, True):
-            path = project_path(filename, legacy)
-            try:
-                profile_stat(path)
-                raw = path.read_bytes()
-            except (OSError, ValueError):
-                continue
-            if classify(raw, template, legacy, known, retired=True) == "retired":
-                retired_paths.append(str(path))
-        if retired_paths:
-            print(f"Your YADL project verifier ({', '.join(retired_paths)}) lacks search tools on "
-                  "Antigravity 1.6+ (legacy search tools are no-ops). Use built-in research with "
-                  "terminal sandboxing enabled, and ask init-repo to remove the retired YADL "
-                  "Antigravity verifier.")
-        return
-    filename, template = PROFILES[host]
+    retired = host in RETIRED
+    filename, template = (RETIRED if retired else PROFILES)[host]
     known = known_profiles(template)
     matches = []
     for legacy in (False, True):
@@ -98,12 +97,20 @@ def reminder(host):
             raw = path.read_bytes()
         except (OSError, ValueError):
             continue
-        status = classify(raw, template, legacy, known)
-        if status in ("current", "outdated"):
+        status = classify(raw, template, legacy, known, retired=retired)
+        if status in (("retired",) if retired else ("current", "outdated")):
             matches.append((path, status))
     # Repair skips ambiguous duplicate registrations.
-    if len(matches) == 1 and matches[0][1] == "outdated":
-        print(f"Your YADL project verifier ({matches[0][0]}) is outdated. "
+    if len(matches) != 1:
+        return
+    path, status = matches[0]
+    if status == "retired":
+        print(f"Your YADL project verifier ({path}) is retired (legacy custom-agent search "
+              "tools were no-ops in Antigravity CLI 1.6.1). Use built-in research with "
+              "Terminal Sandbox enabled after confirming read-only search access, and ask "
+              "init-repo to remove only the retired YADL Antigravity verifier.")
+    elif status == "outdated":
+        print(f"Your YADL project verifier ({path}) is outdated. "
               "Ask init-repo to refresh only the existing YADL project verifier.")
 
 

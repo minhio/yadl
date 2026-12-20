@@ -1,4 +1,5 @@
 """Regression tests against disposable Git histories and generated files."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -137,6 +138,10 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("outdated", reminder())
         profile.write_bytes(previous)
         self.assertEqual(reminder(), "")  # Two managed profiles need manual resolution.
+        duplicate = subprocess.run([*command, "--apply"], cwd=self.repo, text=True, capture_output=True)
+        self.assertNotEqual(duplicate.returncode, 0)
+        self.assertIn("duplicate YADL profile", duplicate.stderr)
+        self.assertEqual(profile.read_bytes(), previous)
         profile.unlink()
         self.assertIn("refreshed", run("--legacy", "--apply"))
         self.assertEqual(reminder(), "")
@@ -203,29 +208,39 @@ class ReleaseTest(unittest.TestCase):
     def test_retire_recognized_antigravity_verifiers(self):
         self.copy_package()
         init = self.repo / "skills/init-repo"
-        rubric = (self.repo / "skills/ship/references/verifier-rubric.md").read_text(encoding="utf-8")
-        v004_agy = (
-            "---\n"
-            "name: yadl-verifier\n"
-            "description: >-\n"
-            "  Independent read-only adversarial code, blast-radius, and spec reviewer. Performs\n"
-            "  a two-axis audit (Spec & Test Integrity + Full-Repo Blast Radius, Constitution,\n"
-            "  ADRs, Operability & Rollout Readiness) before any pull request is opened.\n"
-            "subagent: true\n"
-            "mainAgent: false\n"
-            "readonly: true\n"
-            "tools:\n"
-            "  - read_file\n"
-            "  - grep_search\n"
-            "  - find_by_name\n"
-            "  - list_dir\n"
-            "---\n\n"
-            + rubric
-        ).encode("utf-8")
+        fixture = json.loads((ROOT / "tests/fixtures/retired_antigravity_verifiers.json").read_text(encoding="utf-8"))
+        frontmatter = fixture["frontmatter"]
+        rubrics = fixture["rubrics"]
+        v001_legacy = (frontmatter.format(name="verifier") + rubrics["v0.0.1"]).encode("utf-8")
+        v004_profile = (frontmatter.format(name="yadl-verifier") + rubrics["v0.0.4"]).encode("utf-8")
+        v004_legacy = (frontmatter.format(name="verifier") + rubrics["v0.0.4"]).encode("utf-8")
+        expected_digests = [
+            hashlib.sha256((frontmatter.format(name="yadl-verifier") + rubrics[ver]).encode("utf-8")).hexdigest()
+            for ver in ("v0.0.1", "v0.0.4")
+        ]
+        history_path = init / "resources/verifier-history.json"
+        self.assertEqual(
+            json.loads(history_path.read_text(encoding="utf-8"))["agy-verifier.template.md"],
+            expected_digests,
+        )
+
+        # Future rubric updates + sync must preserve frozen historical Antigravity fingerprints.
+        rubric = self.repo / "skills/ship/references/verifier-rubric.md"
+        rubric.write_text(rubric.read_text(encoding="utf-8") + "\nFuture review requirement.\n", encoding="utf-8")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+        for synced_history in (history_path, self.repo / "skills/ship/resources/verifier-history.json"):
+            self.assertEqual(
+                json.loads(synced_history.read_text(encoding="utf-8"))["agy-verifier.template.md"],
+                expected_digests,
+            )
+
         command = [sys.executable, init / "scripts/refresh_verifier.py", "antigravity"]
 
         def run(*flags):
             return subprocess.check_output([*command, *flags], cwd=self.repo, text=True)
+
+        def run_raw(*flags):
+            return subprocess.run([*command, *flags], cwd=self.repo, text=True, capture_output=True)
 
         def reminder():
             script = self.repo / "skills/ship/scripts/check_verifier.py"
@@ -236,27 +251,94 @@ class ReleaseTest(unittest.TestCase):
         legacy = folder / "verifier.md"
         self.assertIn("missing", run("--apply"))
         self.assertEqual(reminder(), "")
+        self.assertFalse(folder.exists())
 
+        # Duplicate managed profiles (v0.0.1 legacy + v0.0.4 yadl-verifier) preserve both on default and --legacy.
         folder.mkdir(parents=True)
-        profile.write_bytes(v004_agy)
-        custom = b"---\nname: verifier\ndescription: Custom\ntools:\n  - read_file\n---\n# Custom\n"
-        legacy.write_bytes(custom)
+        legacy.write_bytes(v001_legacy)
+        profile.write_bytes(v004_profile)
+        self.assertEqual(reminder(), "")
+        self.assertIn("duplicate YADL profile", run())
+        self.assertIn("duplicate YADL profile", run("--legacy"))
+        for flags in (("--apply",), ("--legacy", "--apply")):
+            res = run_raw(*flags)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("duplicate YADL profile", res.stderr)
+            self.assertEqual(profile.read_bytes(), v004_profile)
+            self.assertEqual(legacy.read_bytes(), v001_legacy)
+
+        # Custom sibling preserved on default retirement.
+        custom_legacy = b"---\nname: verifier\ndescription: Custom\ntools:\n  - read_file\n---\n# Custom\n"
+        legacy.write_bytes(custom_legacy)
         self.assertIn("retired", run())
-        self.assertIn("lacks search tools on Antigravity 1.6+", reminder())
-        self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
-        self.assertNotIn(str(Path(".agents/agents/verifier.md")), reminder())
+        note = reminder()
+        self.assertIn("retired", note)
+        self.assertIn("init-repo", note)
+        self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), note)
+        self.assertNotIn(str(Path(".agents/agents/verifier.md")), note)
         self.assertIn("removed retired profile", run("--apply"))
         self.assertFalse(profile.exists())
         self.assertEqual(reminder(), "")
         self.assertIn("preserved", run("--legacy", "--apply"))
-        self.assertEqual(legacy.read_bytes(), custom)
+        self.assertEqual(legacy.read_bytes(), custom_legacy)
 
-        legacy.write_bytes(v004_agy.replace(b"name: yadl-verifier\n", b"name: verifier\n", 1))
+        # Custom sibling preserved on --legacy retirement.
+        custom_profile = b"---\nname: yadl-verifier\ndescription: Custom\ntools:\n  - read_file\n---\n# Custom\n"
+        profile.write_bytes(custom_profile)
+        legacy.write_bytes(v001_legacy)
         self.assertIn("retired", run("--legacy"))
+        note = reminder()
+        self.assertIn("retired", note)
+        self.assertIn("init-repo", note)
+        self.assertIn(str(Path(".agents/agents/verifier.md")), note)
+        self.assertNotIn(str(Path(".agents/agents/yadl-verifier.md")), note)
+        self.assertIn("preserved", run("--apply"))
+        self.assertEqual(profile.read_bytes(), custom_profile)
+        self.assertIn("removed retired profile", run("--legacy", "--apply"))
+        self.assertFalse(legacy.exists())
+        self.assertEqual(profile.read_bytes(), custom_profile)
+        self.assertEqual(reminder(), "")
+        profile.unlink()
+
+        # Linked sibling files (hardlink and symlink) preserved on both default and --legacy paths.
+        external = self.repo / "external-verifier.md"
+        external.write_text("custom external reviewer\n", encoding="utf-8")
+
+        profile.write_bytes(v004_profile)
+        os.link(external, legacy)
+        self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
+        self.assertIn("removed retired profile", run("--apply"))
+        self.assertFalse(profile.exists())
+        self.assertTrue(legacy.exists())
+        legacy.unlink()
+
+        os.link(external, profile)
+        legacy.write_bytes(v004_legacy)
         self.assertIn(str(Path(".agents/agents/verifier.md")), reminder())
         self.assertIn("removed retired profile", run("--legacy", "--apply"))
         self.assertFalse(legacy.exists())
-        self.assertEqual(reminder(), "")
+        self.assertTrue(profile.exists())
+        profile.unlink()
+
+        try:
+            legacy.symlink_to(external)
+        except OSError:
+            pass
+        else:
+            profile.write_bytes(v004_profile)
+            self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
+            self.assertIn("removed retired profile", run("--apply"))
+            self.assertFalse(profile.exists())
+            self.assertTrue(legacy.is_symlink())
+            legacy.unlink()
+
+            profile.symlink_to(external)
+            legacy.write_bytes(v001_legacy)
+            self.assertIn(str(Path(".agents/agents/verifier.md")), reminder())
+            self.assertIn("removed retired profile", run("--legacy", "--apply"))
+            self.assertFalse(legacy.exists())
+            self.assertTrue(profile.is_symlink())
+            profile.unlink()
 
 
 if __name__ == "__main__":
