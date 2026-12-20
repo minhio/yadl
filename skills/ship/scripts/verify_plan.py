@@ -70,6 +70,9 @@ def resolve_snapshot(identifier, repo=None):
             raise ValueError("Working snapshot does not match the checkout")
         return current
     if re.fullmatch(r"[a-fA-F0-9]{7,64}", identifier):
+        if subprocess.check_output(["git", "rev-parse", "--show-prefix"],
+                                   cwd=repo, text=True).strip():
+            raise ValueError("Run from the repository root")
         head = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"],
                                        cwd=repo, text=True).strip()
         if identifier.lower() != head:
@@ -77,7 +80,8 @@ def resolve_snapshot(identifier, repo=None):
         if subprocess.check_output(["git", "--no-optional-locks", "status", "--porcelain=v1",
                                     "--untracked-files=all", "--ignore-submodules=none"], cwd=repo):
             raise ValueError("Commit snapshot requires a clean checkout")
-    elif not re.fullmatch(r"external-[A-Za-z0-9][A-Za-z0-9._-]*", identifier):
+        return head
+    if not re.fullmatch(r"external-[A-Za-z0-9][A-Za-z0-9._-]*", identifier):
         raise ValueError("Omit the snapshot, supply the full HEAD SHA or use external-<id>")
     return identifier
 

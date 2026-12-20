@@ -1,6 +1,7 @@
 """Regression checks for project setup and the contracts shared across skills."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,13 +23,22 @@ def example_json(heading):
 class WorkflowTest(unittest.TestCase):
     def test_reviewer_contracts(self):
         expected = (SHIP / "verifier-rubric.md").read_text()
-        for path in [ROOT / "agents/verifier.md", *RES.glob("*verifier*.md")]:
+        for path in [ROOT / "agents/claude/verifier.md", *RES.glob("*verifier*.md")]:
             self.assertEqual(path.read_text().split("\n---\n", 1)[1].strip(), expected.strip(), path)
         codex = tomllib.loads((RES / "codex-verifier.template.toml").read_text())
         self.assertEqual(codex["name"], "yadl-verifier")
-        for host in ("agy", "claude", "copilot"):
+        for host in ("claude", "copilot"):
             profile = next(RES.glob(f"{host}-verifier*.md"))
             self.assertIn("\nname: yadl-verifier\n", profile.read_text())
+        self.assertEqual(list(RES.glob("agy-verifier*.md")), [])
+        claude_fm = (RES / "claude-verifier.template.md").read_text().split("\n---\n", 1)[0]
+        self.assertNotIn("subagent:", claude_fm)
+        self.assertNotIn("mainAgent:", claude_fm)
+        self.assertRegex(claude_fm, r"(?m)^readonly:\s*true\s*$")
+        self.assertEqual(
+            re.findall(r"(?m)^\s*-\s*(\S+)\s*$", claude_fm.split("\ntools:\n", 1)[1]),
+            ["Read", "Grep", "Glob"],
+        )
         self.assertIsInstance(codex["description"], str)
         self.assertEqual(codex["developer_instructions"], expected)
         for value in codex["features"].values():
@@ -39,6 +49,19 @@ class WorkflowTest(unittest.TestCase):
             self.assertIn(verdict, expected)
         for field in ("Axis A", "Axis B", "target Bolt", "AC ID", "unchanged"):
             self.assertIn(field, expected)
+        review_brief = (SHIP / "review-brief.md").read_text()
+        readme = (ROOT / "README.md").read_text()
+        init_skill = (INIT / "SKILL.md").read_text()
+        self.assertIn("Antigravity `research`", review_brief)
+        self.assertIn("Built-in `research` (sandboxed)", readme)
+        self.assertIn("built-in `research` subagent", init_skill)
+        for doc in (review_brief, readme):
+            self.assertIn("--sandbox", doc)
+            self.assertIn("grep_search", doc)
+            self.assertIn("no-ops", doc)
+            self.assertIn("BLOCKED", doc)
+            self.assertIn("CLAUDE.md", doc)
+            self.assertIn("Bash", doc)
 
     def test_receipt_is_bound_to_reviewed_snapshot_and_bolt(self):
         plan = json.loads(example_json("## Check approval before implementation"))
@@ -145,6 +168,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("Shipped (Pending Merge)", delivery)
         self.assertIn("both", delivery)
         self.assertIn('workspace: "branch"', (SHIP / "worktree-protocol.md").read_text())
+        run_plan = (SHIP / "run-plan.md").read_text()
+        for doc in (ship, run_plan):
+            self.assertIn("final Bolt", doc)
+            self.assertIn("omit `--bolt`", doc)
 
 
 if __name__ == "__main__":

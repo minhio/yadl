@@ -37,15 +37,15 @@ Default to lean setup. Reuse existing documentation in place, link only files th
 
 ## 4. Set up independent review in either mode
 
-Work from the project root, one selected host at a time. Global skills can use a project verifier. Leave global and plugin profiles unchanged. Pi uses the fallback directly.
+Work from the project root, one selected host at a time. Global skills can use a project verifier. Leave global and plugin profiles unchanged. Antigravity and Pi use their read-only fallbacks directly.
 
 1. Inventory project, plugin and global reviewers, including custom agents. Respect opt-outs, disabled profiles and project preferences. Never infer ownership or suitability from a name. Reuse a compatible existing reviewer unless the user requests a separate YADL agent.
 2. Check existing project files with the [profile helper](./scripts/refresh_verifier.py) before deciding to reuse or install. Run `python3 "<installed init-repo>/scripts/refresh_verifier.py" codex` with the selected host ID. For the original `verifier` filename (without `yadl-`), add `--legacy`. Preview only during inspection or initialization.
-3. **Repair only** — Leave current, customized, linked, disabled or conflicting profiles alone. If both files are YADL copies, report the duplicate and skip both. For a single `outdated` result, rerun the same command with `--apply`. The helper matches the whole file against [known templates](./resources/verifier-history.json) and keeps its path and agent name. If the helper cannot run or write, report pending repair. Never substitute a manual overwrite.
+3. **Repair only** — Leave current, customized, linked, disabled or conflicting profiles alone. If both files are YADL copies, report the duplicate and skip both. For a single `outdated` or `retired` result, rerun the same command with `--apply`. The helper matches the whole file against [known templates](./resources/verifier-history.json), updates outdated profiles in place (keeping path and agent name) and removes retired YADL Antigravity profiles. If the helper cannot run or write, report pending repair. Never substitute a manual overwrite.
 4. During initialization or full repair, install a missing reviewer by default when allowed. Copy the template to its `yadl-verifier` path, creating missing parents. A fallback reader does not count as a registration. Preserve unrelated `verifier` files. Never duplicate an existing YADL registration, overwrite an occupied name or install a missing agent during a refresh-only request.
 5. Check discovery and read-only search capabilities where available. Report restricted paths, reload needs, undiscovered profiles and the fallback. Never grant trust or expand permissions.
 
-- **Antigravity** (`antigravity`) — Install the [verifier](./resources/agy-verifier.template.md) at `.agents/agents/yadl-verifier.md`.
+- **Antigravity** (`antigravity`) — Use the built-in `research` subagent with Terminal Sandbox (`--sandbox`) enabled and the rubric from `ship`; custom Markdown agents lack non-shell search tools on Antigravity 1.6+. During repair, `refresh_verifier.py antigravity` (and `--legacy`) with `--apply` removes an unmodified retired YADL profile at `.agents/agents/yadl-verifier.md` or `.agents/agents/verifier.md`.
 - **Claude Code** (`claude-code`) — Install the [verifier](./resources/claude-verifier.template.md) at `.claude/agents/yadl-verifier.md`.
 - **Codex** (`codex`) — Install the [role](./resources/codex-verifier.template.toml) at `.codex/agents/yadl-verifier.toml`.
 - **Cursor** (`cursor`) — Install the [verifier](./resources/claude-verifier.template.md) at `.cursor/agents/yadl-verifier.md`.
@@ -55,7 +55,7 @@ Work from the project root, one selected host at a time. Global skills can use a
 
 ## 5. Copy skills only for Self-Contained Repo
 
-For Lean Repo skip this step. Otherwise vendor quick, spec and ship including references and scripts from the same release into the selected project skill locations, e.g. `.agents/skills/`, `.claude/skills/` or `.github/skills/`. Preserve local overrides. If sibling skills are unavailable, use the project's approved skill installer at the matching revision or explicitly report missing skills.
+For Lean Repo skip this step. Otherwise vendor quick, spec and ship including references, resources and scripts from the same release into the selected project skill locations, e.g. `.agents/skills/`, `.claude/skills/` or `.github/skills/`. Preserve local overrides. If sibling skills are unavailable, use the project's approved skill installer at the matching revision or explicitly report missing skills.
 
 ## 6. Verify and report
 

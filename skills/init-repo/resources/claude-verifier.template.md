@@ -4,14 +4,8 @@ description: >-
   Independent read-only adversarial code, blast-radius, and spec reviewer. Performs
   a two-axis audit (Spec & Test Integrity + Full-Repo Blast Radius, Constitution,
   ADRs, Operability & Rollout Readiness) before any pull request is opened.
-subagent: true
-mainAgent: false
 readonly: true
 tools:
-  - read_file
-  - grep_search
-  - find_by_name
-  - list_dir
   - Read
   - Grep
   - Glob

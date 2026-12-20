@@ -1,4 +1,4 @@
-"""Print a non-blocking reminder for a recognized outdated project verifier."""
+"""Print a non-blocking reminder for a recognized outdated or retired project verifier."""
 import argparse
 import hashlib
 import json
@@ -8,12 +8,14 @@ import stat
 
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 PROFILES = {
-    "antigravity": (".agents/agents/yadl-verifier.md", "agy-verifier.template.md"),
     "claude-code": (".claude/agents/yadl-verifier.md", "claude-verifier.template.md"),
     "codex": (".codex/agents/yadl-verifier.toml", "codex-verifier.template.toml"),
     "cursor": (".cursor/agents/yadl-verifier.md", "claude-verifier.template.md"),
     "github-copilot": (".github/agents/yadl-verifier.agent.md", "copilot-verifier.agent.template.md"),
     "opencode": (".opencode/agents/yadl-verifier.md", "opencode-verifier.template.md"),
+}
+RETIRED = {
+    "antigravity": (".agents/agents/yadl-verifier.md", "agy-verifier.template.md"),
 }
 
 
@@ -41,7 +43,7 @@ def project_path(filename, legacy):
     return Path(filename.replace("/yadl-verifier.", "/verifier.") if legacy else filename)
 
 
-def classify(original, template, legacy, known):
+def classify(original, template, legacy, known, *, retired=False):
     # Compare both generations using the name in current project templates.
     if legacy and template != "opencode-verifier.template.md":
         original = original.replace(b"\r\n", b"\n")
@@ -50,6 +52,8 @@ def classify(original, template, legacy, known):
             return "custom or unknown, preserved"
         original = original.replace(old, new, 1)
     installed = digest(original)
+    if retired:
+        return "retired" if installed in known else "custom or unknown, preserved"
     if installed == known[-1]:
         return "current"
     if installed in known[:-1]:
@@ -65,6 +69,25 @@ def name_fields(template):
 def reminder(host):
     if host == "pi":
         return
+    if host in RETIRED:
+        filename, template = RETIRED[host]
+        known = known_profiles(template)
+        retired_paths = []
+        for legacy in (False, True):
+            path = project_path(filename, legacy)
+            try:
+                profile_stat(path)
+                raw = path.read_bytes()
+            except (OSError, ValueError):
+                continue
+            if classify(raw, template, legacy, known, retired=True) == "retired":
+                retired_paths.append(str(path))
+        if retired_paths:
+            print(f"Your YADL project verifier ({', '.join(retired_paths)}) lacks search tools on "
+                  "Antigravity 1.6+ (legacy search tools are no-ops). Use built-in research with "
+                  "terminal sandboxing enabled, and ask init-repo to remove the retired YADL "
+                  "Antigravity verifier.")
+        return
     filename, template = PROFILES[host]
     known = known_profiles(template)
     matches = []
@@ -72,9 +95,10 @@ def reminder(host):
         path = project_path(filename, legacy)
         try:
             profile_stat(path)
-        except FileNotFoundError:
+            raw = path.read_bytes()
+        except (OSError, ValueError):
             continue
-        status = classify(path.read_bytes(), template, legacy, known)
+        status = classify(raw, template, legacy, known)
         if status in ("current", "outdated"):
             matches.append((path, status))
     # Repair skips ambiguous duplicate registrations.
@@ -85,7 +109,7 @@ def reminder(host):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("host", choices=[*PROFILES, "pi"])
+    parser.add_argument("host", choices=[*PROFILES, *RETIRED, "pi"])
     try:
         reminder(parser.parse_args().host)
     except (OSError, ValueError, KeyError, IndexError, TypeError):

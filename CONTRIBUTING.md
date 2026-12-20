@@ -9,7 +9,7 @@ Use Python 3.11 or newer. Run `python3 scripts/sync.py` after changing a canonic
 | Canonical input | Generated output |
 | --- | --- |
 | `plugin.json` | Name, version, author and description across the other manifests, plus owner and entry metadata in both catalogs |
-| `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/verifier.md` and the Copilot, Codex and OpenCode templates |
+| `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/claude/verifier.md` and the Copilot, Codex and OpenCode templates |
 | `skills/spec/references/spec.template.md` and `plan.template.json` | Initializer’s narrative and plan templates |
 | `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only reminder in `ship`. Only `init-repo` includes the repair command |
 

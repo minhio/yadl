@@ -1,0 +1,101 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 2,
+  "status": "Shipped (Pending Merge)",
+  "approvals": [
+    {
+      "revision": 2,
+      "scope": "all",
+      "source": "User instruction to investigate Antigravity 1.6.1 verifier compatibility and implement the simplest forward-compatible solution"
+    }
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Inspect skills/init-repo/SKILL.md Section 5 against all bundled asset subdirectories under skills/quick, skills/spec and skills/ship",
+      "expected": "Section 5 explicitly instructs vendoring references, resources and scripts so Self-Contained Repo copies keep skills/ship/resources/verifier-history.json",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.package_integrity_test.PackageIntegrityTest.test_skills_self_containment_and_frontmatter"
+      ],
+      "capture": "Test exit status and assertion output verifying every bundled skill asset subdirectory is covered by init-repo Section 5",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Generate verifier profiles with scripts/sync.py and inspect root agents/, agents/claude/verifier.md, init-repo verifier templates and plugin manifests",
+      "expected": "Root agents/verifier.md and agy-verifier.template.md are absent so Antigravity loads skills only without a searchless verifier; agents/claude/verifier.md and claude-verifier.template.md list only Claude/Cursor frontmatter and tools; .claude-plugin and .cursor-plugin reference agents/claude",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.package_integrity_test.PackageIntegrityTest.test_verifier_agent_readonly_frontmatter",
+        "tests.workflow_test.WorkflowTest.test_reviewer_contracts"
+      ],
+      "capture": "Unit test count, per-host frontmatter assertions, and strict native validator results",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Inspect fallback reviewer and sandbox guidance in README.md, skills/init-repo/SKILL.md and skills/ship/references/review-brief.md",
+      "expected": "Guidance documents Antigravity 1.6+ no-op custom search tools, routes Antigravity to built-in research with Terminal Sandbox required (or BLOCKED when disabled), and warns that Claude Explore omits CLAUDE.md and retains Bash/MCP under parent permissions",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.workflow_test.WorkflowTest.test_reviewer_contracts"
+      ],
+      "capture": "Test exit status and assertions confirming Antigravity sandboxed research and Claude Explore Bash/CLAUDE.md guidance",
+      "bolt": 1
+    },
+    "AC-04": {
+      "given": "Run check_verifier.py and refresh_verifier.py against linked sibling files and historical v0.0.1/v0.0.4 Antigravity and Claude project verifier files",
+      "expected": "check_verifier.py skips linked sibling files without aborting, warns on outdated active profiles and retired Antigravity profiles, and refresh_verifier.py --apply removes unmodified retired Antigravity profiles while preserving custom files",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.release_test.ReleaseTest.test_refresh_only_recognized_project_verifiers",
+        "tests.release_test.ReleaseTest.test_reminder_ignores_linked_sibling_verifier",
+        "tests.release_test.ReleaseTest.test_retire_recognized_antigravity_verifiers"
+      ],
+      "capture": "Test output showing linked-sibling resilience and safe retirement of recognized historical Antigravity verifiers",
+      "bolt": 1
+    },
+    "AC-05": {
+      "given": "Inspect multi-Bolt execution and verification guidance in skills/ship/SKILL.md and skills/ship/references/run-plan.md",
+      "expected": "Both documents state that shipping the final Bolt completing a plan omits --bolt so verification and independent review run cumulatively across all Bolts before archiving",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.workflow_test.WorkflowTest.test_approval_and_delivery_contracts"
+      ],
+      "capture": "Test exit status and contract assertions on ship/SKILL.md and run-plan.md",
+      "bolt": 1
+    },
+    "AC-06": {
+      "given": "Invoke verify_plan.py with a valid HEAD commit SHA from a repository subdirectory and with an uppercase HEAD SHA from the repository root",
+      "expected": "Subdirectory invocation fails with Run from the repository root before running any command, and root uppercase SHA normalizes to the lowercase 40-char HEAD commit SHA",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.verify_plan_test.VerifyPlanTest.test_commit_snapshot_requires_clean_current_head"
+      ],
+      "capture": "Test output confirming subdirectory rejection without command execution and lowercase snapshot normalization",
+      "bolt": 1
+    }
+  }
+}

@@ -1,4 +1,6 @@
 """Regression tests against disposable Git histories and generated files."""
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -156,6 +158,105 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("linked path", result.stderr)
         self.assertEqual(list(folder.iterdir()), [])
+
+    def test_reminder_ignores_linked_sibling_verifier(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        history = json.loads((init / "resources/verifier-history.json").read_text(encoding="utf-8"))
+        for digests in history.values():
+            self.assertGreaterEqual(len(digests), 2)
+        template = init / "resources/claude-verifier.template.md"
+        previous = template.read_bytes()
+        rubric = self.repo / "skills/ship/references/verifier-rubric.md"
+        rubric.write_text(rubric.read_text() + "\nAdditional review check.\n")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+
+        folder = self.repo / ".claude/agents"
+        folder.mkdir(parents=True)
+        profile = folder / "yadl-verifier.md"
+        legacy = folder / "verifier.md"
+        external = self.repo / "custom-verifier.md"
+        external.write_text("custom reviewer\n")
+
+        def reminder():
+            script = self.repo / "skills/ship/scripts/check_verifier.py"
+            return subprocess.check_output([sys.executable, script, "claude-code"], cwd=self.repo, text=True)
+
+        profile.write_bytes(previous)
+        os.link(external, legacy)
+        self.assertIn(str(Path(".claude/agents/yadl-verifier.md")), reminder())
+        legacy.unlink()
+
+        try:
+            legacy.symlink_to(external)
+        except OSError:
+            pass
+        else:
+            self.assertIn(str(Path(".claude/agents/yadl-verifier.md")), reminder())
+            legacy.unlink()
+
+        profile.unlink()
+        os.link(external, profile)
+        legacy.write_bytes(previous.replace(b"name: yadl-verifier", b"name: verifier"))
+        self.assertIn(str(Path(".claude/agents/verifier.md")), reminder())
+
+    def test_retire_recognized_antigravity_verifiers(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        rubric = (self.repo / "skills/ship/references/verifier-rubric.md").read_text(encoding="utf-8")
+        v004_agy = (
+            "---\n"
+            "name: yadl-verifier\n"
+            "description: >-\n"
+            "  Independent read-only adversarial code, blast-radius, and spec reviewer. Performs\n"
+            "  a two-axis audit (Spec & Test Integrity + Full-Repo Blast Radius, Constitution,\n"
+            "  ADRs, Operability & Rollout Readiness) before any pull request is opened.\n"
+            "subagent: true\n"
+            "mainAgent: false\n"
+            "readonly: true\n"
+            "tools:\n"
+            "  - read_file\n"
+            "  - grep_search\n"
+            "  - find_by_name\n"
+            "  - list_dir\n"
+            "---\n\n"
+            + rubric
+        ).encode("utf-8")
+        command = [sys.executable, init / "scripts/refresh_verifier.py", "antigravity"]
+
+        def run(*flags):
+            return subprocess.check_output([*command, *flags], cwd=self.repo, text=True)
+
+        def reminder():
+            script = self.repo / "skills/ship/scripts/check_verifier.py"
+            return subprocess.check_output([sys.executable, script, "antigravity"], cwd=self.repo, text=True)
+
+        folder = self.repo / ".agents/agents"
+        profile = folder / "yadl-verifier.md"
+        legacy = folder / "verifier.md"
+        self.assertIn("missing", run("--apply"))
+        self.assertEqual(reminder(), "")
+
+        folder.mkdir(parents=True)
+        profile.write_bytes(v004_agy)
+        custom = b"---\nname: verifier\ndescription: Custom\ntools:\n  - read_file\n---\n# Custom\n"
+        legacy.write_bytes(custom)
+        self.assertIn("retired", run())
+        self.assertIn("lacks search tools on Antigravity 1.6+", reminder())
+        self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
+        self.assertNotIn(str(Path(".agents/agents/verifier.md")), reminder())
+        self.assertIn("removed retired profile", run("--apply"))
+        self.assertFalse(profile.exists())
+        self.assertEqual(reminder(), "")
+        self.assertIn("preserved", run("--legacy", "--apply"))
+        self.assertEqual(legacy.read_bytes(), custom)
+
+        legacy.write_bytes(v004_agy.replace(b"name: yadl-verifier\n", b"name: verifier\n", 1))
+        self.assertIn("retired", run("--legacy"))
+        self.assertIn(str(Path(".agents/agents/verifier.md")), reminder())
+        self.assertIn("removed retired profile", run("--legacy", "--apply"))
+        self.assertFalse(legacy.exists())
+        self.assertEqual(reminder(), "")
 
 
 if __name__ == "__main__":

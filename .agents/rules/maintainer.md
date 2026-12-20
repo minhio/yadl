@@ -5,7 +5,7 @@ This file governs agent edits when `yadl/` itself is opened as the active worksp
 ## Package Map
 - `plugin.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `package.json` (`pi`), `.claude-plugin/marketplace.json`, `.cursor-plugin/marketplace.json` — Multi-harness manifests & catalogs (keep `name`, `version`, `author`, and `description` synchronized).
 - `skills/{init-repo,quick,spec,ship}/SKILL.md` — Progressive-disclosure workflow skills shared across the seven supported harnesses (must remain self-contained when installed standalone via `npx skills add`).
-- `skills/ship/references/verifier-rubric.md` — canonical reviewer body, generated into `agents/verifier.md` and all read-only profiles. Preserve the host headers and conditional tool restrictions.
+- `skills/ship/references/verifier-rubric.md` — canonical reviewer body, generated into `agents/claude/verifier.md` and all read-only profiles. Preserve the host headers and conditional tool restrictions.
 - `scripts/sync.sh` uses `scripts/sync.py` to regenerate and check manifest metadata, reviewer profiles and the spec template. See CONTRIBUTING.md for canonical sources.
 - `tests/` covers package integrity, workflows, verification plans, receipt checks and release tooling.
 - `.github/` (`workflows/ci.yml`, `dependabot.yml`, `CODEOWNERS`, `ISSUE_TEMPLATE/`, `pull_request_template.md`), `SECURITY.md`, `CONTRIBUTING.md` — Public CI, supply-chain pinning, vulnerability reporting, and contributor governance.

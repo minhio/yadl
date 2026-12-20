@@ -176,6 +176,22 @@ class PackageIntegrityTest(unittest.TestCase):
                         f"Broken relative link {target!r} in {skill_name}/SKILL.md",
                     )
 
+        init_text = (ROOT / "skills" / "init-repo" / "SKILL.md").read_text(encoding="utf-8")
+        section_5 = init_text.split("## 5. ", 1)[1].split("\n## ", 1)[0]
+        asset_subdirs = {
+            child.name
+            for name in ("quick", "spec", "ship")
+            for child in (ROOT / "skills" / name).iterdir()
+            if child.is_dir() and child.name != "__pycache__"
+        }
+        self.assertEqual(asset_subdirs, {"references", "resources", "scripts"})
+        for subdir in sorted(asset_subdirs):
+            self.assertIn(
+                subdir,
+                section_5,
+                f"init-repo Section 5 must mention bundled skill asset directory {subdir!r}",
+            )
+
     def test_pi_package_manifest_paths_exist(self):
         pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         pi_cfg = pkg.get("pi") or {}
@@ -188,16 +204,33 @@ class PackageIntegrityTest(unittest.TestCase):
             )
 
     def test_verifier_agent_readonly_frontmatter(self):
-        text = (ROOT / "agents" / "verifier.md").read_text(encoding="utf-8")
+        self.assertFalse(
+            (ROOT / "agents" / "verifier.md").exists(),
+            "Root agents/verifier.md must not exist so Antigravity does not load a searchless read_file-only verifier",
+        )
+        self.assertFalse(
+            (ROOT / "skills" / "init-repo" / "resources" / "agy-verifier.template.md").exists(),
+            "agy-verifier.template.md is retired because Antigravity 1.6+ custom agents lack non-shell search tools",
+        )
+
+        path = ROOT / "agents" / "claude" / "verifier.md"
+        self.assertTrue(path.is_file(), "Missing Claude/Cursor verifier profile: agents/claude/verifier.md")
+        text = path.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("---\n"))
         end_idx = text.find("\n---\n", 4)
         self.assertGreater(end_idx, 4)
-        fm = text[4:end_idx]
-        self.assertRegex(fm, r"(?m)^subagent:\s*true\s*$")
-        self.assertRegex(fm, r"(?m)^mainAgent:\s*false\s*$")
-        for tool in ("read_file", "grep_search", "find_by_name", "list_dir", "Read", "Grep", "Glob"):
-            self.assertIn(f"- {tool}", fm)
-        self.assertRegex(fm, r"(?m)^readonly:\s*true\s*$")
+        claude_fm = text[4:end_idx]
+        claude_tools = re.findall(r"(?m)^\s*-\s*(\S+)\s*$", claude_fm.split("\ntools:\n", 1)[1])
+        self.assertRegex(claude_fm, r"(?m)^name:\s*verifier\s*$")
+        self.assertRegex(claude_fm, r"(?m)^readonly:\s*true\s*$")
+        self.assertNotIn("subagent:", claude_fm)
+        self.assertNotIn("mainAgent:", claude_fm)
+        self.assertEqual(claude_tools, ["Read", "Grep", "Glob"])
+
+        claude_manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(claude_manifest.get("agents"), ["./agents/claude/verifier.md"])
+        cursor_manifest = json.loads((ROOT / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(cursor_manifest.get("agents"), "./agents/claude/")
 
 
 if __name__ == "__main__":

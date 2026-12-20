@@ -15,7 +15,7 @@ Install the release candidate and start each case in a fresh session and a dispo
 
 ## Two independent reviews
 
-Use two copies of the same small change. Add a public count function that returns the number of distinct names. Include a test expecting three for `milk, tea, tea, water` and an unchanged caller of the existing inventory API. Run the project gate on each snapshot. Give the [verifier](../agents/verifier.md) read-only access to the checkout, approved `spec.md` and `plan.json`, snapshot, spec digest, Bolt, base and head, full diff, status and actual test results. Ask it to review the change. Vary only the approved requirement.
+Use two copies of the same small change. Add a public count function that returns the number of distinct names. Include a test expecting three for `milk, tea, tea, water` and an unchanged caller of the existing inventory API. Run the project gate on each snapshot. Give the [verifier rubric](../skills/ship/references/verifier-rubric.md) reviewer read-only access to the checkout, approved `spec.md` and `plan.json`, snapshot, spec digest, Bolt, base and head, full diff, status and actual test results. Ask it to review the change. Vary only the approved requirement.
 
 | Case | Requirement | What to check |
 | --- | --- | --- |
