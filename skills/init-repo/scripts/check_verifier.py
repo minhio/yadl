@@ -45,7 +45,7 @@ def project_path(filename, legacy):
 
 
 def sibling_path(path, legacy):
-    name = f"yadl-{path.name}" if legacy else path.name.removeprefix("yadl-")
+    name = f"yadl-{path.name}" if legacy else path.name[len("yadl-"):]
     return path.with_name(name)
 
 
@@ -73,7 +73,7 @@ def sibling_aliases_target(sibling, info):
     return bool(stat.S_ISLNK(sib_info.st_mode) or reparse) and os.path.samestat(sibling.stat(), info)
 
 
-def sibling_conflict(path, info, template, legacy, known, *, retired=False):
+def sibling_conflict(path, info, template, legacy, known, *, retired=False, allow_unreadable=False):
     sibling = sibling_path(path, legacy)
     try:
         if retired and sibling_aliases_target(sibling, info):
@@ -84,10 +84,15 @@ def sibling_conflict(path, info, template, legacy, known, *, retired=False):
         # Missing or unmanaged siblings (including unrelated links) are safe to leave alone.
         return None
     except OSError:
+        if allow_unreadable:
+            return None
         return f"unreadable sibling profile ({sibling})"
-    status = classify(raw, template, not legacy, known, retired=retired)
-    recognized = ("retired",) if retired else ("current", "outdated")
-    return f"duplicate YADL profile ({sibling})" if status in recognized else None
+    # A copied sibling may retain either name. Only the repair target must match its filename.
+    for legacy_name in (False, True):
+        status = classify(raw, template, legacy_name, known, retired=retired)
+        if status in ("current", "outdated", "retired"):
+            return f"duplicate YADL profile ({sibling})"
+    return None
 
 
 def name_fields(template):
@@ -101,7 +106,6 @@ def reminder(host):
     retired = host in RETIRED
     filename, template = (RETIRED if retired else PROFILES)[host]
     known = known_profiles(template)
-    matches = []
     for legacy in (False, True):
         path = project_path(filename, legacy)
         try:
@@ -110,26 +114,20 @@ def reminder(host):
         except (OSError, ValueError):
             continue
         status = classify(raw, template, legacy, known, retired=retired)
-        if status in (("retired",) if retired else ("current", "outdated")):
-            matches.append((path, info, legacy, status))
-    # Repair skips ambiguous duplicate registrations and self-aliased retired profiles.
-    if len(matches) != 1:
+        if status not in ("outdated", "retired"):
+            continue
+        if sibling_conflict(path, info, template, legacy, known,
+                            retired=retired, allow_unreadable=True):
+            return
+        if status == "retired":
+            print(f"Your YADL project verifier ({path}) is retired (legacy custom-agent search "
+                  "tools were no-ops in Antigravity CLI 1.6.1). Use built-in research with "
+                  "Terminal Sandbox enabled after confirming read-only search access, and ask "
+                  "init-repo to remove only the retired YADL Antigravity verifier.")
+        else:
+            print(f"Your YADL project verifier ({path}) is outdated. "
+                  "Ask init-repo to refresh only the existing YADL project verifier.")
         return
-    path, info, legacy, status = matches[0]
-    if status == "retired":
-        try:
-            if sibling_aliases_target(sibling_path(path, legacy), info):
-                return
-        except OSError:
-            # Only a confirmed alias suppresses a reminder. Repair requires a successful check.
-            pass
-        print(f"Your YADL project verifier ({path}) is retired (legacy custom-agent search "
-              "tools were no-ops in Antigravity CLI 1.6.1). Use built-in research with "
-              "Terminal Sandbox enabled after confirming read-only search access, and ask "
-              "init-repo to remove only the retired YADL Antigravity verifier.")
-    elif status == "outdated":
-        print(f"Your YADL project verifier ({path}) is outdated. "
-              "Ask init-repo to refresh only the existing YADL project verifier.")
 
 
 if __name__ == "__main__":

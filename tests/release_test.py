@@ -93,6 +93,35 @@ class ReleaseTest(unittest.TestCase):
         subprocess.run(sync, cwd=self.repo, check=True)
         self.assertEqual(self.git("diff", "--name-only"), "")
 
+    def check_copied_profiles(self, command, reminder, profile, legacy, modern_bytes, legacy_bytes):
+        # Copying a profile to the other filename does not change its internal name.
+        for content, target, sibling, flags, other_flags in (
+            (modern_bytes, profile, legacy, [], ["--legacy"]),
+            (legacy_bytes, legacy, profile, ["--legacy"], []),
+        ):
+            with self.subTest(target=target.name):
+                target.write_bytes(content)
+                sibling.write_bytes(content)
+                preview = subprocess.check_output([*command, *flags], cwd=self.repo, text=True)
+                note = reminder()
+                applied = subprocess.run([*command, *flags, "--apply"], cwd=self.repo,
+                                         text=True, capture_output=True)
+                self.assertIn("duplicate YADL profile", preview)
+                self.assertEqual(note, "")
+                self.assertNotEqual(applied.returncode, 0)
+                self.assertIn("duplicate YADL profile", applied.stderr)
+                self.assertEqual(target.read_bytes(), content)
+                self.assertEqual(sibling.read_bytes(), content)
+
+                # A mismatched name alone never grants permission to change that file.
+                target.unlink()
+                self.assertEqual(reminder(), "")
+                result = subprocess.check_output([*command, *other_flags, "--apply"],
+                                                 cwd=self.repo, text=True)
+                self.assertIn("preserved", result)
+                self.assertEqual(sibling.read_bytes(), content)
+                sibling.unlink()
+
     def test_refresh_only_recognized_project_verifiers(self):
         self.copy_package()
         init = self.repo / "skills/init-repo"
@@ -152,6 +181,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(legacy.read_bytes(), expected.replace(b"\n", b"\r\n"))
         self.assertIn("current", run("--legacy", "--apply"))
         self.assertFalse(profile.exists())
+        self.check_copied_profiles(command, reminder, profile, legacy, previous, original)
 
     def test_refresh_skips_linked_directories(self):
         folder = self.repo / "other"
@@ -352,6 +382,7 @@ class ReleaseTest(unittest.TestCase):
 
         # Duplicate managed profiles (v0.0.1 legacy + v0.0.4 yadl-verifier) preserve both on default and --legacy.
         folder.mkdir(parents=True)
+        self.check_copied_profiles(command, reminder, profile, legacy, v004_profile, v001_legacy)
         legacy.write_bytes(v001_legacy)
         profile.write_bytes(v004_profile)
         self.assertEqual(reminder(), "")

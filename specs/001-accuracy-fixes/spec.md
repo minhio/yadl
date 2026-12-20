@@ -43,6 +43,6 @@ See `plan.json` beside this document for the revision, status, approvals and acc
 
 ## Handoff
 
-Phase `delivery`, revision `5`, Bolt `1` on `bugfix/001-accuracy-fixes` from `main` (`f6820b0`). AC-01 through AC-06 passed cumulative verification and independent review. No acceptance criteria remain. The receipt in [PR #4](https://github.com/minhio/yadl/pull/4) covers the approved snapshot before the archive move.
+Phase `verify`, revision `5`, Bolt `1` on `bugfix/001-accuracy-fixes` from `main` (`f6820b0`). The AC-04 follow-up covers identical copies at both filenames and Python 3.8 compatibility. Targeted checks passed. The previous receipt applies only to its original snapshot.
 
-Verify Linux, macOS and Windows CI on the delivery commit. After the owner confirms the merge, set the status in `plan.json` to `Shipped`. Cursor native marketplace discovery remains unverified.
+Run AC-01 through AC-06 and obtain a fresh independent review before archiving. Check the delivery diff, rerun the release gate and push to [PR #4](https://github.com/minhio/yadl/pull/4) after PASS. Verify CI and mark the spec shipped only after merge.
