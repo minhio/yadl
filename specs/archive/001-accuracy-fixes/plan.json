@@ -1,12 +1,12 @@
 {
   "schema": "yadl.plan.v1",
-  "revision": 3,
+  "revision": 4,
   "status": "Shipped (Pending Merge)",
   "approvals": [
     {
-      "revision": 3,
+      "revision": 4,
       "scope": "all",
-      "source": "User instruction to investigate and implement fixes for the three PR #4 independent review findings on the existing PR branch"
+      "source": "User approval to implement the revision 4 verifier conflict hardenings, sandbox contract alignment, and accepted external review refinements on PR #4"
     }
   ],
   "criteria": {
@@ -26,7 +26,7 @@
     },
     "AC-02": {
       "given": "Generate verifier profiles with scripts/sync.py and inspect root agents/, agents/claude/verifier.md, init-repo verifier templates and plugin manifests",
-      "expected": "Root agents/verifier.md and agy-verifier.template.md are absent so Antigravity loads skills only without a searchless verifier; agents/claude/verifier.md and claude-verifier.template.md list only Claude/Cursor frontmatter and tools; .claude-plugin and .cursor-plugin reference agents/claude",
+      "expected": "No Antigravity-discoverable agents/*.md or agents/*/agent.md files or agy-verifier.template.md exist so Antigravity loads skills only without a searchless verifier; agents/claude/verifier.md and claude-verifier.template.md list only Claude/Cursor frontmatter and tools; .claude-plugin and .cursor-plugin reference agents/claude",
       "method": "test",
       "procedure": [
         "python3",
@@ -41,7 +41,7 @@
     },
     "AC-03": {
       "given": "Inspect fallback reviewer and sandbox guidance in README.md, skills/init-repo/SKILL.md and skills/ship/references/review-brief.md",
-      "expected": "Guidance distinguishes observed Antigravity CLI 1.6.1 behavior from universal sandbox guarantees, routes Antigravity to built-in research with Terminal Sandbox required and confirmed read-only search access (or BLOCKED otherwise), and warns that Claude Explore omits CLAUDE.md and retains Bash/MCP under parent permissions",
+      "expected": "Guidance distinguishes observed Antigravity CLI 1.6.1 behavior from universal sandbox guarantees, permits shell-free custom verifiers only with confirmed read-only search and requires Terminal Sandbox plus confirmed read-only search access for built-in research (or BLOCKED otherwise), and warns that Claude Explore omits CLAUDE.md and retains Bash/MCP under parent permissions",
       "method": "test",
       "procedure": [
         "python3",
@@ -54,8 +54,8 @@
       "bolt": 1
     },
     "AC-04": {
-      "given": "Run check_verifier.py and refresh_verifier.py against linked or custom sibling files, duplicate managed registrations, and frozen historical v0.0.1/v0.0.4 Antigravity verifier fixtures across rubric updates",
-      "expected": "check_verifier.py skips linked sibling files without aborting and suppresses automatic-removal reminders on duplicate managed profiles; refresh_verifier.py preserves duplicate managed profiles with a conflict error while removing single retired Antigravity profiles across default and --legacy paths independently of future rubric changes",
+      "given": "Run check_verifier.py and refresh_verifier.py against custom, unreadable, self-aliased and unrelated linked siblings, duplicate managed registrations, and frozen historical v0.0.1/v0.0.4 Antigravity verifier fixtures across rubric updates",
+      "expected": "check_verifier.py stays permissive on unreadable and unrelated linked siblings while suppressing automatic-removal reminders on duplicate managed profiles and sibling symlink aliases; refresh_verifier.py preserves duplicate managed profiles, unreadable regular siblings and self-aliased symlinks with conflict errors while retiring single Antigravity profiles across default and --legacy paths independently of future rubric changes",
       "method": "test",
       "procedure": [
         "python3",

@@ -53,6 +53,7 @@ class WorkflowTest(unittest.TestCase):
         readme = (ROOT / "README.md").read_text()
         init_skill = (INIT / "SKILL.md").read_text()
         for doc in (review_brief, readme, init_skill):
+            self.assertIn("run_command", doc)
             self.assertIn("research", doc)
             self.assertIn("--sandbox", doc)
             self.assertIn("read-only", doc)

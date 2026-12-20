@@ -204,9 +204,11 @@ class PackageIntegrityTest(unittest.TestCase):
             )
 
     def test_verifier_agent_readonly_frontmatter(self):
-        self.assertFalse(
-            (ROOT / "agents" / "verifier.md").exists(),
-            "Root agents/verifier.md must not exist so Antigravity does not load a searchless read_file-only verifier",
+        agy_discovered = sorted([*(ROOT / "agents").glob("*.md"), *(ROOT / "agents").glob("*/agent.md")])
+        self.assertEqual(
+            agy_discovered,
+            [],
+            f"Antigravity must discover zero bundled agents (found {[str(p.relative_to(ROOT)) for p in agy_discovered]})",
         )
         self.assertFalse(
             (ROOT / "skills" / "init-repo" / "resources" / "agy-verifier.template.md").exists(),

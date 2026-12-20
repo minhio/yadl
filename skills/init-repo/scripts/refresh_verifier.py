@@ -10,7 +10,7 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 from check_verifier import (PROFILES, RESOURCES, RETIRED, classify, digest, known_profiles,
-                            managed_sibling, name_fields, profile_stat, project_path)
+                            name_fields, profile_stat, project_path, sibling_conflict)
 
 
 def retire(path, template, apply, legacy=False):
@@ -23,11 +23,11 @@ def retire(path, template, apply, legacy=False):
     status = classify(original, template, legacy, known, retired=True)
     if status != "retired":
         return status
-    sibling = managed_sibling(path, template, legacy, known, retired=True)
-    if sibling is not None:
+    conflict = sibling_conflict(path, info, template, legacy, known, retired=True)
+    if conflict is not None:
         if apply:
-            raise ValueError(f"duplicate YADL profile at {sibling}")
-        return f"duplicate YADL profile ({sibling}), preserved"
+            raise ValueError(conflict)
+        return f"{conflict}, preserved"
     if not apply:
         return status
     if not info.st_mode & stat.S_IWUSR:
@@ -35,7 +35,7 @@ def retire(path, template, apply, legacy=False):
     current = profile_stat(path)
     if (not os.path.samestat(current, info) or current.st_mode != info.st_mode
             or path.read_bytes() != original
-            or managed_sibling(path, template, legacy, known, retired=True) is not None):
+            or sibling_conflict(path, current, template, legacy, known, retired=True) is not None):
         raise ValueError("profile changed during repair")
     path.unlink()
     return "removed retired profile"
@@ -53,11 +53,11 @@ def refresh(path, template, apply, legacy=False):
         raise ValueError("bundled template differs from the release record")
     status = classify(original, template, legacy, known)
     if status in ("current", "outdated"):
-        sibling = managed_sibling(path, template, legacy, known)
-        if sibling is not None:
+        conflict = sibling_conflict(path, info, template, legacy, known)
+        if conflict is not None:
             if apply:
-                raise ValueError(f"duplicate YADL profile at {sibling}")
-            return f"duplicate YADL profile ({sibling}), preserved"
+                raise ValueError(conflict)
+            return f"{conflict}, preserved"
     if not apply or status != "outdated":
         return status
     if legacy and template != "opencode-verifier.template.md":
@@ -77,7 +77,7 @@ def refresh(path, template, apply, legacy=False):
         current = profile_stat(path)
         if (not os.path.samestat(current, info) or current.st_mode != info.st_mode
                 or path.read_bytes() != original
-                or managed_sibling(path, template, legacy, known) is not None):
+                or sibling_conflict(path, current, template, legacy, known) is not None):
             raise ValueError("profile changed during repair")
         os.replace(temp, path)
     finally:

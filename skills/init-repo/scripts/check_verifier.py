@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import stat
 
@@ -66,16 +67,39 @@ def classify(original, template, legacy, known, *, retired=False):
     return "custom or unknown, preserved"
 
 
-def managed_sibling(path, template, legacy, known, *, retired=False):
+def sibling_aliases_target(path, info, legacy):
+    sibling = sibling_path(path, legacy)
+    try:
+        sib_info = sibling.lstat()
+    except OSError:
+        return None
+    reparse = getattr(sib_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    if not (stat.S_ISLNK(sib_info.st_mode) or reparse):
+        return None
+    try:
+        target_info = sibling.stat()
+    except OSError:
+        return None
+    return sibling if os.path.samestat(target_info, info) else None
+
+
+def sibling_conflict(path, info, template, legacy, known, *, retired=False):
+    if retired and sibling_aliases_target(path, info, legacy) is not None:
+        return f"linked sibling alias ({sibling_path(path, legacy)})"
     sibling = sibling_path(path, legacy)
     try:
         profile_stat(sibling)
-        raw = sibling.read_bytes()
     except (OSError, ValueError):
         return None
+    try:
+        raw = sibling.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return f"unreadable sibling profile ({sibling})"
     status = classify(raw, template, not legacy, known, retired=retired)
     recognized = ("retired",) if retired else ("current", "outdated")
-    return sibling if status in recognized else None
+    return f"duplicate YADL profile ({sibling})" if status in recognized else None
 
 
 def name_fields(template):
@@ -93,17 +117,19 @@ def reminder(host):
     for legacy in (False, True):
         path = project_path(filename, legacy)
         try:
-            profile_stat(path)
+            info = profile_stat(path)
             raw = path.read_bytes()
         except (OSError, ValueError):
             continue
         status = classify(raw, template, legacy, known, retired=retired)
         if status in (("retired",) if retired else ("current", "outdated")):
-            matches.append((path, status))
-    # Repair skips ambiguous duplicate registrations.
+            matches.append((path, info, legacy, status))
+    # Repair skips ambiguous duplicate registrations and self-aliased retired profiles.
     if len(matches) != 1:
         return
-    path, status = matches[0]
+    path, info, legacy, status = matches[0]
+    if retired and sibling_aliases_target(path, info, legacy) is not None:
+        return
     if status == "retired":
         print(f"Your YADL project verifier ({path}) is retired (legacy custom-agent search "
               "tools were no-ops in Antigravity CLI 1.6.1). Use built-in research with "

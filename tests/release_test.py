@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -267,6 +268,75 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(profile.read_bytes(), v004_profile)
             self.assertEqual(legacy.read_bytes(), v001_legacy)
 
+        # Unreadable regular sibling blocks retirement on both default and --legacy while keeping reminders permissive.
+        legacy.write_bytes(v001_legacy)
+        profile.write_bytes(v004_profile)
+        sys.path.insert(0, str(init / "scripts"))
+        try:
+            import refresh_verifier as rv
+            orig_read = Path.read_bytes
+
+            def deny_legacy(self_path):
+                if self_path.name == "verifier.md":
+                    raise PermissionError("unreadable sibling")
+                return orig_read(self_path)
+
+            def deny_profile(self_path):
+                if self_path.name == "yadl-verifier.md":
+                    raise PermissionError("unreadable sibling")
+                return orig_read(self_path)
+
+            old_cwd = Path.cwd()
+            os.chdir(self.repo)
+            try:
+                with mock.patch.object(Path, "read_bytes", deny_legacy):
+                    self.assertIn("unreadable sibling profile", rv.retire(Path(".agents/agents/yadl-verifier.md"),
+                                                                          "agy-verifier.template.md", False, False))
+                    with self.assertRaisesRegex(ValueError, "unreadable sibling profile"):
+                        rv.retire(Path(".agents/agents/yadl-verifier.md"), "agy-verifier.template.md", True, False)
+                with mock.patch.object(Path, "read_bytes", deny_profile):
+                    self.assertIn("unreadable sibling profile", rv.retire(Path(".agents/agents/verifier.md"),
+                                                                          "agy-verifier.template.md", False, True))
+                    with self.assertRaisesRegex(ValueError, "unreadable sibling profile"):
+                        rv.retire(Path(".agents/agents/verifier.md"), "agy-verifier.template.md", True, True)
+            finally:
+                os.chdir(old_cwd)
+        finally:
+            sys.path.pop(0)
+            sys.modules.pop("refresh_verifier", None)
+            sys.modules.pop("check_verifier", None)
+
+        legacy.chmod(0)
+        try:
+            try:
+                legacy.read_bytes()
+                chmod_denies_read = False
+            except PermissionError:
+                chmod_denies_read = True
+            if chmod_denies_read:
+                self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
+                self.assertIn("unreadable sibling profile", run())
+                res = run_raw("--apply")
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("unreadable sibling profile", res.stderr)
+                self.assertTrue(profile.exists())
+                self.assertTrue(legacy.exists())
+        finally:
+            legacy.chmod(0o600)
+
+        if chmod_denies_read:
+            profile.chmod(0)
+            try:
+                self.assertIn(str(Path(".agents/agents/verifier.md")), reminder())
+                self.assertIn("unreadable sibling profile", run("--legacy"))
+                res = run_raw("--legacy", "--apply")
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("unreadable sibling profile", res.stderr)
+                self.assertTrue(profile.exists())
+                self.assertTrue(legacy.exists())
+            finally:
+                profile.chmod(0o600)
+
         # Custom sibling preserved on default retirement.
         custom_legacy = b"---\nname: verifier\ndescription: Custom\ntools:\n  - read_file\n---\n# Custom\n"
         legacy.write_bytes(custom_legacy)
@@ -325,6 +395,7 @@ class ReleaseTest(unittest.TestCase):
         except OSError:
             pass
         else:
+            # Unrelated external symlinks allow retirement on both default and --legacy paths.
             profile.write_bytes(v004_profile)
             self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
             self.assertIn("removed retired profile", run("--apply"))
@@ -339,6 +410,43 @@ class ReleaseTest(unittest.TestCase):
             self.assertFalse(legacy.exists())
             self.assertTrue(profile.is_symlink())
             profile.unlink()
+
+            # Sibling symlinks targeting the retirement candidate (direct or chained) preserve both without dangling.
+            profile.write_bytes(v004_profile)
+            legacy.symlink_to("yadl-verifier.md")
+            self.assertEqual(reminder(), "")
+            self.assertIn("linked sibling alias", run())
+            res = run_raw("--apply")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("linked sibling alias", res.stderr)
+            self.assertTrue(profile.exists())
+            self.assertTrue(legacy.is_symlink() and legacy.exists())
+            legacy.unlink()
+
+            hop = folder / "hop.md"
+            hop.symlink_to("yadl-verifier.md")
+            legacy.symlink_to("hop.md")
+            self.assertEqual(reminder(), "")
+            res = run_raw("--apply")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("linked sibling alias", res.stderr)
+            self.assertTrue(profile.exists())
+            self.assertTrue(legacy.is_symlink() and legacy.exists())
+            legacy.unlink()
+            hop.unlink()
+            profile.unlink()
+
+            legacy.write_bytes(v001_legacy)
+            profile.symlink_to("verifier.md")
+            self.assertEqual(reminder(), "")
+            self.assertIn("linked sibling alias", run("--legacy"))
+            res = run_raw("--legacy", "--apply")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("linked sibling alias", res.stderr)
+            self.assertTrue(legacy.exists())
+            self.assertTrue(profile.is_symlink() and profile.exists())
+            profile.unlink()
+            legacy.unlink()
 
 
 if __name__ == "__main__":
