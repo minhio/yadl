@@ -30,4 +30,4 @@ Publish the regenerated manifests with version 0.0.6 after review. No new settin
 
 ## Handoff
 
-Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. Recheck all five criteria and obtain a fresh independent review before archiving this repair.
+Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. All five criteria passed fresh cumulative verification and independent review for revision 3 at `ff575af`. The receipt covers that commit before archival.
