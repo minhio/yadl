@@ -321,15 +321,32 @@ class VerifyPlanTest(unittest.TestCase):
 
     def test_commit_snapshot_requires_clean_current_head(self):
         head = self.init_repo()
+        upper = self.invoke("--bolt", "2", snapshot=head.upper())
+        self.assertEqual(json.loads(upper.stdout)["snapshot"], head)
         self.complete(self.invoke("--bolt", "2", snapshot=head))
         args = ["--bolt", "2", "--evidence", self.evidence]
         self.invoke(*args, snapshot=head)
+        sub = self.repo / "sub"
+        sub.mkdir()
+        (sub / "marker.py").write_text('from pathlib import Path\nPath("ran").touch()\n')
+        self.set_command([PYTHON, "marker.py"])
+        sub_head = self.git("add", ".") or self.git("commit", "-qm", "Add subdir fixture") or self.git("rev-parse", "HEAD")
+        sub_run = subprocess.run(
+            [sys.executable, self.runner, self.spec, sub_head, "--bolt", "1",
+             "--run", json.dumps([PYTHON, "marker.py"])],
+            cwd=sub, env=self.env, capture_output=True, text=True, timeout=30,
+        )
+        self.assertNotEqual(sub_run.returncode, 0)
+        self.assertIn("Run from the repository root", sub_run.stderr)
+        self.assertFalse((sub / "ran").exists())
+        self.assertFalse((self.repo / "ran").exists())
+        self.complete(self.invoke("--bolt", "2", snapshot=sub_head))
         self.spec.write_text(EXAMPLE + "\n")
-        self.assertIn("clean checkout", self.invoke(*args, snapshot=head, success=False).stderr)
+        self.assertIn("clean checkout", self.invoke(*args, snapshot=sub_head, success=False).stderr)
         self.git("add", "spec.md")
-        self.assertIn("clean checkout", self.invoke(*args, snapshot=head, success=False).stderr)
+        self.assertIn("clean checkout", self.invoke(*args, snapshot=sub_head, success=False).stderr)
         self.git("commit", "-qm", "Changed after review")
-        self.assertIn("current HEAD", self.invoke(*args, snapshot=head, success=False).stderr)
+        self.assertIn("current HEAD", self.invoke(*args, snapshot=sub_head, success=False).stderr)
         (self.repo / "new.txt").touch()
         self.invoke(snapshot=self.git("rev-parse", "HEAD"), success=False)
 

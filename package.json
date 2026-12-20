@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "type": "module",
   "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
   "author": {

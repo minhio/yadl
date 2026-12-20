@@ -29,7 +29,7 @@ Track progress by AC. Seek renewed approval before material changes to scope, da
 
 Update affected project guidance, configuration examples, rollout steps and required ADRs. Mark only tested Bolts complete. Prepare a complete snapshot including new files. Commit scoped changes only when authorized. For local delivery preserve the working diff and new contents. Identify unrelated work separately.
 
-Run the full gate, applicable [browser checks](./references/browser-qa.md) and every selected acceptance check on that snapshot. Supply each distinct approved argument array as JSON to `--run`. Perform `qa` steps separately. Collect [independent evidence](./references/run-plan.md#record-independent-evidence) and validate with `--evidence`. Missing, failed, skipped or conflicting checks stop delivery. After repairs repeat affected checks and the gate and refresh evidence.
+Run the full gate, applicable [browser checks](./references/browser-qa.md) and every selected acceptance check on that snapshot. When shipping the final Bolt that completes a multi-Bolt plan, omit `--bolt` so verification and independent review cover all Bolts cumulatively before archiving. Supply each distinct approved argument array as JSON to `--run`. Perform `qa` steps separately. Collect [independent evidence](./references/run-plan.md#record-independent-evidence) and validate with `--evidence`. Missing, failed, skipped or conflicting checks stop delivery. After repairs repeat affected checks and the gate and refresh evidence.
 
 ## 4. Review
 

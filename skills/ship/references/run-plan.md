@@ -41,7 +41,7 @@ Use `all` for whole-revision approval or one `bolt N` entry per approved Bolt wi
 
 From the project root, set `runner` to the installed `verify_plan.py` path and `spec` to the `spec.md` path. Without Python or file access, independently check the same fields, commands, evidence and receipt using native tools. Record limitations and stop if any check is impossible.
 
-For a preview without approval, execution or evidence, use `--draft` alone. Otherwise pass the independently confirmed `--revision` throughout. Include `--bolt N` only for partial delivery.
+For a preview without approval, execution or evidence, use `--draft` alone. Otherwise pass the independently confirmed `--revision` throughout. Include `--bolt N` only for partial delivery; when shipping the final Bolt that completes all slices, omit `--bolt` for cumulative verification and review.
 
 ```sh
 python3 "$runner" "$spec" --revision 2 --bolt 1

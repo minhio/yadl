@@ -73,7 +73,7 @@ The CLI installs skills only. For reviewer setup, ask [`init-repo` to initialize
 
 | Harness | Skills CLI target | Project verifier via `init-repo` | Read-only fallback | Optional native install |
 | --- | --- | --- | --- | --- |
-| Google Antigravity | `antigravity` | Yes | Restricted reader | Plugin with verifier |
+| Google Antigravity | `antigravity` | No | Built-in `research` (sandboxed) | Plugin, skills only |
 | Claude Code | `claude-code` | Yes | Claude Explore | Plugin with verifier |
 | OpenAI Codex | `codex` | Yes | Separate Codex CLI session | Marketplace, skills only |
 | Cursor | `cursor` | Yes | Restricted reader | Plugin with verifier, discovery unverified |
@@ -81,7 +81,7 @@ The CLI installs skills only. For reviewer setup, ask [`init-repo` to initialize
 | OpenCode 2.x | `opencode` | Yes | `@explore` | — |
 | GitHub Copilot | `github-copilot` | Yes | Restricted reader | — |
 
-For example, with global Copilot skills, `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/yadl-verifier.agent.md` without copying skills into the repository. Pi uses a separate session directly. You can skip profile setup, but `ship` still requires [independent review](#reviewer-permissions).
+For example, with global Copilot skills, `init-repo` can add the [verifier profile](./skills/init-repo/resources/copilot-verifier.agent.template.md) at `.github/agents/yadl-verifier.agent.md` without copying skills into the repository. By default, Antigravity uses its built-in `research` subagent (requiring Terminal Sandbox and confirmed read-only search access) and Pi uses a separate session directly. You can skip profile setup, but `ship` still requires [independent review](#reviewer-permissions).
 
 If the Codex sandbox blocks creation of `.codex/agents/yadl-verifier.toml`, `init-repo` reports registration as pending. You can keep using the skills and use a separate read-only reviewer for `ship`.
 
@@ -99,7 +99,7 @@ npx skills update -g --source minhio/yadl
 npx skills update -p --source minhio/yadl
 ```
 
-For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. After approval, `ship` checks the active harness’s project verifier when Python 3 is available. If it recognizes an outdated YADL copy, it reminds you in chat and continues without editing the profile.
+For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. After approval, `ship` checks the active harness’s project verifier when Python 3 is available. If it recognizes an outdated or retired YADL copy, it reminds you in chat and continues without editing the profile.
 
 To refresh the verifier, start a fresh session in the affected project and ask the updated skill to do it.
 
@@ -107,7 +107,7 @@ To refresh the verifier, start a fresh session in the affected project and ask t
 Use init-repo to refresh only the existing YADL project verifier.
 ```
 
-Repair uses Python 3 to update unchanged YADL profiles in place. It preserves customizations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and projects using only the fallback need no profile refresh.
+Repair uses Python 3 to update unchanged YADL profiles in place (and remove single retired YADL Antigravity profiles, whose legacy search tools were observed to be no-ops in Antigravity CLI 1.6.1). It preserves customizations, skips duplicate registrations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and fresh Antigravity setups using only the fallback need no profile refresh.
 
 ### Optional native installs
 
@@ -273,7 +273,8 @@ Keep the **Pre-Merge & Production Rollout Checklist** and any subsequent archive
 
 **Both follow the same review requirements.** Each must start in a fresh context, read the full diff and evidence, search unchanged files and open callers without being able to edit the checkout. Both must return a Verifier Receipt for the same snapshot. A profile alone cannot guarantee these permissions.
 
-- Antigravity, Claude Code and Copilot profiles request read and search tools.
+- Claude Code and Copilot profiles request read and search tools. Claude Explore omits `CLAUDE.md` at startup and retains `Bash` and MCP tools under parent session permissions, so confirm non-mutating access before using it as a fallback.
+- In Antigravity CLI 1.6.1 runtime checks, custom-agent `grep_search`, `find_by_name` and `list_dir` were deprecated no-ops (leaving custom Markdown agents with `read_file` only), so YADL retires its dedicated Antigravity profile. Unless a project configures a shell-free (`no run_command`) custom verifier with confirmed read-only search (such as `read_file` plus a strictly read-only search MCP tool), `ship` routes Antigravity reviews to the built-in `research` subagent. Because `research` includes shell access and [Antigravity's sandbox documentation](https://antigravity.google/docs/sandbox/) describes ordinary sandboxed workspace mounts as writable (even though CLI 1.6.1 demoted `research` to read-only mounts), `ship` requires Terminal Sandbox (`--sandbox` or Sandbox Mode) for `research` and confirms effective read-only workspace access and working repository search before reviewing—otherwise it stops with **BLOCKED**.
 - The OpenCode profile denies shell access and edits. [Explore](https://opencode.ai/docs/agents/) is an alternative reader.
 - The Codex role disables shell access and permission requests, but [inherits the parent sandbox](https://developers.openai.com/codex/subagents/). For separate isolation, use `codex exec -s read-only`.
 

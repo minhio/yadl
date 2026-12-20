@@ -1,7 +1,7 @@
 {
   "name": "yadl",
   "displayName": "YADL",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
   "author": {
     "name": "Minh Nguyen",
@@ -9,5 +9,8 @@
   },
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
-  "license": "MIT"
+  "license": "MIT",
+  "agents": [
+    "./agents/claude/verifier.md"
+  ]
 }

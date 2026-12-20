@@ -51,16 +51,17 @@ def generated_files():
 
 def verifier_profiles():
     rubric = read(ROOT / "skills/ship/references/verifier-rubric.md")
-    for path in (ROOT / "agents/verifier.md", RES / "copilot-verifier.agent.template.md",
-                 RES / "opencode-verifier.template.md"):
+    templates = {
+        ROOT / "agents/claude/verifier.md": RES / "claude-verifier.template.md",
+        RES / "copilot-verifier.agent.template.md": None,
+        RES / "opencode-verifier.template.md": None,
+    }
+    for path, project_template in templates.items():
         header, _ = read(path).split("\n---\n", 1)
-        profile = header + "\n---\n\n" + rubric
-        yield path, profile
-        if path.name == "verifier.md":
-            header = header.replace("name: verifier\n", "name: yadl-verifier\n", 1)
-            yield RES / "claude-verifier.template.md", header + "\n---\n\n" + rubric
-            native = header.split("\ntools:\n")[0] + "\ntools:\n  - read_file\n  - grep_search\n  - find_by_name\n  - list_dir"
-            yield RES / "agy-verifier.template.md", native + "\n---\n\n" + rubric
+        yield path, header + "\n---\n\n" + rubric
+        if project_template is not None:
+            project_header = header.replace("name: verifier\n", "name: yadl-verifier\n", 1)
+            yield project_template, project_header + "\n---\n\n" + rubric
     toml = RES / "codex-verifier.template.toml"
     header, _, settings = read(toml).split('"""')
     yield toml, header + '"""\n' + rubric.replace("\\", "\\\\").replace('"', '\\"') + '"""' + settings

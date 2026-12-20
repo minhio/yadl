@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"
@@ -11,5 +11,5 @@
   "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
   "logo": "assets/logo.svg",
   "skills": "./skills/",
-  "agents": "./agents/"
+  "agents": "./agents/claude/"
 }

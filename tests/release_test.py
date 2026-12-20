@@ -1,10 +1,16 @@
 """Regression tests against disposable Git histories and generated files."""
+import contextlib
+from functools import partial
+import hashlib
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -87,6 +93,35 @@ class ReleaseTest(unittest.TestCase):
         subprocess.run(sync, cwd=self.repo, check=True)
         self.assertEqual(self.git("diff", "--name-only"), "")
 
+    def check_copied_profiles(self, command, reminder, profile, legacy, modern_bytes, legacy_bytes):
+        # Copying a profile to the other filename does not change its internal name.
+        for content, target, sibling, flags, other_flags in (
+            (modern_bytes, profile, legacy, [], ["--legacy"]),
+            (legacy_bytes, legacy, profile, ["--legacy"], []),
+        ):
+            with self.subTest(target=target.name):
+                target.write_bytes(content)
+                sibling.write_bytes(content)
+                preview = subprocess.check_output([*command, *flags], cwd=self.repo, text=True)
+                note = reminder()
+                applied = subprocess.run([*command, *flags, "--apply"], cwd=self.repo,
+                                         text=True, capture_output=True)
+                self.assertIn("duplicate YADL profile", preview)
+                self.assertEqual(note, "")
+                self.assertNotEqual(applied.returncode, 0)
+                self.assertIn("duplicate YADL profile", applied.stderr)
+                self.assertEqual(target.read_bytes(), content)
+                self.assertEqual(sibling.read_bytes(), content)
+
+                # A mismatched name alone never grants permission to change that file.
+                target.unlink()
+                self.assertEqual(reminder(), "")
+                result = subprocess.check_output([*command, *other_flags, "--apply"],
+                                                 cwd=self.repo, text=True)
+                self.assertIn("preserved", result)
+                self.assertEqual(sibling.read_bytes(), content)
+                sibling.unlink()
+
     def test_refresh_only_recognized_project_verifiers(self):
         self.copy_package()
         init = self.repo / "skills/init-repo"
@@ -135,6 +170,10 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("outdated", reminder())
         profile.write_bytes(previous)
         self.assertEqual(reminder(), "")  # Two managed profiles need manual resolution.
+        duplicate = subprocess.run([*command, "--apply"], cwd=self.repo, text=True, capture_output=True)
+        self.assertNotEqual(duplicate.returncode, 0)
+        self.assertIn("duplicate YADL profile", duplicate.stderr)
+        self.assertEqual(profile.read_bytes(), previous)
         profile.unlink()
         self.assertIn("refreshed", run("--legacy", "--apply"))
         self.assertEqual(reminder(), "")
@@ -142,6 +181,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(legacy.read_bytes(), expected.replace(b"\n", b"\r\n"))
         self.assertIn("current", run("--legacy", "--apply"))
         self.assertFalse(profile.exists())
+        self.check_copied_profiles(command, reminder, profile, legacy, previous, original)
 
     def test_refresh_skips_linked_directories(self):
         folder = self.repo / "other"
@@ -156,6 +196,384 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("linked path", result.stderr)
         self.assertEqual(list(folder.iterdir()), [])
+
+    def test_reminder_ignores_linked_sibling_verifier(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        history = json.loads((init / "resources/verifier-history.json").read_text(encoding="utf-8"))
+        for digests in history.values():
+            self.assertGreaterEqual(len(digests), 2)
+        template = init / "resources/claude-verifier.template.md"
+        previous = template.read_bytes()
+        rubric = self.repo / "skills/ship/references/verifier-rubric.md"
+        rubric.write_text(rubric.read_text() + "\nAdditional review check.\n")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+
+        folder = self.repo / ".claude/agents"
+        folder.mkdir(parents=True)
+        profile = folder / "yadl-verifier.md"
+        legacy = folder / "verifier.md"
+        external = self.repo / "custom-verifier.md"
+        external.write_text("custom reviewer\n")
+
+        def reminder():
+            script = self.repo / "skills/ship/scripts/check_verifier.py"
+            return subprocess.check_output([sys.executable, script, "claude-code"], cwd=self.repo, text=True)
+
+        profile.write_bytes(previous)
+        os.link(external, legacy)
+        self.assertIn(str(Path(".claude/agents/yadl-verifier.md")), reminder())
+        legacy.unlink()
+
+        try:
+            legacy.symlink_to(external)
+        except OSError:
+            pass
+        else:
+            self.assertIn(str(Path(".claude/agents/yadl-verifier.md")), reminder())
+            legacy.unlink()
+
+        profile.unlink()
+        os.link(external, profile)
+        legacy.write_bytes(previous.replace(b"name: yadl-verifier", b"name: verifier"))
+        self.assertIn(str(Path(".claude/agents/verifier.md")), reminder())
+
+    def prepare_repairs(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        previous = (init / "resources/claude-verifier.template.md").read_bytes()
+        rubric = self.repo / "skills/ship/references/verifier-rubric.md"
+        with rubric.open("a", encoding="utf-8") as stream:
+            stream.write("\nAdditional review check.\n")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+        fixture = json.loads((ROOT / "tests/fixtures/retired_antigravity_verifiers.json").read_text(encoding="utf-8"))
+        retired = (fixture["frontmatter"].format(name="verifier") + fixture["rubrics"]["v0.0.4"]).encode()
+
+        self.enterContext(contextlib.chdir(self.repo))
+        self.enterContext(mock.patch.object(sys, "path", [str(init / "scripts"), *sys.path]))
+        self.enterContext(mock.patch.dict(sys.modules))
+        import check_verifier as check
+        import refresh_verifier as repair
+
+        self.reminder = check.reminder
+        self.repairs = {}
+        for host, action, legacy, content in (
+            ("antigravity", repair.retire, True, retired),
+            ("claude-code", repair.refresh, False, previous),
+        ):
+            filename, template = (check.RETIRED | check.PROFILES)[host]
+            path = check.project_path(filename, legacy)
+            path.parent.mkdir(parents=True)
+            path.write_bytes(content)
+            sibling = check.sibling_path(path, legacy)
+            self.repairs[host] = path, sibling, partial(action, path, template, legacy=legacy)
+
+    def test_sibling_metadata_failure_blocks_repair_but_allows_reminder(self):
+        self.prepare_repairs()
+        lstat = Path.lstat
+        for host, (path, sibling, repair) in self.repairs.items():
+            with self.subTest(host=host):
+                original = path.read_bytes()
+                sibling.write_bytes(b"custom reviewer")
+
+                def deny_metadata(file):
+                    if file == sibling:
+                        raise PermissionError("cannot inspect sibling")
+                    return lstat(file)
+
+                with mock.patch.object(Path, "lstat", deny_metadata), mock.patch("builtins.print") as note:
+                    self.reminder(host)
+                    note.assert_called_once()
+                    self.assertIn("unreadable sibling", repair(apply=False))
+                    with self.assertRaisesRegex(ValueError, "unreadable sibling"):
+                        repair(apply=True)
+                self.assertEqual(path.read_bytes(), original)
+
+    def test_unresolved_sibling_alias_blocks_retirement(self):
+        self.prepare_repairs()
+        path, sibling, retire = self.repairs["antigravity"]
+        try:
+            sibling.symlink_to(path.name)
+        except OSError as error:
+            self.skipTest(f"Symlinks unavailable: {error}")
+        stat = Path.stat
+
+        def deny_resolution(file, **kwargs):
+            if file == sibling and kwargs.get("follow_symlinks", True):
+                raise PermissionError("cannot resolve link")
+            return stat(file, **kwargs)
+
+        with mock.patch.object(Path, "stat", deny_resolution), mock.patch("builtins.print") as note:
+            self.reminder("antigravity")
+            note.assert_called_once()
+            with self.assertRaisesRegex(ValueError, "unreadable sibling"):
+                retire(apply=True)
+        self.assertTrue(sibling.samefile(path))
+
+    def test_edit_during_final_sibling_read_survives_repair(self):
+        self.prepare_repairs()
+        read_bytes = Path.read_bytes
+        for host, (path, sibling, repair) in self.repairs.items():
+            with self.subTest(host=host):
+                sibling.write_bytes(b"custom reviewer")
+                reads = 0
+
+                def edit_during_read(file):
+                    nonlocal reads
+                    if file == sibling:
+                        reads += 1
+                        if reads == 2:
+                            path.write_bytes(b"local edit")
+                    return read_bytes(file)
+
+                with mock.patch.object(Path, "read_bytes", edit_during_read):
+                    with self.assertRaisesRegex(ValueError, "profile changed during repair"):
+                        repair(apply=True)
+                self.assertEqual(path.read_bytes(), b"local edit")
+                self.assertEqual(set(path.parent.iterdir()), {path, sibling})
+
+    def test_retire_recognized_antigravity_verifiers(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        fixture = json.loads((ROOT / "tests/fixtures/retired_antigravity_verifiers.json").read_text(encoding="utf-8"))
+        frontmatter = fixture["frontmatter"]
+        rubrics = fixture["rubrics"]
+        v001_legacy = (frontmatter.format(name="verifier") + rubrics["v0.0.1"]).encode("utf-8")
+        v004_profile = (frontmatter.format(name="yadl-verifier") + rubrics["v0.0.4"]).encode("utf-8")
+        v004_legacy = (frontmatter.format(name="verifier") + rubrics["v0.0.4"]).encode("utf-8")
+        expected_digests = [
+            hashlib.sha256((frontmatter.format(name="yadl-verifier") + rubrics[ver]).encode("utf-8")).hexdigest()
+            for ver in ("v0.0.1", "v0.0.4")
+        ]
+        history_path = init / "resources/verifier-history.json"
+        self.assertEqual(
+            json.loads(history_path.read_text(encoding="utf-8"))["agy-verifier.template.md"],
+            expected_digests,
+        )
+
+        # Future rubric updates + sync must preserve frozen historical Antigravity fingerprints.
+        rubric = self.repo / "skills/ship/references/verifier-rubric.md"
+        rubric.write_text(rubric.read_text(encoding="utf-8") + "\nFuture review requirement.\n", encoding="utf-8")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+        for synced_history in (history_path, self.repo / "skills/ship/resources/verifier-history.json"):
+            self.assertEqual(
+                json.loads(synced_history.read_text(encoding="utf-8"))["agy-verifier.template.md"],
+                expected_digests,
+            )
+
+        command = [sys.executable, init / "scripts/refresh_verifier.py", "antigravity"]
+
+        def run(*flags):
+            return subprocess.check_output([*command, *flags], cwd=self.repo, text=True)
+
+        def run_raw(*flags):
+            return subprocess.run([*command, *flags], cwd=self.repo, text=True, capture_output=True)
+
+        def reminder():
+            script = self.repo / "skills/ship/scripts/check_verifier.py"
+            return subprocess.check_output([sys.executable, script, "antigravity"], cwd=self.repo, text=True)
+
+        folder = self.repo / ".agents/agents"
+        profile = folder / "yadl-verifier.md"
+        legacy = folder / "verifier.md"
+        self.assertIn("missing", run("--apply"))
+        self.assertEqual(reminder(), "")
+        self.assertFalse(folder.exists())
+
+        # Duplicate managed profiles (v0.0.1 legacy + v0.0.4 yadl-verifier) preserve both on default and --legacy.
+        folder.mkdir(parents=True)
+        self.check_copied_profiles(command, reminder, profile, legacy, v004_profile, v001_legacy)
+        legacy.write_bytes(v001_legacy)
+        profile.write_bytes(v004_profile)
+        self.assertEqual(reminder(), "")
+        self.assertIn("duplicate YADL profile", run())
+        self.assertIn("duplicate YADL profile", run("--legacy"))
+        for flags in (("--apply",), ("--legacy", "--apply")):
+            res = run_raw(*flags)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("duplicate YADL profile", res.stderr)
+            self.assertEqual(profile.read_bytes(), v004_profile)
+            self.assertEqual(legacy.read_bytes(), v001_legacy)
+
+        # Unreadable regular sibling blocks retirement on both default and --legacy while keeping reminders permissive.
+        legacy.write_bytes(v001_legacy)
+        profile.write_bytes(v004_profile)
+        sys.path.insert(0, str(init / "scripts"))
+        try:
+            import refresh_verifier as rv
+            orig_read = Path.read_bytes
+
+            def deny_legacy(self_path):
+                if self_path.name == "verifier.md":
+                    raise PermissionError("unreadable sibling")
+                return orig_read(self_path)
+
+            def deny_profile(self_path):
+                if self_path.name == "yadl-verifier.md":
+                    raise PermissionError("unreadable sibling")
+                return orig_read(self_path)
+
+            old_cwd = Path.cwd()
+            os.chdir(self.repo)
+            try:
+                with mock.patch.object(Path, "read_bytes", deny_legacy):
+                    self.assertIn("unreadable sibling profile", rv.retire(Path(".agents/agents/yadl-verifier.md"),
+                                                                          "agy-verifier.template.md", False, False))
+                    with self.assertRaisesRegex(ValueError, "unreadable sibling profile"):
+                        rv.retire(Path(".agents/agents/yadl-verifier.md"), "agy-verifier.template.md", True, False)
+                with mock.patch.object(Path, "read_bytes", deny_profile):
+                    self.assertIn("unreadable sibling profile", rv.retire(Path(".agents/agents/verifier.md"),
+                                                                          "agy-verifier.template.md", False, True))
+                    with self.assertRaisesRegex(ValueError, "unreadable sibling profile"):
+                        rv.retire(Path(".agents/agents/verifier.md"), "agy-verifier.template.md", True, True)
+            finally:
+                os.chdir(old_cwd)
+        finally:
+            sys.path.pop(0)
+            sys.modules.pop("refresh_verifier", None)
+            sys.modules.pop("check_verifier", None)
+
+        legacy.chmod(0)
+        try:
+            try:
+                legacy.read_bytes()
+                chmod_denies_read = False
+            except PermissionError:
+                chmod_denies_read = True
+            if chmod_denies_read:
+                self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
+                self.assertIn("unreadable sibling profile", run())
+                res = run_raw("--apply")
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("unreadable sibling profile", res.stderr)
+                self.assertTrue(profile.exists())
+                self.assertTrue(legacy.exists())
+        finally:
+            legacy.chmod(0o600)
+
+        if chmod_denies_read:
+            profile.chmod(0)
+            try:
+                self.assertIn(str(Path(".agents/agents/verifier.md")), reminder())
+                self.assertIn("unreadable sibling profile", run("--legacy"))
+                res = run_raw("--legacy", "--apply")
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("unreadable sibling profile", res.stderr)
+                self.assertTrue(profile.exists())
+                self.assertTrue(legacy.exists())
+            finally:
+                profile.chmod(0o600)
+
+        # Custom sibling preserved on default retirement.
+        custom_legacy = b"---\nname: verifier\ndescription: Custom\ntools:\n  - read_file\n---\n# Custom\n"
+        legacy.write_bytes(custom_legacy)
+        self.assertIn("retired", run())
+        note = reminder()
+        self.assertIn("retired", note)
+        self.assertIn("init-repo", note)
+        self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), note)
+        self.assertNotIn(str(Path(".agents/agents/verifier.md")), note)
+        self.assertIn("removed retired profile", run("--apply"))
+        self.assertFalse(profile.exists())
+        self.assertEqual(reminder(), "")
+        self.assertIn("preserved", run("--legacy", "--apply"))
+        self.assertEqual(legacy.read_bytes(), custom_legacy)
+
+        # Custom sibling preserved on --legacy retirement.
+        custom_profile = b"---\nname: yadl-verifier\ndescription: Custom\ntools:\n  - read_file\n---\n# Custom\n"
+        profile.write_bytes(custom_profile)
+        legacy.write_bytes(v001_legacy)
+        self.assertIn("retired", run("--legacy"))
+        note = reminder()
+        self.assertIn("retired", note)
+        self.assertIn("init-repo", note)
+        self.assertIn(str(Path(".agents/agents/verifier.md")), note)
+        self.assertNotIn(str(Path(".agents/agents/yadl-verifier.md")), note)
+        self.assertIn("preserved", run("--apply"))
+        self.assertEqual(profile.read_bytes(), custom_profile)
+        self.assertIn("removed retired profile", run("--legacy", "--apply"))
+        self.assertFalse(legacy.exists())
+        self.assertEqual(profile.read_bytes(), custom_profile)
+        self.assertEqual(reminder(), "")
+        profile.unlink()
+
+        # Linked sibling files (hardlink and symlink) preserved on both default and --legacy paths.
+        external = self.repo / "external-verifier.md"
+        external.write_text("custom external reviewer\n", encoding="utf-8")
+
+        profile.write_bytes(v004_profile)
+        os.link(external, legacy)
+        self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
+        self.assertIn("removed retired profile", run("--apply"))
+        self.assertFalse(profile.exists())
+        self.assertTrue(legacy.exists())
+        legacy.unlink()
+
+        os.link(external, profile)
+        legacy.write_bytes(v004_legacy)
+        self.assertIn(str(Path(".agents/agents/verifier.md")), reminder())
+        self.assertIn("removed retired profile", run("--legacy", "--apply"))
+        self.assertFalse(legacy.exists())
+        self.assertTrue(profile.exists())
+        profile.unlink()
+
+        try:
+            legacy.symlink_to(external)
+        except OSError:
+            pass
+        else:
+            # Unrelated external symlinks allow retirement on both default and --legacy paths.
+            profile.write_bytes(v004_profile)
+            self.assertIn(str(Path(".agents/agents/yadl-verifier.md")), reminder())
+            self.assertIn("removed retired profile", run("--apply"))
+            self.assertFalse(profile.exists())
+            self.assertTrue(legacy.is_symlink())
+            legacy.unlink()
+
+            profile.symlink_to(external)
+            legacy.write_bytes(v001_legacy)
+            self.assertIn(str(Path(".agents/agents/verifier.md")), reminder())
+            self.assertIn("removed retired profile", run("--legacy", "--apply"))
+            self.assertFalse(legacy.exists())
+            self.assertTrue(profile.is_symlink())
+            profile.unlink()
+
+            # Sibling symlinks targeting the retirement candidate (direct or chained) preserve both without dangling.
+            profile.write_bytes(v004_profile)
+            legacy.symlink_to("yadl-verifier.md")
+            self.assertEqual(reminder(), "")
+            self.assertIn("linked sibling alias", run())
+            res = run_raw("--apply")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("linked sibling alias", res.stderr)
+            self.assertTrue(profile.exists())
+            self.assertTrue(legacy.is_symlink() and legacy.exists())
+            legacy.unlink()
+
+            hop = folder / "hop.md"
+            hop.symlink_to("yadl-verifier.md")
+            legacy.symlink_to("hop.md")
+            self.assertEqual(reminder(), "")
+            res = run_raw("--apply")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("linked sibling alias", res.stderr)
+            self.assertTrue(profile.exists())
+            self.assertTrue(legacy.is_symlink() and legacy.exists())
+            legacy.unlink()
+            hop.unlink()
+            profile.unlink()
+
+            legacy.write_bytes(v001_legacy)
+            profile.symlink_to("verifier.md")
+            self.assertEqual(reminder(), "")
+            self.assertIn("linked sibling alias", run("--legacy"))
+            res = run_raw("--legacy", "--apply")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("linked sibling alias", res.stderr)
+            self.assertTrue(legacy.exists())
+            self.assertTrue(profile.is_symlink() and profile.exists())
+            profile.unlink()
+            legacy.unlink()
 
 
 if __name__ == "__main__":
