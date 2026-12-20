@@ -30,4 +30,4 @@ Publish the regenerated manifests with version 0.0.6 after review. No new settin
 
 ## Handoff
 
-Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. All five criteria passed fresh cumulative verification and independent review for the revision 3 follow-up at `00dc144`. The new receipt covers that commit before archival.
+Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. The receipt for `00dc144` predates the AC-03 and AC-04 regression fixes. Repeat cumulative verification and independent review before archival.

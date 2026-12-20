@@ -1,7 +1,7 @@
 {
   "schema": "yadl.plan.v1",
   "revision": 3,
-  "status": "Shipped",
+  "status": "Approved",
   "approvals": [
     {
       "revision": 3,
@@ -53,9 +53,10 @@
         "-B",
         "-m",
         "unittest",
-        "tests.package_integrity_test.PackageIntegrityTest.test_gitattributes_lf_coverage"
+        "tests.package_integrity_test.PackageIntegrityTest.test_gitattributes_lf_coverage",
+        "tests.package_integrity_test.PackageIntegrityTest.test_packaged_files_after_unstaged_moves"
       ],
-      "capture": "Test output confirming git check-attr eol=lf resolution and LF line endings across all covered tracked files",
+      "capture": "Test output confirming git check-attr eol=lf resolution and LF line endings across all covered tracked files. Check the working tree after unstaged moves and deletions, including tracked, untracked and ignored files.",
       "bolt": 1
     },
     "AC-04": {
@@ -70,7 +71,7 @@
         "tests.package_integrity_test.PackageIntegrityTest.test_skills_self_containment_and_frontmatter",
         "tests.package_integrity_test.PackageIntegrityTest.test_markdown_file_links"
       ],
-      "capture": "Repository scan, positive and negative inline path fixtures including examples after fences and code-formatted labels, and exact README link and baseline assertions Include file URIs and absolute paths to existing in-skill files.",
+      "capture": "Repository scan, negative link fixtures and exact README assertions. Include file URIs, existing absolute in-skill paths, broken links after moves and decoded trailing slashes on files and directories.",
       "bolt": 1
     },
     "AC-05": {

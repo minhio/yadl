@@ -43,12 +43,14 @@ LF_EXTENSIONS = {".md", ".json", ".toml", ".sh", ".py", ".yml", ".svg"}
 INLINE_PATH = re.compile(r"\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?=\s|\))")
 
 
-def packaged_files():
+def packaged_files(root=ROOT):
     raw = subprocess.check_output(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=ROOT, text=True,
+        cwd=root, text=True,
     )
-    return [ROOT / path for path in raw.split("\0") if path]
+    # The index still lists the old paths of unstaged moves and deletions.
+    paths = (root / name for name in raw.split("\0") if name)
+    return [path for path in paths if path.is_file()]
 
 
 def markdown_file_errors(document, root):
@@ -75,6 +77,8 @@ def markdown_file_errors(document, root):
             yield f"{relative}: {target!r} escapes {boundary.name}"
         elif not destination.exists():
             yield f"{relative}: missing {target!r}"
+        elif raw.endswith("/") and not destination.is_dir():
+            yield f"{relative}: expected directory {target!r}"
 
 
 def strict_json(text):
@@ -162,6 +166,27 @@ class PackageIntegrityTest(unittest.TestCase):
             security_md,
             f"SECURITY.md supported version must match current major version `{major}.x`",
         )
+
+    def test_packaged_files_after_unstaged_moves(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            readme = root / "README.md"
+            readme.write_text("[guide](guide.md)\n", encoding="utf-8")
+            guide = root / "guide.md"
+            guide.touch()
+            deleted = root / "deleted.md"
+            deleted.touch()
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+
+            moved = guide.rename(root / "moved.md")
+            deleted.unlink()
+            (root / ".gitignore").write_text("ignored.md\n", encoding="utf-8")
+            (root / "ignored.md").touch()
+            self.assertCountEqual(packaged_files(root), [readme, moved, root / ".gitignore"])
+            self.assertEqual(list(markdown_file_errors(readme, root)), ["README.md: missing 'guide.md'"])
+            readme.write_text("[guide](moved.md)\n", encoding="utf-8")
+            self.assertEqual(list(markdown_file_errors(readme, root)), [])
 
     def test_gitattributes_lf_coverage(self):
         gitattributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
@@ -280,6 +305,14 @@ class PackageIntegrityTest(unittest.TestCase):
                 f"{name}: missing 'missing.svg'",
                 f"{name}: missing 'missing.md'",
             ])
+            for target in ("guide.md/", "guide.md%2F", "guide.md/#intro", "guide.md%2f#intro"):
+                with self.subTest(target=target):
+                    guide.write_text(f"[file]({target})\n", encoding="utf-8")
+                    self.assertEqual(list(markdown_file_errors(guide, root)), [
+                        f"{name}: expected directory {target!r}",
+                    ])
+            guide.write_text("[dir](../references/) [encoded](../references%2F#intro)\n", encoding="utf-8")
+            self.assertEqual(list(markdown_file_errors(guide, root)), [])
             for target in (
                 skill.as_uri(), skill.as_posix(), "/README.md", "%2fREADME.md",
                 "//host/share", "//", "//#fragment", r"\README.md", "%5cREADME.md", "C%3A/README.md",
