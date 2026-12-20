@@ -5,25 +5,42 @@ import json
 import pathlib
 import re
 import subprocess
+import tempfile
 import unittest
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 ALLOWED_AGY_PLUGIN_KEYS = {
+    "$schema",
     "name",
     "displayName",
     "version",
     "author",
     "repository",
     "homepage",
+    "license",
     "description",
+    "keywords",
     "logo",
     "suggestedPrompts",
     "disabled",
 }
 
 EXPECTED_SKILLS = {"init-repo", "quick", "spec", "ship"}
-MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+EXPECTED_HARNESS_KEYWORDS = {
+    "antigravity",
+    "claude-code",
+    "codex",
+    "cursor",
+    "github-copilot",
+    "opencode",
+    "pi",
+}
+LF_EXTENSIONS = {".md", ".json", ".toml", ".sh", ".py", ".yml", ".svg"}
+# Match the destination directly so label markup and earlier fences cannot hide it.
+# Literal inline examples in code are checked too. See CONTRIBUTING.md.
+INLINE_PATH = re.compile(r"\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?=\s|\))")
 
 
 def packaged_files():
@@ -32,6 +49,26 @@ def packaged_files():
         cwd=ROOT, text=True,
     )
     return [ROOT / path for path in raw.split("\0") if path]
+
+
+def markdown_file_errors(document, root):
+    relative = document.relative_to(root)
+    boundary = root
+    if len(relative.parts) >= 3 and relative.parts[0] == "skills":
+        boundary = root / "skills" / relative.parts[1]
+    boundary = boundary.resolve()
+    for angled, bare in INLINE_PATH.findall(document.read_text(encoding="utf-8")):
+        target = angled or bare
+        url = urllib.parse.urlsplit(target)
+        if url.scheme in {"http", "https", "mailto", "conversation", "customization"}:
+            continue
+        if url.netloc or not url.path:
+            continue
+        destination = (document.parent / urllib.parse.unquote(url.path)).resolve()
+        if not destination.is_relative_to(boundary):
+            yield f"{relative}: {target!r} escapes {boundary.name}"
+        elif not destination.exists():
+            yield f"{relative}: missing {target!r}"
 
 
 def strict_json(text):
@@ -70,6 +107,10 @@ class PackageIntegrityTest(unittest.TestCase):
             set(),
             f"Unknown top-level keys in plugin.json: {sorted(unknown)}",
         )
+        self.assertEqual(data.get("$schema"), "https://antigravity.google/schemas/v1/plugin.json")
+        self.assertEqual(data.get("license"), "MIT")
+        keywords = data.get("keywords", [])
+        self.assertTrue(isinstance(keywords, list) and EXPECTED_HARNESS_KEYWORDS <= set(keywords))
         self.assertRegex(data["name"], r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
         logo = data.get("logo")
         self.assertTrue(logo and not logo.startswith(("/", "http://", "https://")))
@@ -88,13 +129,18 @@ class PackageIntegrityTest(unittest.TestCase):
             semver_re,
             f"plugin.json version {version!r} must be strict MAJOR.MINOR.PATCH SemVer",
         )
+        shared_keys = ("name", "version", "description", "author", "homepage", "license")
         for rel in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "package.json"):
             data = json.loads((ROOT / rel).read_text(encoding="utf-8"))
-            self.assertEqual(
-                data.get("version"),
-                version,
-                f"{rel} version {data.get('version')!r} drifted from plugin.json {version!r}",
-            )
+            for key in shared_keys:
+                self.assertEqual(
+                    data.get(key),
+                    primary.get(key),
+                    f"{rel} {key!r} {data.get(key)!r} drifted from plugin.json {primary.get(key)!r}",
+                )
+        pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(pkg.get("keywords"), primary.get("keywords"))
+        self.assertTrue(EXPECTED_HARNESS_KEYWORDS <= set(pkg.get("keywords", [])))
         for mp_rel in (".claude-plugin/marketplace.json", ".cursor-plugin/marketplace.json"):
             mp = json.loads((ROOT / mp_rel).read_text(encoding="utf-8"))
             entry = (mp.get("plugins") or [{}])[0]
@@ -110,6 +156,25 @@ class PackageIntegrityTest(unittest.TestCase):
             security_md,
             f"SECURITY.md supported version must match current major version `{major}.x`",
         )
+
+    def test_gitattributes_lf_coverage(self):
+        gitattributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+        self.assertNotIn("skills/ship/scripts/check_verifier.py", gitattributes)
+        for ext in sorted(LF_EXTENSIONS):
+            self.assertRegex(gitattributes, rf"(?m)^\*{re.escape(ext)}\s+text\s+eol=lf\s*$")
+        covered = [p for p in packaged_files() if p.suffix in LF_EXTENSIONS]
+        self.assertEqual({p.suffix for p in covered}, LF_EXTENSIONS)
+        rel_paths = [p.relative_to(ROOT).as_posix() for p in covered]
+        output = subprocess.check_output(
+            ["git", "check-attr", "eol", "--", *rel_paths],
+            cwd=ROOT, text=True,
+        )
+        lines = [line for line in output.splitlines() if line]
+        self.assertEqual(len(lines), len(rel_paths))
+        for line in lines:
+            self.assertTrue(line.endswith(": eol: lf"), f"Expected LF eol attribute: {line}")
+        for path in covered:
+            self.assertNotIn(b"\r\n", path.read_bytes(), f"CRLF bytes found in {path.relative_to(ROOT)}")
 
     def test_no_bundled_always_on_rules(self):
         self.assertFalse(
@@ -159,23 +224,6 @@ class PackageIntegrityTest(unittest.TestCase):
                 )
                 self.assertRegex(frontmatter, r"(?m)^description:\s*\S+")
 
-                body = text[end_idx + 5 :]
-                for target in MD_LINK_RE.findall(body):
-                    clean_target = target.split("#", 1)[0].strip()
-                    if not clean_target or clean_target.startswith(
-                        ("http://", "https://", "mailto:", "conversation://", "customization://")
-                    ):
-                        continue
-                    resolved = (skill_dir / clean_target).resolve()
-                    self.assertTrue(
-                        resolved.is_relative_to(skill_dir),
-                        f"Link {target!r} in {skill_name}/SKILL.md escapes skill directory (breaks npx skills add)",
-                    )
-                    self.assertTrue(
-                        resolved.exists(),
-                        f"Broken relative link {target!r} in {skill_name}/SKILL.md",
-                    )
-
         init_text = (ROOT / "skills" / "init-repo" / "SKILL.md").read_text(encoding="utf-8")
         section_5 = init_text.split("## 5. ", 1)[1].split("\n## ", 1)[0]
         asset_subdirs = {
@@ -191,6 +239,40 @@ class PackageIntegrityTest(unittest.TestCase):
                 section_5,
                 f"init-repo Section 5 must mention bundled skill asset directory {subdir!r}",
             )
+
+    def test_markdown_file_links(self):
+        documents = [p for p in packaged_files() if p.suffix == ".md"]
+        self.assertIn(ROOT / "README.md", documents)
+        for document in documents:
+            with self.subTest(document=document.relative_to(ROOT)):
+                self.assertEqual(list(markdown_file_errors(document, ROOT)), [])
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("](https://learn.chatgpt.com/docs/build-skills)", readme)
+        self.assertIn("](https://learn.chatgpt.com/docs/agent-configuration/subagents)", readme)
+        self.assertNotIn("developers.openai.com/codex", readme)
+        self.assertIn("Python 3.12 or newer", readme)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            guide = root / "skills/ship/references/guide.md"
+            guide.parent.mkdir(parents=True)
+            (root / "README.md").touch()
+            (guide.parent.parent / "SKILL.md").touch()
+            guide.write_text(
+                "[local](../SKILL.md?plain=1#usage) [anchor](#intro) [web](https://example.org/)\n"
+                "- ```sh\n  echo ok\n  ```\n\n"
+                "[`outside`](../../../README.md) [encoded](%2e%2e/../../README.md)\n"
+                "![image](missing.svg) `[example](missing.md)`\n",
+                encoding="utf-8",
+            )
+            name = guide.relative_to(root)
+            self.assertEqual(list(markdown_file_errors(guide, root)), [
+                f"{name}: '../../../README.md' escapes ship",
+                f"{name}: '%2e%2e/../../README.md' escapes ship",
+                f"{name}: missing 'missing.svg'",
+                f"{name}: missing 'missing.md'",
+            ])
 
     def test_pi_package_manifest_paths_exist(self):
         pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))

@@ -1,0 +1,89 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 2,
+  "status": "Shipped",
+  "approvals": [
+    {
+      "revision": 2,
+      "scope": "all",
+      "source": "Owner delegated scope decisions and continuation in this session after the AC-04 recommendation: “you can take over the work of spec 002, go through everything in that spec and determine if it's needed or not, then continue”"
+    }
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Inspect skills/ship/references/delivery-checklist.md, README.md and archived Spec 001, and run verify_plan.py against plans with Shipped and legacy Shipped (Pending Merge) statuses",
+      "expected": "delivery-checklist.md and README.md archive completed specs directly with status Shipped without requiring a post-merge file edit while retaining publication-failure guidance, verify_plan.py accepts both Shipped and legacy Shipped (Pending Merge), and specs/archive/001-accuracy-fixes/plan.json is marked Shipped",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.workflow_test.WorkflowTest.test_approval_and_delivery_contracts",
+        "tests.verify_plan_test.VerifyPlanTest.test_template_and_invalid_plans"
+      ],
+      "capture": "Unit test assertions confirming direct Shipped delivery contract, archived Spec 001 Shipped status, and backward-compatible acceptance of both Shipped and Shipped (Pending Merge)",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Run scripts/check_version.py across commits modifying verifier-history.json with +1 new active digest, +2 intermediate draft digests, a mutated or deleted base prefix digest, and an added digest on a retired template lacking a canonical template file",
+      "expected": "The committed histories must match. Released digest lists remain intact prefixes. Each active template can append at most one digest and retired templates cannot append any. Reject violations with a clear diagnostic.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.release_test.ReleaseTest.test_version_changes",
+        "tests.release_test.ReleaseTest.test_verifier_history_drift_guard"
+      ],
+      "capture": "Exit codes and diagnostics for zero or one new digest, intermediate edits, removed or mutated history, retired templates and missing or divergent copies",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Inspect .gitattributes and run git check-attr eol across all tracked .md, .json, .toml, .sh, .py, .yml and .svg files in the repository",
+      "expected": ".gitattributes replaces the single-file check_verifier.py entry with *.py, *.yml and *.svg text eol=lf rules, and every tracked file with those extensions resolves to eol: lf without CRLF bytes",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.package_integrity_test.PackageIntegrityTest.test_gitattributes_lf_coverage"
+      ],
+      "capture": "Test output confirming git check-attr eol=lf resolution and LF line endings across all covered tracked files",
+      "bolt": 1
+    },
+    "AC-04": {
+      "given": "Scan simple inline Markdown file destinations across repository Markdown, including nested skill documents and literal examples, and inspect the README documentation links and Python minimum",
+      "expected": "Local file paths resolve relative to their source after ignoring query strings and fragments. Skill links stay inside the same skill. Reject missing files and plain or encoded escapes. README links directly to the Codex skills and subagents pages and documents Python 3.12 or newer.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.package_integrity_test.PackageIntegrityTest.test_skills_self_containment_and_frontmatter",
+        "tests.package_integrity_test.PackageIntegrityTest.test_markdown_file_links"
+      ],
+      "capture": "Repository scan, positive and negative inline path fixtures including examples after fences and code-formatted labels, and exact README link and baseline assertions",
+      "bolt": 1
+    },
+    "AC-05": {
+      "given": "Inspect plugin.json (0.0.6 with $schema, license and keywords), package.json, .claude-plugin/plugin.json, .cursor-plugin/plugin.json, marketplace catalogs and verifier-history.json after running scripts/sync.py",
+      "expected": "All four manifests synchronize name, version (0.0.6), description, author, homepage and license, both plugin.json and package.json keywords include all seven supported harnesses (including github-copilot), marketplace.json entries omit version, verifier-history.json is unchanged from v0.0.5, and strict package/manifest tests pass",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.package_integrity_test.PackageIntegrityTest.test_agy_plugin_manifest_schema",
+        "tests.package_integrity_test.PackageIntegrityTest.test_semver_and_marketplace_version_invariants",
+        "tests.release_test.ReleaseTest.test_sync_restores_templates_and_is_idempotent"
+      ],
+      "capture": "Manifest parity assertions, 7-harness keyword coverage, unchanged verifier-history.json check, and strict native validator results in full gate",
+      "bolt": 1
+    }
+  }
+}

@@ -280,6 +280,11 @@ class VerifyPlanTest(unittest.TestCase):
         self.spec.write_text(EXAMPLE)
         self.save_plan()
         self.invoke("--bolt", "3", success=False)
+        for shipped_status in ("Shipped", "Shipped (Pending Merge)"):
+            self.save_plan(status=shipped_status)
+            self.assertIn("AC-01", json.loads(self.invoke("--revision", "1").stdout)["checks"])
+        self.save_plan(status="Archived")
+        self.invoke("--revision", "1", success=False)
         self.save_plan(status="Draft")
         self.invoke("--draft", success=False)
         self.save_plan(criteria={})

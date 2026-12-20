@@ -19,10 +19,11 @@ def encoded(value):
 
 def generated_files():
     primary = json.loads(read(ROOT / "plugin.json"))
-    metadata = {k: primary[k] for k in ("name", "version", "description", "author")}
+    metadata = {k: primary[k] for k in ("name", "version", "description", "author", "homepage", "license")}
     for name in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "package.json"):
         path = ROOT / name
-        yield path, encoded({**json.loads(read(path)), **metadata})
+        extra = {"keywords": primary["keywords"]} if name == "package.json" else {}
+        yield path, encoded({**json.loads(read(path)), **metadata, **extra})
     for host in ("claude", "cursor"):
         path = ROOT / f".{host}-plugin/marketplace.json"
         catalog = json.loads(read(path))

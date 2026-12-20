@@ -67,6 +67,85 @@ class ReleaseTest(unittest.TestCase):
         self.commit()
         self.check_version(base, 0)
 
+    def test_verifier_history_drift_guard(self):
+        self.copy_package()
+        base = self.commit()
+        manifest = self.repo / "plugin.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["version"] = "0.0.99"
+        manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+
+        init_hist = self.repo / "skills/init-repo/resources/verifier-history.json"
+        ship_hist = self.repo / "skills/ship/resources/verifier-history.json"
+        original_history = json.loads(init_hist.read_text(encoding="utf-8"))
+
+        def run_check(history_obj, *, sync_mirror=True):
+            raw = json.dumps(history_obj, indent=2) + "\n"
+            init_hist.write_text(raw, encoding="utf-8")
+            if sync_mirror:
+                ship_hist.write_text(raw, encoding="utf-8")
+            self.commit()
+            return subprocess.run(
+                [sys.executable, ROOT / "scripts/check_version.py", base],
+                cwd=self.repo, text=True, capture_output=True,
+            )
+
+        d1 = "1" * 64
+        d2 = "2" * 64
+
+        unchanged = run_check(original_history)
+        self.assertEqual(unchanged.returncode, 0, unchanged.stderr)
+
+        # +1 new trailing digest on an active template passes.
+        plus_one = json.loads(json.dumps(original_history))
+        plus_one["claude-verifier.template.md"].append(d1)
+        res = run_check(plus_one)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        # +2 new digests on an active template (accumulated PR draft hashes) fails.
+        plus_two = json.loads(json.dumps(original_history))
+        plus_two["claude-verifier.template.md"].extend([d1, d2])
+        res = run_check(plus_two)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("added 2 digests", res.stderr)
+
+        # Mutating or removing a released base digest fails.
+        mutated = json.loads(json.dumps(original_history))
+        mutated["claude-verifier.template.md"][0] = d1
+        res = run_check(mutated)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("released verifier digests modified or removed", res.stderr)
+        shortened = json.loads(json.dumps(original_history))
+        shortened["claude-verifier.template.md"].pop()
+        res = run_check(shortened)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("released verifier digests modified or removed", res.stderr)
+
+        # Adding a digest to a retired template (no canonical file in resources/) fails.
+        retired_added = json.loads(json.dumps(original_history))
+        retired_added["agy-verifier.template.md"].append(d1)
+        res = run_check(retired_added)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("retired template 'agy-verifier.template.md' cannot add new verifier digests", res.stderr)
+
+        # Removing a released template key entirely fails.
+        missing_key = json.loads(json.dumps(original_history))
+        del missing_key["agy-verifier.template.md"]
+        res = run_check(missing_key)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("missing released verifier history", res.stderr)
+
+        # Mirror drift between init-repo and ship history files fails.
+        ship_hist.write_text(json.dumps(original_history, indent=2) + "\n", encoding="utf-8")
+        res = run_check(plus_one, sync_mirror=False)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("drifted from", res.stderr)
+        ship_hist.unlink()
+        res = run_check(original_history, sync_mirror=False)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("Missing skills/ship/resources/verifier-history.json", res.stderr)
+
     def copy_package(self):
         for folder in ("agents", "scripts", "skills", ".claude-plugin", ".cursor-plugin"):
             shutil.copytree(ROOT / folder, self.repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
@@ -80,6 +159,14 @@ class ReleaseTest(unittest.TestCase):
                    resources / "claude-verifier.template.md"]
         for path in changed:
             path.write_text("stale")
+        for name in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "package.json"):
+            path = self.repo / name
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data.update(homepage="stale", license="stale")
+            if name == "package.json":
+                data["keywords"] = []
+            path.write_text(json.dumps(data), encoding="utf-8")
+            changed.append(path)
         sync = [sys.executable, "scripts/sync.py"]
         result = subprocess.run([*sync, "--check"], cwd=self.repo, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)

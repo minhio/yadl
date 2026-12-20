@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "type": "module",
   "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
   "author": {
@@ -23,6 +23,7 @@
     "claude-code",
     "codex",
     "cursor",
+    "github-copilot",
     "opencode",
     "pi",
     "developer-workflow"
