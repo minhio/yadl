@@ -67,33 +67,21 @@ def classify(original, template, legacy, known, *, retired=False):
     return "custom or unknown, preserved"
 
 
-def sibling_aliases_target(path, info, legacy):
-    sibling = sibling_path(path, legacy)
-    try:
-        sib_info = sibling.lstat()
-    except OSError:
-        return None
+def sibling_aliases_target(sibling, info):
+    sib_info = sibling.lstat()
     reparse = getattr(sib_info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    if not (stat.S_ISLNK(sib_info.st_mode) or reparse):
-        return None
-    try:
-        target_info = sibling.stat()
-    except OSError:
-        return None
-    return sibling if os.path.samestat(target_info, info) else None
+    return bool(stat.S_ISLNK(sib_info.st_mode) or reparse) and os.path.samestat(sibling.stat(), info)
 
 
 def sibling_conflict(path, info, template, legacy, known, *, retired=False):
-    if retired and sibling_aliases_target(path, info, legacy) is not None:
-        return f"linked sibling alias ({sibling_path(path, legacy)})"
     sibling = sibling_path(path, legacy)
     try:
+        if retired and sibling_aliases_target(sibling, info):
+            return f"linked sibling alias ({sibling})"
         profile_stat(sibling)
-    except (OSError, ValueError):
-        return None
-    try:
         raw = sibling.read_bytes()
-    except FileNotFoundError:
+    except (FileNotFoundError, ValueError):
+        # Missing or unmanaged siblings (including unrelated links) are safe to leave alone.
         return None
     except OSError:
         return f"unreadable sibling profile ({sibling})"
@@ -128,9 +116,13 @@ def reminder(host):
     if len(matches) != 1:
         return
     path, info, legacy, status = matches[0]
-    if retired and sibling_aliases_target(path, info, legacy) is not None:
-        return
     if status == "retired":
+        try:
+            if sibling_aliases_target(sibling_path(path, legacy), info):
+                return
+        except OSError:
+            # Only a confirmed alias suppresses a reminder. Repair requires a successful check.
+            pass
         print(f"Your YADL project verifier ({path}) is retired (legacy custom-agent search "
               "tools were no-ops in Antigravity CLI 1.6.1). Use built-in research with "
               "Terminal Sandbox enabled after confirming read-only search access, and ask "

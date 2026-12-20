@@ -1,4 +1,6 @@
 """Regression tests against disposable Git histories and generated files."""
+import contextlib
+from functools import partial
 import hashlib
 import json
 import os
@@ -205,6 +207,100 @@ class ReleaseTest(unittest.TestCase):
         os.link(external, profile)
         legacy.write_bytes(previous.replace(b"name: yadl-verifier", b"name: verifier"))
         self.assertIn(str(Path(".claude/agents/verifier.md")), reminder())
+
+    def prepare_repairs(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        previous = (init / "resources/claude-verifier.template.md").read_bytes()
+        rubric = self.repo / "skills/ship/references/verifier-rubric.md"
+        with rubric.open("a", encoding="utf-8") as stream:
+            stream.write("\nAdditional review check.\n")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+        fixture = json.loads((ROOT / "tests/fixtures/retired_antigravity_verifiers.json").read_text(encoding="utf-8"))
+        retired = (fixture["frontmatter"].format(name="verifier") + fixture["rubrics"]["v0.0.4"]).encode()
+
+        self.enterContext(contextlib.chdir(self.repo))
+        self.enterContext(mock.patch.object(sys, "path", [str(init / "scripts"), *sys.path]))
+        self.enterContext(mock.patch.dict(sys.modules))
+        import check_verifier as check
+        import refresh_verifier as repair
+
+        self.reminder = check.reminder
+        self.repairs = {}
+        for host, action, legacy, content in (
+            ("antigravity", repair.retire, True, retired),
+            ("claude-code", repair.refresh, False, previous),
+        ):
+            filename, template = (check.RETIRED | check.PROFILES)[host]
+            path = check.project_path(filename, legacy)
+            path.parent.mkdir(parents=True)
+            path.write_bytes(content)
+            sibling = check.sibling_path(path, legacy)
+            self.repairs[host] = path, sibling, partial(action, path, template, legacy=legacy)
+
+    def test_sibling_metadata_failure_blocks_repair_but_allows_reminder(self):
+        self.prepare_repairs()
+        lstat = Path.lstat
+        for host, (path, sibling, repair) in self.repairs.items():
+            with self.subTest(host=host):
+                original = path.read_bytes()
+                sibling.write_bytes(b"custom reviewer")
+
+                def deny_metadata(file):
+                    if file == sibling:
+                        raise PermissionError("cannot inspect sibling")
+                    return lstat(file)
+
+                with mock.patch.object(Path, "lstat", deny_metadata), mock.patch("builtins.print") as note:
+                    self.reminder(host)
+                    note.assert_called_once()
+                    self.assertIn("unreadable sibling", repair(apply=False))
+                    with self.assertRaisesRegex(ValueError, "unreadable sibling"):
+                        repair(apply=True)
+                self.assertEqual(path.read_bytes(), original)
+
+    def test_unresolved_sibling_alias_blocks_retirement(self):
+        self.prepare_repairs()
+        path, sibling, retire = self.repairs["antigravity"]
+        try:
+            sibling.symlink_to(path.name)
+        except OSError as error:
+            self.skipTest(f"Symlinks unavailable: {error}")
+        stat = Path.stat
+
+        def deny_resolution(file, **kwargs):
+            if file == sibling and kwargs.get("follow_symlinks", True):
+                raise PermissionError("cannot resolve link")
+            return stat(file, **kwargs)
+
+        with mock.patch.object(Path, "stat", deny_resolution), mock.patch("builtins.print") as note:
+            self.reminder("antigravity")
+            note.assert_called_once()
+            with self.assertRaisesRegex(ValueError, "unreadable sibling"):
+                retire(apply=True)
+        self.assertTrue(sibling.samefile(path))
+
+    def test_edit_during_final_sibling_read_survives_repair(self):
+        self.prepare_repairs()
+        read_bytes = Path.read_bytes
+        for host, (path, sibling, repair) in self.repairs.items():
+            with self.subTest(host=host):
+                sibling.write_bytes(b"custom reviewer")
+                reads = 0
+
+                def edit_during_read(file):
+                    nonlocal reads
+                    if file == sibling:
+                        reads += 1
+                        if reads == 2:
+                            path.write_bytes(b"local edit")
+                    return read_bytes(file)
+
+                with mock.patch.object(Path, "read_bytes", edit_during_read):
+                    with self.assertRaisesRegex(ValueError, "profile changed during repair"):
+                        repair(apply=True)
+                self.assertEqual(path.read_bytes(), b"local edit")
+                self.assertEqual(set(path.parent.iterdir()), {path, sibling})
 
     def test_retire_recognized_antigravity_verifiers(self):
         self.copy_package()

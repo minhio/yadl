@@ -13,6 +13,17 @@ from check_verifier import (PROFILES, RESOURCES, RETIRED, classify, digest, know
                             name_fields, profile_stat, project_path, sibling_conflict)
 
 
+def recheck_profile(path, info, original, template, legacy, known, *, retired=False):
+    # Finish sibling I/O before the last check of the file we are about to change.
+    conflict = sibling_conflict(path, info, template, legacy, known, retired=retired)
+    if conflict is not None:
+        raise ValueError(conflict)
+    current = profile_stat(path)
+    if (not os.path.samestat(current, info) or current.st_mode != info.st_mode
+            or path.read_bytes() != original):
+        raise ValueError("profile changed during repair")
+
+
 def retire(path, template, apply, legacy=False):
     try:
         info = profile_stat(path)
@@ -32,11 +43,7 @@ def retire(path, template, apply, legacy=False):
         return status
     if not info.st_mode & stat.S_IWUSR:
         raise ValueError("read-only profile")
-    current = profile_stat(path)
-    if (not os.path.samestat(current, info) or current.st_mode != info.st_mode
-            or path.read_bytes() != original
-            or sibling_conflict(path, current, template, legacy, known, retired=True) is not None):
-        raise ValueError("profile changed during repair")
+    recheck_profile(path, info, original, template, legacy, known, retired=True)
     path.unlink()
     return "removed retired profile"
 
@@ -74,11 +81,7 @@ def refresh(path, template, apply, legacy=False):
         with output:
             output.write(latest)
         temp.chmod(stat.S_IMODE(info.st_mode))
-        current = profile_stat(path)
-        if (not os.path.samestat(current, info) or current.st_mode != info.st_mode
-                or path.read_bytes() != original
-                or sibling_conflict(path, current, template, legacy, known) is not None):
-            raise ValueError("profile changed during repair")
+        recheck_profile(path, info, original, template, legacy, known)
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
