@@ -1,14 +1,8 @@
 {
   "schema": "yadl.plan.v1",
-  "revision": 4,
-  "status": "Shipped (Pending Merge)",
-  "approvals": [
-    {
-      "revision": 4,
-      "scope": "all",
-      "source": "User approval to implement the revision 4 verifier conflict hardenings, sandbox contract alignment, and accepted external review refinements on PR #4"
-    }
-  ],
+  "revision": 5,
+  "status": "Draft",
+  "approvals": [],
   "criteria": {
     "AC-01": {
       "given": "Inspect skills/init-repo/SKILL.md Section 5 against all bundled asset subdirectories under skills/quick, skills/spec and skills/ship",
@@ -54,8 +48,8 @@
       "bolt": 1
     },
     "AC-04": {
-      "given": "Run check_verifier.py and refresh_verifier.py against custom, unreadable, self-aliased and unrelated linked siblings, duplicate managed registrations, and frozen historical v0.0.1/v0.0.4 Antigravity verifier fixtures across rubric updates",
-      "expected": "check_verifier.py stays permissive on unreadable and unrelated linked siblings while suppressing automatic-removal reminders on duplicate managed profiles and sibling symlink aliases; refresh_verifier.py preserves duplicate managed profiles, unreadable regular siblings and self-aliased symlinks with conflict errors while retiring single Antigravity profiles across default and --legacy paths independently of future rubric changes",
+      "given": "Exercise refresh and retirement with default and --legacy profiles, duplicate YADL registrations, custom files, unreadable contents or metadata, unrelated links, confirmed aliases and aliases whose targets cannot be inspected. Edit the candidate during the final sibling read. Repeat retirement with frozen v0.0.1 and v0.0.4 fixtures after a rubric update.",
+      "expected": "A single recognized outdated or retired profile triggers a reminder even when its sibling is unreadable or unrelated. Duplicates and confirmed retirement aliases suppress the reminder. Preview reports a conflict and --apply preserves both paths on duplicates, unreadable regular siblings, sibling metadata errors, confirmed retirement aliases or permission and I/O errors resolving those aliases. Refresh and retirement preserve edits made during the final sibling read and leave no temporary files. Custom and unrelated linked siblings remain intact. Single unchanged retired profiles remain removable at either path across rubric updates.",
       "method": "test",
       "procedure": [
         "python3",
@@ -64,9 +58,12 @@
         "unittest",
         "tests.release_test.ReleaseTest.test_refresh_only_recognized_project_verifiers",
         "tests.release_test.ReleaseTest.test_reminder_ignores_linked_sibling_verifier",
-        "tests.release_test.ReleaseTest.test_retire_recognized_antigravity_verifiers"
+        "tests.release_test.ReleaseTest.test_retire_recognized_antigravity_verifiers",
+        "tests.release_test.ReleaseTest.test_sibling_metadata_failure_blocks_repair_but_allows_reminder",
+        "tests.release_test.ReleaseTest.test_unresolved_sibling_alias_blocks_retirement",
+        "tests.release_test.ReleaseTest.test_edit_during_final_sibling_read_survives_repair"
       ],
-      "capture": "Test output showing linked-sibling resilience and safe retirement of recognized historical Antigravity verifiers",
+      "capture": "Record test results for both paths, reminder output, preview and apply conflicts, preserved profile bytes and link targets, temporary file cleanup and successful removal of eligible historical copies. Compare the three new tests with their results on the pre-fix PR code.",
       "bolt": 1
     },
     "AC-05": {
