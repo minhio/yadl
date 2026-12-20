@@ -43,6 +43,6 @@ See `plan.json` beside this document for the revision, status, approvals and acc
 
 ## Handoff
 
-Phase `verify`, revision `5`, Bolt `1` on `bugfix/001-accuracy-fixes` from `main` (`f6820b0`). The repair and tests are implemented. Verify AC-01 through AC-06 together and obtain a fresh independent receipt for this revision. The revision 4 receipt covers only its original snapshot.
+Phase `delivery`, revision `5`, Bolt `1` on `bugfix/001-accuracy-fixes` from `main` (`f6820b0`). AC-01 through AC-06 passed cumulative verification and independent review. No acceptance criteria remain. The receipt in [PR #4](https://github.com/minhio/yadl/pull/4) covers the approved snapshot before the archive move.
 
-After independent PASS, archive the spec, check the delivery diff, rerun the release gate and push to [PR #4](https://github.com/minhio/yadl/pull/4). Verify CI on the published commit and mark the spec shipped only after merge.
+Verify Linux, macOS and Windows CI on the delivery commit. After the owner confirms the merge, set the status in `plan.json` to `Shipped`. Cursor native marketplace discovery remains unverified.
