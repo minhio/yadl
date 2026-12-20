@@ -1,4 +1,5 @@
 """Compare the checked-out PR merge or merge group with its event base."""
+import hashlib
 import json
 import os
 import re
@@ -20,7 +21,7 @@ def version(ref):
     return tuple(map(int, value.split(".")))
 
 
-def history_bytes(ref, path):
+def committed_bytes(ref, path):
     result = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True)
     if result.returncode:
         sys.exit(f"Missing {path} in {ref}.")
@@ -28,14 +29,14 @@ def history_bytes(ref, path):
 
 
 def check_verifier_history(base):
-    raw_head = history_bytes("HEAD", HISTORY)
-    if history_bytes("HEAD", SHIP_HISTORY) != raw_head:
+    raw_head = committed_bytes("HEAD", HISTORY)
+    if committed_bytes("HEAD", SHIP_HISTORY) != raw_head:
         sys.exit(f"{SHIP_HISTORY} drifted from {HISTORY}. Run ./scripts/sync.sh.")
     head_history = json.loads(raw_head)
     if not isinstance(head_history, dict):
         sys.exit(f"{HISTORY}: expected a JSON object mapping templates to digest lists.")
     merge_base = subprocess.check_output(["git", "merge-base", base, "HEAD"], text=True).strip()
-    base_history = json.loads(history_bytes(merge_base, HISTORY))
+    base_history = json.loads(committed_bytes(merge_base, HISTORY))
     resources = HISTORY.rsplit("/", 1)[0]
     entries = subprocess.check_output(["git", "ls-tree", "-z", f"HEAD:{resources}"])
     # Only regular files count. A directory or symbolic link cannot revive a retired template.
@@ -48,9 +49,8 @@ def check_verifier_history(base):
     for template, head_digests in sorted(head_history.items()):
         if (not isinstance(head_digests, list) or not head_digests
                 or any(not isinstance(d, str) or not re.fullmatch(r"[0-9a-f]{64}", d)
-                       for d in head_digests)
-                or len(set(head_digests)) != len(head_digests)):
-            sys.exit(f"{HISTORY}: expected distinct SHA-256 digests for {template!r}.")
+                       for d in head_digests)):
+            sys.exit(f"{HISTORY}: expected SHA-256 digests for {template!r}.")
         base_digests = base_history.get(template, [])
         if head_digests[:len(base_digests)] != base_digests:
             sys.exit(f"{HISTORY}: released verifier digests modified or removed for {template!r}.")
@@ -61,6 +61,12 @@ def check_verifier_history(base):
         if active and added > 1:
             sys.exit(f"{HISTORY}: {template!r} added {added} digests since {base} "
                      "(at most 1 allowed per release; prune intermediate draft hashes and run ./scripts/sync.sh).")
+        if added:
+            if base_digests and head_digests[-1] == base_digests[-1]:
+                sys.exit(f"{HISTORY}: unchanged fingerprint appended for {template!r}.")
+            profile = committed_bytes("HEAD", f"{resources}/{template}")
+            if head_digests[-1] != hashlib.sha256(profile).hexdigest():
+                sys.exit(f"{HISTORY}: appended fingerprint does not match committed {template!r}.")
 
 
 def main(base):

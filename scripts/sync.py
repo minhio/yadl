@@ -43,7 +43,10 @@ def generated_files():
         if path.parent == RES:
             # Use canonical output, never a potentially edited generated copy.
             digest = hashlib.sha256(profile.encode("utf-8")).hexdigest()
-            known[path.name] = [h for h in known.get(path.name, []) if h != digest] + [digest]
+            # A rollback is another transition. Preserve the earlier release in place.
+            digests = known.setdefault(path.name, [])
+            if not digests or digests[-1] != digest:
+                digests.append(digest)
     yield history, encoded(known)
     ship = ROOT / "skills/ship"
     yield ship / "resources" / history.name, encoded(known)

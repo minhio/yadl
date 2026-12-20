@@ -67,14 +67,90 @@ class ReleaseTest(unittest.TestCase):
         self.commit()
         self.check_version(base, 0)
 
+    def bump_patch(self):
+        manifest = self.repo / "plugin.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        major_minor, patch = data["version"].rsplit(".", 1)
+        data["version"] = f"{major_minor}.{int(patch) + 1}"
+        manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+
+    def test_patch_bump_after_minor_release(self):
+        self.copy_package()
+        manifest = self.repo / "plugin.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["version"] = "0.1.0"
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        base = self.commit()
+        self.bump_patch()
+        self.commit()
+        self.check_version(base, 0)
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["version"], "0.1.1")
+
+    def test_verifier_rollback(self):
+        self.copy_package()
+        init = self.repo / "skills/init-repo"
+        ship = self.repo / "skills/ship"
+        history = init / "resources/verifier-history.json"
+        template = init / "resources/claude-verifier.template.md"
+        rubric = ship / "references/verifier-rubric.md"
+        original = rubric.read_bytes()
+        restored = template.read_bytes()
+        base = self.commit()
+        rubric.write_bytes(original + b"\nTemporary release instruction.\n")
+        self.bump_patch()
+        release = self.commit()
+        self.check_version(base, 0)
+        superseded = template.read_bytes()
+        released = json.loads(history.read_bytes())
+
+        rubric.write_bytes(original)
+        self.bump_patch()
+        subprocess.run([sys.executable, "scripts/sync.py", "--check"], cwd=self.repo, check=True)
+        self.commit()
+        self.check_version(release, 0)
+        self.assertEqual(template.read_bytes(), restored)
+        self.assertEqual(history.read_bytes(), (ship / "resources/verifier-history.json").read_bytes())
+        self.assertEqual(json.loads(history.read_bytes())[template.name],
+                         released[template.name] + [hashlib.sha256(restored).hexdigest()])
+        # The same two transitions in a single PR would include an unreleased draft.
+        combined = subprocess.run([sys.executable, "scripts/check_version.py", base],
+                                  cwd=self.repo, text=True, capture_output=True)
+        self.assertNotEqual(combined.returncode, 0)
+        self.assertIn("added 2 digests", combined.stderr)
+
+        profile = self.repo / ".claude/agents/yadl-verifier.md"
+        profile.parent.mkdir(parents=True)
+        refresh = [sys.executable, init / "scripts/refresh_verifier.py", "claude-code"]
+        reminder = [sys.executable, ship / "scripts/check_verifier.py", "claude-code"]
+        profile.write_bytes(superseded)
+        self.assertIn("outdated", subprocess.check_output(reminder, cwd=self.repo, text=True))
+        self.assertIn("refreshed", subprocess.check_output([*refresh, "--apply"], cwd=self.repo, text=True))
+        self.assertEqual(profile.read_bytes(), restored)
+        self.assertIn("current", subprocess.check_output(refresh, cwd=self.repo, text=True))
+        self.assertEqual(subprocess.check_output(reminder, cwd=self.repo, text=True), "")
+
+    def test_new_verifier_template(self):
+        self.copy_package()
+        base = self.commit()
+        resources = self.repo / "skills/init-repo/resources"
+        template = resources / "new-verifier.template.md"
+        template.write_bytes(b"First profile\n")
+        path = resources / "verifier-history.json"
+        history = json.loads(path.read_bytes())
+        history[template.name] = [hashlib.sha256(template.read_bytes()).hexdigest()]
+        path.write_text(json.dumps(history), encoding="utf-8")
+        self.bump_patch()
+        self.commit()
+        self.check_version(base, 0)
+        synced = json.loads(path.read_bytes())
+        self.assertEqual(synced[template.name], history[template.name])
+        self.assert_verifier_history(synced)
+
     def test_verifier_history_drift_guard(self):
         self.copy_package()
         base = self.commit()
-        manifest = self.repo / "plugin.json"
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        data["version"] = "0.0.99"
-        manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        subprocess.run([sys.executable, "scripts/sync.py"], cwd=self.repo, check=True)
+        self.bump_patch()
 
         init_hist = self.repo / "skills/init-repo/resources/verifier-history.json"
         ship_hist = self.repo / "skills/ship/resources/verifier-history.json"
@@ -91,17 +167,32 @@ class ReleaseTest(unittest.TestCase):
                 cwd=self.repo, text=True, capture_output=True,
             )
 
-        d1 = "1" * 64
+        template = init_hist.with_name("claude-verifier.template.md")
+        current = template.read_bytes()
+        changed = current + b"\nUpdated instruction.\n"
+        d1 = hashlib.sha256(changed).hexdigest()
         d2 = "2" * 64
 
         unchanged = run_check(original_history)
         self.assertEqual(unchanged.returncode, 0, unchanged.stderr)
 
         # +1 new trailing digest on an active template passes.
+        template.write_bytes(changed)
         plus_one = json.loads(json.dumps(original_history))
         plus_one["claude-verifier.template.md"].append(d1)
         res = run_check(plus_one)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        # Neither a no-op nor a claimed rollback without the corresponding template is a release.
+        template.write_bytes(current)
+        for index, diagnostic in ((-1, "unchanged"), (-2, "does not match")):
+            with self.subTest(index=index):
+                invalid = json.loads(json.dumps(original_history))
+                digests = invalid[template.name]
+                digests.append(digests[index])
+                res = run_check(invalid)
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn(diagnostic, res.stderr)
 
         # +2 new digests on an active template (accumulated PR draft hashes) fails.
         plus_two = json.loads(json.dumps(original_history))
@@ -284,12 +375,19 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("linked path", result.stderr)
         self.assertEqual(list(folder.iterdir()), [])
 
+    def assert_verifier_history(self, history):
+        # Templates shipped before 0.0.6 already have multiple distinct releases.
+        for name in ("agy-verifier.template.md", "claude-verifier.template.md",
+                     "codex-verifier.template.toml", "copilot-verifier.agent.template.md",
+                     "opencode-verifier.template.md"):
+            self.assertGreaterEqual(len(set(history[name])), 2, name)
+        for digests in history.values():
+            self.assertTrue(digests)
+
     def test_reminder_ignores_linked_sibling_verifier(self):
         self.copy_package()
         init = self.repo / "skills/init-repo"
-        history = json.loads((init / "resources/verifier-history.json").read_text(encoding="utf-8"))
-        for digests in history.values():
-            self.assertGreaterEqual(len(digests), 2)
+        self.assert_verifier_history(json.loads((init / "resources/verifier-history.json").read_bytes()))
         template = init / "resources/claude-verifier.template.md"
         previous = template.read_bytes()
         rubric = self.repo / "skills/ship/references/verifier-rubric.md"

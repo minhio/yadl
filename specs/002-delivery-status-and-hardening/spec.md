@@ -7,7 +7,7 @@
 Release 0.0.6 removes the post-merge status edit and protects standalone installs and verifier upgrades. Keep the plan and receipt schemas, on-demand skill loading, Python 3.12 minimum and shipped verifier fingerprints unchanged.
 
 - **[MODIFY] AC-01 — Delivery.** When all Bolts pass review, archive the spec as `Shipped`. Git records the merge. Keep publication failures pending in the handoff and preserve recovery instructions. Continue reading legacy `Shipped (Pending Merge)` plans. Close the obsolete follow-up for merged spec 001.
-- **[MODIFY] AC-02 — Verifier history.** Sync can accumulate fingerprints from intermediate edits. On changes to either history file, compare the committed histories with the branch base. Preserve each released list as a prefix. Allow one new digest per active template and none for retired templates. Require identical copies in both skills.
+- **[MODIFY] AC-02 — Verifier history.** Sync can accumulate fingerprints from intermediate edits. On changes to either history file, compare the committed histories with the branch base. Preserve each released list as a prefix. Allow at most one transition per active template and none for retired templates. A new template starts with the fingerprint of its committed contents. A rollback appends the restored fingerprint, even if it appeared earlier. Reject consecutive duplicates and entries that do not match the committed template. Require identical copies in both skills.
 - **[MODIFY] AC-03 — Checkout consistency.** Apply LF rules to Python, YAML workflows and SVGs as well as existing text formats. This keeps generated files byte-identical on Windows and Unix.
 - **[MODIFY] AC-04 — Documentation links.** Check ordinary inline Markdown file destinations throughout the repository, including images and literal examples. Resolve relative to the source document and keep every skill's links inside its own directory. Cover broken paths, encoded escapes, code-formatted labels and links following list fences. Keep the direct Codex skills and subagents URLs and Python 3.12 baseline in the README.
 - **[MODIFY] AC-05 — Package metadata.** Use `plugin.json` as the source for shared metadata, including homepage and MIT license. Include the Antigravity schema and keywords for all seven hosts. Sync keywords to `package.json`, keep versions out of marketplace entries and bump all four manifests to 0.0.6.
@@ -15,6 +15,8 @@ Release 0.0.6 removes the post-merge status edit and protects standalone install
 ## Scope decision
 
 Revision 1 stopped after three unsuccessful Markdown parser reviews. The owner delegated reassessment and continuation of spec 002. Revision 2 limits AC-04 to the inline file paths used here. Match simple destinations directly, including examples inside code, without interpreting labels or code blocks. Ignore fragments and queries when resolving files. Heading identifiers, reference definitions, HTML, complex Markdown destinations and remote URL availability are outside the check. CI runs on Python 3.12, so omit the separate AST compatibility test. No external test dependencies are needed. Keep the original exclusions for observation heuristics and extra Codex role flags.
+
+Revision 3 reopens AC-02 for the three PR #6 findings. Preserve the released prefix and count transitions, including rollbacks, toward the one-entry limit. The final entry still identifies the current profile. Existing templates keep their historical coverage. New templates need only one entry. Release fixtures must advance from their own version, including after 0.1.0. The published file format, other four criteria and unreleased 0.0.6 version stay unchanged.
 
 ## Implementation and verification
 
@@ -28,4 +30,4 @@ Publish the regenerated manifests with version 0.0.6 after review. No new settin
 
 ## Handoff
 
-Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. All five criteria passed cumulative verification and independent review before local archival. The receipt covers the reviewed tree before the move.
+Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. Recheck all five criteria and obtain a fresh independent review before archiving this repair.

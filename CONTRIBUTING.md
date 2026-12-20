@@ -13,7 +13,9 @@ Use Python 3.12 or newer for development and testing. CI runs on 3.12 to check t
 | `skills/spec/references/spec.template.md` and `plan.template.json` | Initializer’s narrative and plan templates |
 | `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only reminder in `ship`. Only `init-repo` includes the repair command |
 
-Sync also records project verifier fingerprints in `skills/init-repo/resources/verifier-history.json`. Keep all released fingerprints in order. A PR can append one fingerprint per active template and none for retired templates. If you ran sync on intermediate drafts, remove only the draft entries from the initializer history and run sync again. The last entry per template identifies the current profile. Matching uses LF line endings and the `yadl-verifier` name for both generations of project files. The native plugin keeps its own `verifier` name.
+Sync records project verifier fingerprints in `skills/init-repo/resources/verifier-history.json`. Keep released entries in order. A new template starts with one fingerprint. Each PR can append at most one entry per active template and none for retired templates. The last entry identifies the current profile and must match the committed template.
+
+To restore an earlier verifier, restore its source and run sync against the latest history. Sync appends the restored fingerprint again when the current profile changes. If you ran sync on intermediate drafts, remove only the unreleased entries from the initializer history and run sync again. Matching uses LF line endings and the `yadl-verifier` name for both generations of project files. The native plugin keeps its own `verifier` name.
 
 Bump `plugin.json` above the target version for any distributed change. Use a patch for corrections, a minor release for new compatible capabilities and a major release for breaking workflow contracts. Run sync and keep versions out of marketplace entries. [The CI check](./scripts/check_version.py) covers distributed directories and manifests. Documentation, maintainer tooling, tests and CI alone need no bump.
 

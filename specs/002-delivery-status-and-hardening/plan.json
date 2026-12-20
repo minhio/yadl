@@ -1,12 +1,12 @@
 {
   "schema": "yadl.plan.v1",
-  "revision": 2,
-  "status": "Shipped",
+  "revision": 3,
+  "status": "Approved",
   "approvals": [
     {
-      "revision": 2,
+      "revision": 3,
       "scope": "all",
-      "source": "Owner delegated scope decisions and continuation in this session after the AC-04 recommendation: “you can take over the work of spec 002, go through everything in that spec and determine if it's needed or not, then continue”"
+      "source": "Owner request in this PR #6 repair session to resolve the three reported findings autonomously, revise AC-02 as needed, verify the cumulative changes and update the existing PR."
     }
   ],
   "criteria": {
@@ -26,8 +26,8 @@
       "bolt": 1
     },
     "AC-02": {
-      "given": "Run scripts/check_version.py across commits modifying verifier-history.json with +1 new active digest, +2 intermediate draft digests, a mutated or deleted base prefix digest, and an added digest on a retired template lacking a canonical template file",
-      "expected": "The committed histories must match. Released digest lists remain intact prefixes. Each active template can append at most one digest and retired templates cannot append any. Reject violations with a clear diagnostic.",
+      "given": "Run the committed version checks for history changes, a modified rubric followed by a rollback, a new template with one fingerprint and a fixture starting at 0.1.0. Exercise the reminder and refresh commands on both versions.",
+      "expected": "The two histories match and retain every released prefix. An active template may append only one changed fingerprint matching the committed template, including a return to an earlier profile. Reject consecutive duplicates, mismatches, draft accumulation, prefix edits and additions to retired templates. New templates start with one entry. Existing templates retain historical coverage. Restored profiles are current and superseded profiles are outdated. Candidate versions advance from the fixture version.",
       "method": "test",
       "procedure": [
         "python3",
@@ -35,9 +35,13 @@
         "-m",
         "unittest",
         "tests.release_test.ReleaseTest.test_version_changes",
-        "tests.release_test.ReleaseTest.test_verifier_history_drift_guard"
+        "tests.release_test.ReleaseTest.test_verifier_history_drift_guard",
+        "tests.release_test.ReleaseTest.test_verifier_rollback",
+        "tests.release_test.ReleaseTest.test_new_verifier_template",
+        "tests.release_test.ReleaseTest.test_patch_bump_after_minor_release",
+        "tests.release_test.ReleaseTest.test_reminder_ignores_linked_sibling_verifier"
       ],
-      "capture": "Exit codes and diagnostics for zero or one new digest, intermediate edits, removed or mutated history, retired templates and missing or divergent copies",
+      "capture": "Version and sync exits and diagnostics, exact release sequences, current and outdated classifications, refresh results, new and established template history checks and a patch increment after a minor release.",
       "bolt": 1
     },
     "AC-03": {
