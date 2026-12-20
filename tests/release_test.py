@@ -141,11 +141,31 @@ class ReleaseTest(unittest.TestCase):
         history[template.name] = [hashlib.sha256(template.read_bytes()).hexdigest()]
         path.write_text(json.dumps(history), encoding="utf-8")
         self.bump_patch()
-        self.commit()
+        release = self.commit()
         self.check_version(base, 0)
         synced = json.loads(path.read_bytes())
         self.assertEqual(synced[template.name], history[template.name])
         self.assert_verifier_history(synced)
+
+        # Catch missing history both alongside a valid addition and without a history diff.
+        other = resources / "other-verifier.template.md"
+        other.write_bytes(b"Another profile\n")
+        self.bump_patch()
+        self.commit()
+        for ref in (base, release):
+            with self.subTest(ref=ref):
+                res = subprocess.run([sys.executable, "scripts/check_version.py", ref],
+                                     cwd=self.repo, text=True, capture_output=True)
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("missing verifier history for 'other-verifier.template.md'", res.stderr)
+
+        other.unlink()
+        template.write_bytes(b"Changed without a fingerprint\n")
+        self.commit()
+        res = subprocess.run([sys.executable, "scripts/check_version.py", release],
+                             cwd=self.repo, text=True, capture_output=True)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("does not match committed 'new-verifier.template.md'", res.stderr)
 
     def test_verifier_history_drift_guard(self):
         self.copy_package()

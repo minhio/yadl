@@ -64,7 +64,8 @@ def markdown_file_errors(document, root):
             continue
         raw = urllib.parse.unquote(url.path)
         # Windows anchors also cover Unix roots, single backslashes and UNC paths.
-        if url.scheme or url.netloc or pathlib.PureWindowsPath(raw).anchor:
+        # urlsplit consumes the leading // even when the authority is empty.
+        if url.scheme or url.netloc or target.startswith("//") or pathlib.PureWindowsPath(raw).anchor:
             yield f"{relative}: {target!r} is not a relative path"
             continue
         if not raw:
@@ -281,7 +282,7 @@ class PackageIntegrityTest(unittest.TestCase):
             ])
             for target in (
                 skill.as_uri(), skill.as_posix(), "/README.md", "%2fREADME.md",
-                "//host/share", r"\README.md", "%5cREADME.md", "C%3A/README.md",
+                "//host/share", "//", "//#fragment", r"\README.md", "%5cREADME.md", "C%3A/README.md",
                 "unknown:../SKILL.md",
             ):
                 with self.subTest(target=target):

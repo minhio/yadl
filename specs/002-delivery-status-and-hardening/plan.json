@@ -27,7 +27,7 @@
     },
     "AC-02": {
       "given": "Run the committed version checks for history changes, a modified rubric followed by a rollback, a new template with one fingerprint and a fixture starting at 0.1.0. Exercise the reminder and refresh commands on both versions.",
-      "expected": "The two histories match and retain every released prefix. An active template may append only one changed fingerprint matching the committed template, including a return to an earlier profile. Reject consecutive duplicates, mismatches, draft accumulation, prefix edits and additions to retired templates. New templates start with one entry. Existing templates retain historical coverage. Restored profiles are current and superseded profiles are outdated. Candidate versions advance from the fixture version. Only regular verifier template files can receive new fingerprints. Reject entries for unrelated resources even when their hashes match.",
+      "expected": "The two histories match and retain every released prefix. An active template may append only one changed fingerprint matching the committed template, including a return to an earlier profile. Reject consecutive duplicates, mismatches, draft accumulation, prefix edits and additions to retired templates. New templates start with one entry. Existing templates retain historical coverage. Restored profiles are current and superseded profiles are outdated. Candidate versions advance from the fixture version. Only regular verifier template files can receive new fingerprints. Reject entries for unrelated resources even when their hashes match. Detect missing or stale fingerprints for any active template, including changes to templates alone.",
       "method": "test",
       "procedure": [
         "python3",

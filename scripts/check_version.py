@@ -9,7 +9,8 @@ import sys
 
 DISTRIBUTED = {"plugin.json", "package.json"}
 PREFIXES = ("skills/", "agents/", "assets/", ".claude-plugin/", ".cursor-plugin/")
-HISTORY = "skills/init-repo/resources/verifier-history.json"
+RESOURCES = "skills/init-repo/resources"
+HISTORY = f"{RESOURCES}/verifier-history.json"
 SHIP_HISTORY = "skills/ship/resources/verifier-history.json"
 VERIFIER_TEMPLATE = re.compile(r"[a-z0-9][a-z0-9-]*-verifier(?:\.agent)?\.template\.(?:md|toml)")
 
@@ -38,8 +39,7 @@ def check_verifier_history(base):
         sys.exit(f"{HISTORY}: expected a JSON object mapping templates to digest lists.")
     merge_base = subprocess.check_output(["git", "merge-base", base, "HEAD"], text=True).strip()
     base_history = json.loads(committed_bytes(merge_base, HISTORY))
-    resources = HISTORY.rsplit("/", 1)[0]
-    entries = subprocess.check_output(["git", "ls-tree", "-z", f"HEAD:{resources}"])
+    entries = subprocess.check_output(["git", "ls-tree", "-z", f"HEAD:{RESOURCES}"])
     # Only regular files count. A directory or symbolic link cannot revive a retired template.
     regular_files = {
         os.fsdecode(entry.split(b"\t", 1)[1])
@@ -48,6 +48,8 @@ def check_verifier_history(base):
     active_templates = {name for name in regular_files if VERIFIER_TEMPLATE.fullmatch(name)}
     for template in base_history.keys() - head_history.keys():
         sys.exit(f"{HISTORY}: missing released verifier history for {template!r}.")
+    for template in active_templates - head_history.keys():
+        sys.exit(f"{HISTORY}: missing verifier history for {template!r}.")
     for template, head_digests in sorted(head_history.items()):
         if (not isinstance(head_digests, list) or not head_digests
                 or any(not isinstance(d, str) or not re.fullmatch(r"[0-9a-f]{64}", d)
@@ -65,12 +67,12 @@ def check_verifier_history(base):
         if active and added > 1:
             sys.exit(f"{HISTORY}: {template!r} added {added} digests since {base} "
                      "(at most 1 allowed per release; prune intermediate draft hashes and run ./scripts/sync.sh).")
-        if added:
-            if base_digests and head_digests[-1] == base_digests[-1]:
+        if active:
+            if added and base_digests and head_digests[-1] == base_digests[-1]:
                 sys.exit(f"{HISTORY}: unchanged fingerprint appended for {template!r}.")
-            profile = committed_bytes("HEAD", f"{resources}/{template}")
+            profile = committed_bytes("HEAD", f"{RESOURCES}/{template}")
             if head_digests[-1] != hashlib.sha256(profile).hexdigest():
-                sys.exit(f"{HISTORY}: appended fingerprint does not match committed {template!r}.")
+                sys.exit(f"{HISTORY}: current fingerprint does not match committed {template!r}.")
 
 
 def main(base):
@@ -87,7 +89,11 @@ def main(base):
     if new <= old:
         sys.exit(f"Distributed changes {touched[:5]!r} require a version above {old}. "
                  "Bump plugin.json and run ./scripts/sync.sh.")
-    if HISTORY in paths or SHIP_HISTORY in paths:
+    template_changed = any(
+        directory == RESOURCES and VERIFIER_TEMPLATE.fullmatch(name)
+        for directory, _, name in (path.rpartition("/") for path in paths)
+    )
+    if HISTORY in paths or SHIP_HISTORY in paths or template_changed:
         check_verifier_history(base)
     print(f"Version increased from {old} to {new}.")
 
