@@ -39,10 +39,10 @@ See `plan.json` beside this document for the revision, status, approvals and acc
 - **Dogfooding spec persistence:** Track `specs/` in Git and archive `specs/001-accuracy-fixes/` to `specs/archive/001-accuracy-fixes/` upon independent review PASS.
 - **Single-Bolt delivery:** All distributed changes share one coordinated `0.0.5` SemVer bump and `scripts/sync.py` pass, so they ship together in Bolt 1.
 
-- [ ] **Bolt 1** — Implement all six fixes including Antigravity custom verifier retirement and PR #4 review hardenings, maintain `plugin.json` at `0.0.5`, and regenerate synced mirrors (`AC-01` through `AC-06`), branch `bugfix/001-accuracy-fixes` targeting `main`.
+- [x] **Bolt 1** — Implement all six fixes including Antigravity custom verifier retirement and PR #4 review hardenings, maintain `plugin.json` at `0.0.5`, and regenerate synced mirrors (`AC-01` through `AC-06`), branch `bugfix/001-accuracy-fixes` targeting `main`.
 
 ## Handoff
 
-Phase `preflight`, revision `5`, Bolt `1` on `bugfix/001-accuracy-fixes` from `main` (`f6820b0`). The repair and regression tests are present locally. The revision 4 receipt covers only the earlier snapshot. All six ACs await verification against revision 5.
+Phase `verify`, revision `5`, Bolt `1` on `bugfix/001-accuracy-fixes` from `main` (`f6820b0`). The repair and tests are implemented. Verify AC-01 through AC-06 together and obtain a fresh independent receipt for this revision. The revision 4 receipt covers only its original snapshot.
 
-After approval, run the full gate and AC-01 through AC-06 together. Obtain a fresh independent receipt before archiving. Publication to [PR #4](https://github.com/minhio/yadl/pull/4) is pending explicit push authorization. Verify CI on the published commit and mark the spec shipped only after merge.
+After independent PASS, archive the spec, check the delivery diff, rerun the release gate and push to [PR #4](https://github.com/minhio/yadl/pull/4). Verify CI on the published commit and mark the spec shipped only after merge.

@@ -1,8 +1,14 @@
 {
   "schema": "yadl.plan.v1",
   "revision": 5,
-  "status": "Draft",
-  "approvals": [],
+  "status": "Approved",
+  "approvals": [
+    {
+      "revision": 5,
+      "scope": "all",
+      "source": "User confirmed shipping Spec 001 revision 5 with fresh independent verification and pushing the changes to PR #4 in the Codex review conversation."
+    }
+  ],
   "criteria": {
     "AC-01": {
       "given": "Inspect skills/init-repo/SKILL.md Section 5 against all bundled asset subdirectories under skills/quick, skills/spec and skills/ship",
