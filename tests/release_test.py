@@ -220,6 +220,14 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("retired template 'agy-verifier.template.md' cannot add new verifier digests", res.stderr)
 
+        # Even a matching fingerprint cannot turn an unrelated resource into a verifier.
+        resource = init_hist.with_name("AGENTS.template.md")
+        unrelated = dict(original_history)
+        unrelated[resource.name] = [hashlib.sha256(resource.read_bytes()).hexdigest()]
+        res = run_check(unrelated)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("not a verifier template", res.stderr)
+
         # Removing a released template key entirely fails.
         missing_key = json.loads(json.dumps(original_history))
         del missing_key["agy-verifier.template.md"]

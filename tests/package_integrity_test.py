@@ -62,9 +62,14 @@ def markdown_file_errors(document, root):
         url = urllib.parse.urlsplit(target)
         if url.scheme in {"http", "https", "mailto", "conversation", "customization"}:
             continue
-        if url.netloc or not url.path:
+        raw = urllib.parse.unquote(url.path)
+        # Windows anchors also cover Unix roots, single backslashes and UNC paths.
+        if url.scheme or url.netloc or pathlib.PureWindowsPath(raw).anchor:
+            yield f"{relative}: {target!r} is not a relative path"
             continue
-        destination = (document.parent / urllib.parse.unquote(url.path)).resolve()
+        if not raw:
+            continue
+        destination = (document.parent / raw).resolve()
         if not destination.is_relative_to(boundary):
             yield f"{relative}: {target!r} escapes {boundary.name}"
         elif not destination.exists():
@@ -258,7 +263,8 @@ class PackageIntegrityTest(unittest.TestCase):
             guide = root / "skills/ship/references/guide.md"
             guide.parent.mkdir(parents=True)
             (root / "README.md").touch()
-            (guide.parent.parent / "SKILL.md").touch()
+            skill = guide.parent.parent / "SKILL.md"
+            skill.touch()
             guide.write_text(
                 "[local](../SKILL.md?plain=1#usage) [anchor](#intro) [web](https://example.org/)\n"
                 "- ```sh\n  echo ok\n  ```\n\n"
@@ -273,6 +279,16 @@ class PackageIntegrityTest(unittest.TestCase):
                 f"{name}: missing 'missing.svg'",
                 f"{name}: missing 'missing.md'",
             ])
+            for target in (
+                skill.as_uri(), skill.as_posix(), "/README.md", "%2fREADME.md",
+                "//host/share", r"\README.md", "%5cREADME.md", "C%3A/README.md",
+                "unknown:../SKILL.md",
+            ):
+                with self.subTest(target=target):
+                    guide.write_text(f"[local](<{target}>)\n", encoding="utf-8")
+                    self.assertEqual(list(markdown_file_errors(guide, root)), [
+                        f"{name}: {target!r} is not a relative path",
+                    ])
 
     def test_pi_package_manifest_paths_exist(self):
         pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))

@@ -1,12 +1,12 @@
 {
   "schema": "yadl.plan.v1",
   "revision": 3,
-  "status": "Shipped",
+  "status": "Approved",
   "approvals": [
     {
       "revision": 3,
       "scope": "all",
-      "source": "Owner request in this PR #6 repair session to resolve the three reported findings autonomously, revise AC-02 as needed, verify the cumulative changes and update the existing PR."
+      "source": "Explicit owner approval in the PR #6 follow-up request for all of revision 3, including portable Markdown paths, verifier-only history additions and synchronized maintainer guidance."
     }
   ],
   "criteria": {
@@ -27,7 +27,7 @@
     },
     "AC-02": {
       "given": "Run the committed version checks for history changes, a modified rubric followed by a rollback, a new template with one fingerprint and a fixture starting at 0.1.0. Exercise the reminder and refresh commands on both versions.",
-      "expected": "The two histories match and retain every released prefix. An active template may append only one changed fingerprint matching the committed template, including a return to an earlier profile. Reject consecutive duplicates, mismatches, draft accumulation, prefix edits and additions to retired templates. New templates start with one entry. Existing templates retain historical coverage. Restored profiles are current and superseded profiles are outdated. Candidate versions advance from the fixture version.",
+      "expected": "The two histories match and retain every released prefix. An active template may append only one changed fingerprint matching the committed template, including a return to an earlier profile. Reject consecutive duplicates, mismatches, draft accumulation, prefix edits and additions to retired templates. New templates start with one entry. Existing templates retain historical coverage. Restored profiles are current and superseded profiles are outdated. Candidate versions advance from the fixture version. Only regular verifier template files can receive new fingerprints. Reject entries for unrelated resources even when their hashes match.",
       "method": "test",
       "procedure": [
         "python3",
@@ -41,7 +41,7 @@
         "tests.release_test.ReleaseTest.test_patch_bump_after_minor_release",
         "tests.release_test.ReleaseTest.test_reminder_ignores_linked_sibling_verifier"
       ],
-      "capture": "Version and sync exits and diagnostics, exact release sequences, current and outdated classifications, refresh results, new and established template history checks and a patch increment after a minor release.",
+      "capture": "Version and sync exits and diagnostics, exact release sequences, current and outdated classifications, refresh results, new and established template history checks and a patch increment after a minor release. Include the rejected non-verifier resource case.",
       "bolt": 1
     },
     "AC-03": {
@@ -60,7 +60,7 @@
     },
     "AC-04": {
       "given": "Scan simple inline Markdown file destinations across repository Markdown, including nested skill documents and literal examples, and inspect the README documentation links and Python minimum",
-      "expected": "Local file paths resolve relative to their source after ignoring query strings and fragments. Skill links stay inside the same skill. Reject missing files and plain or encoded escapes. README links directly to the Codex skills and subagents pages and documents Python 3.12 or newer.",
+      "expected": "Local file paths resolve relative to their source after ignoring query strings and fragments. Skill links stay inside the same skill. Reject missing files and plain or encoded escapes. README links directly to the Codex skills and subagents pages and documents Python 3.12 or newer. After skipping allowed external schemes, reject unknown schemes, network locations and absolute paths on Unix or Windows, including encoded roots.",
       "method": "test",
       "procedure": [
         "python3",
@@ -70,12 +70,12 @@
         "tests.package_integrity_test.PackageIntegrityTest.test_skills_self_containment_and_frontmatter",
         "tests.package_integrity_test.PackageIntegrityTest.test_markdown_file_links"
       ],
-      "capture": "Repository scan, positive and negative inline path fixtures including examples after fences and code-formatted labels, and exact README link and baseline assertions",
+      "capture": "Repository scan, positive and negative inline path fixtures including examples after fences and code-formatted labels, and exact README link and baseline assertions Include file URIs and absolute paths to existing in-skill files.",
       "bolt": 1
     },
     "AC-05": {
-      "given": "Inspect plugin.json (0.0.6 with $schema, license and keywords), package.json, .claude-plugin/plugin.json, .cursor-plugin/plugin.json, marketplace catalogs and verifier-history.json after running scripts/sync.py",
-      "expected": "All four manifests synchronize name, version (0.0.6), description, author, homepage and license, both plugin.json and package.json keywords include all seven supported harnesses (including github-copilot), marketplace.json entries omit version, verifier-history.json is unchanged from v0.0.5, and strict package/manifest tests pass",
+      "given": "Inspect plugin.json (0.0.6 with $schema, license and keywords), package.json, .claude-plugin/plugin.json, .cursor-plugin/plugin.json, marketplace catalogs and verifier-history.json after running scripts/sync.py Compare the maintainer package map with the contributor guide and generator.",
+      "expected": "All four manifests synchronize name, version (0.0.6), description, author, homepage and license, both plugin.json and package.json keywords include all seven supported harnesses (including github-copilot), marketplace.json entries omit version, verifier-history.json is unchanged from v0.0.5, and strict package/manifest tests pass The maintainer rule lists all six shared fields and the package.json keyword sync.",
       "method": "test",
       "procedure": [
         "python3",

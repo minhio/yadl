@@ -11,6 +11,7 @@ DISTRIBUTED = {"plugin.json", "package.json"}
 PREFIXES = ("skills/", "agents/", "assets/", ".claude-plugin/", ".cursor-plugin/")
 HISTORY = "skills/init-repo/resources/verifier-history.json"
 SHIP_HISTORY = "skills/ship/resources/verifier-history.json"
+VERIFIER_TEMPLATE = re.compile(r"[a-z0-9][a-z0-9-]*-verifier(?:\.agent)?\.template\.(?:md|toml)")
 
 
 def version(ref):
@@ -40,10 +41,11 @@ def check_verifier_history(base):
     resources = HISTORY.rsplit("/", 1)[0]
     entries = subprocess.check_output(["git", "ls-tree", "-z", f"HEAD:{resources}"])
     # Only regular files count. A directory or symbolic link cannot revive a retired template.
-    active_templates = {
+    regular_files = {
         os.fsdecode(entry.split(b"\t", 1)[1])
         for entry in entries.split(b"\0") if entry.startswith(b"100")
     }
+    active_templates = {name for name in regular_files if VERIFIER_TEMPLATE.fullmatch(name)}
     for template in base_history.keys() - head_history.keys():
         sys.exit(f"{HISTORY}: missing released verifier history for {template!r}.")
     for template, head_digests in sorted(head_history.items()):
@@ -57,6 +59,8 @@ def check_verifier_history(base):
         active = template in active_templates
         added = len(head_digests) - len(base_digests)
         if not active and added != 0:
+            if template in regular_files:
+                sys.exit(f"{HISTORY}: {template!r} is not a verifier template.")
             sys.exit(f"{HISTORY}: retired template {template!r} cannot add new verifier digests (+{added}).")
         if active and added > 1:
             sys.exit(f"{HISTORY}: {template!r} added {added} digests since {base} "
