@@ -53,20 +53,20 @@ def packaged_files(root=ROOT):
     return [path for path in paths if path.is_file()]
 
 
-def url_stays_inside(path, parent, boundary):
+def url_destination(path, parent, boundary):
     # A browser pops one URL segment for "..", even if that segment contains %2F.
     parts = list(parent.relative_to(boundary).parts)
     for segment in path.split("/"):
         part = urllib.parse.unquote(segment)
         if part == "..":
             if not parts:
-                return False
+                return None
             parts.pop()
         elif part != ".":
             parts.append(part)
     # Decoding the remaining URL can expose more parent directories.
     decoded = "/".join(parts).lstrip("/")
-    return (boundary / decoded).resolve().is_relative_to(boundary.resolve())
+    return (boundary / decoded).resolve()
 
 
 def markdown_file_errors(document, root):
@@ -107,14 +107,14 @@ def markdown_file_errors(document, root):
             continue
         if not raw:
             continue
-        destination = (document.parent / raw).resolve()
-        if not destination.is_relative_to(resolved_boundary) or (
-            "%2f" in url.path.lower() and not url_stays_inside(url.path, document.parent, boundary)
-        ):
+        destinations = [(document.parent / raw).resolve()]
+        if "%2f" in url.path.lower():
+            destinations.append(url_destination(url.path, document.parent, boundary))
+        if any(p is None or not p.is_relative_to(resolved_boundary) for p in destinations):
             yield f"{relative}: {target!r} escapes {boundary.name}"
-        elif not destination.exists():
+        elif not all(p.exists() for p in destinations):
             yield f"{relative}: missing {target!r}"
-        elif raw.endswith(("/", "/.", "/..")) and not destination.is_dir():
+        elif raw.endswith(("/", "/.", "/..")) and not all(p.is_dir() for p in destinations):
             yield f"{relative}: expected directory {target!r}"
 
 
@@ -345,6 +345,17 @@ class PackageIntegrityTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(list(markdown_file_errors(skill, root)), [])
+            with self.subTest("only the decoded filesystem path exists"):
+                guide.write_text("[missing](..%2Freferences/../SKILL.md)\n", encoding="utf-8")
+                self.assertEqual(list(markdown_file_errors(guide, root)), [
+                    f"{guide.relative_to(root)}: missing '..%2Freferences/../SKILL.md'",
+                ])
+            with self.subTest("only the decoded filesystem path is a directory"):
+                (guide.parent / "SKILL.md").mkdir()
+                skill.write_text("[file](references%2Fsubdir/../SKILL.md/)\n", encoding="utf-8")
+                self.assertEqual(list(markdown_file_errors(skill, root)), [
+                    f"{skill.relative_to(root)}: expected directory 'references%2Fsubdir/../SKILL.md/'",
+                ])
             guide.write_text(
                 "[local](../SKILL.md?plain=1#usage) [anchor](#intro) [web](https://example.org/)\n"
                 "- ```sh\n  echo ok\n  ```\n\n"
