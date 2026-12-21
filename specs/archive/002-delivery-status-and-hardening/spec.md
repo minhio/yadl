@@ -30,4 +30,4 @@ Publish the regenerated manifests with version 0.0.6 after review. No new settin
 
 ## Handoff
 
-Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. The receipt for `414ea05` predates the AC-04 hostname and terminal dot fixes. Repeat cumulative verification and independent review before archival.
+Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. All five criteria passed cumulative verification and independent review at `ba74052`, including the AC-04 hostname and terminal dot fixes. The receipt covers that commit before archival.
