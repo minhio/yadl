@@ -54,7 +54,7 @@ def packaged_files(root=ROOT):
 
 
 def url_destination(path, parent, boundary):
-    # A browser pops one URL segment for "..", even if that segment contains %2F.
+    # ".." removes one URL segment, even when it is empty or contains %2F.
     parts = list(parent.relative_to(boundary).parts)
     for segment in path.split("/"):
         part = urllib.parse.unquote(segment)
@@ -107,9 +107,10 @@ def markdown_file_errors(document, root):
             continue
         if not raw:
             continue
-        destinations = [(document.parent / raw).resolve()]
-        if "%2f" in url.path.lower():
-            destinations.append(url_destination(url.path, document.parent, boundary))
+        destinations = (
+            (document.parent / raw).resolve(),
+            url_destination(url.path, document.parent, boundary),
+        )
         if any(p is None or not p.is_relative_to(resolved_boundary) for p in destinations):
             yield f"{relative}: {target!r} escapes {boundary.name}"
         elif not all(p.exists() for p in destinations):
@@ -345,6 +346,11 @@ class PackageIntegrityTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(list(markdown_file_errors(skill, root)), [])
+            with self.subTest("a browser keeps empty URL segments"):
+                skill.write_text("[missing](references//../SKILL.md)\n", encoding="utf-8")
+                self.assertEqual(list(markdown_file_errors(skill, root)), [
+                    f"{skill.relative_to(root)}: missing 'references//../SKILL.md'",
+                ])
             with self.subTest("only the decoded filesystem path exists"):
                 guide.write_text("[missing](..%2Freferences/../SKILL.md)\n", encoding="utf-8")
                 self.assertEqual(list(markdown_file_errors(guide, root)), [
