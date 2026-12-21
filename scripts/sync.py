@@ -19,10 +19,11 @@ def encoded(value):
 
 def generated_files():
     primary = json.loads(read(ROOT / "plugin.json"))
-    metadata = {k: primary[k] for k in ("name", "version", "description", "author")}
+    metadata = {k: primary[k] for k in ("name", "version", "description", "author", "homepage", "license")}
     for name in (".claude-plugin/plugin.json", ".cursor-plugin/plugin.json", "package.json"):
         path = ROOT / name
-        yield path, encoded({**json.loads(read(path)), **metadata})
+        extra = {"keywords": primary["keywords"]} if name == "package.json" else {}
+        yield path, encoded({**json.loads(read(path)), **metadata, **extra})
     for host in ("claude", "cursor"):
         path = ROOT / f".{host}-plugin/marketplace.json"
         catalog = json.loads(read(path))
@@ -42,7 +43,10 @@ def generated_files():
         if path.parent == RES:
             # Use canonical output, never a potentially edited generated copy.
             digest = hashlib.sha256(profile.encode("utf-8")).hexdigest()
-            known[path.name] = [h for h in known.get(path.name, []) if h != digest] + [digest]
+            # A rollback is another transition. Preserve the earlier release in place.
+            digests = known.setdefault(path.name, [])
+            if not digests or digests[-1] != digest:
+                digests.append(digest)
     yield history, encoded(known)
     ship = ROOT / "skills/ship"
     yield ship / "resources" / history.name, encoded(known)

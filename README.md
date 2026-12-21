@@ -49,7 +49,7 @@ Name the skill explicitly when the workflow matters. Choose the lightest path th
 | `spec` → `ship` with a compact plan | One reviewable change needs explicit acceptance criteria | Record the outcome, scope, checks, files and handoff |
 | `spec` → `ship` with a full plan | Architecture, migration, staged rollout or separate deliveries need coordination | Add relevant decisions, dependencies and a delivery plan |
 
-Both planning paths require approval, evidence and independent review. The plugin omits always-on project rules. Hosts can include skill names, locations and descriptions in context before loading full instructions. See [Codex skills](https://developers.openai.com/codex/skills/) and [Claude Code skills](https://code.claude.com/docs/en/skills).
+Both planning paths require approval, evidence and independent review. The plugin omits always-on project rules. Hosts can include skill names, locations and descriptions in context before loading full instructions. See [Codex skills](https://learn.chatgpt.com/docs/build-skills) and [Claude Code skills](https://code.claude.com/docs/en/skills).
 
 ## Installation
 
@@ -239,7 +239,7 @@ An explicit request to ship the current revision or a named Bolt approves that s
 
 The [plan runner](./skills/ship/references/run-plan.md) checks that the recorded approval covers the requested revision and scope. That check cannot establish who approved the plan or whether someone edited the requirements without changing the revision. Use `--draft` to preview checks without running them.
 
-For a multi-PR plan, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/`, marked `Shipped (Pending Merge)` until merge is confirmed. For local delivery, ask for an uncommitted diff and a PR summary in chat.
+For a multi-PR plan, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/` and sets its status to `Shipped`. Check Git or the PR for merge status. For local delivery, ask for an uncommitted diff and a PR summary in chat.
 
 ## Verification and project memory
 
@@ -276,7 +276,7 @@ Keep the **Pre-Merge & Production Rollout Checklist** and any subsequent archive
 - Claude Code and Copilot profiles request read and search tools. Claude Explore omits `CLAUDE.md` at startup and retains `Bash` and MCP tools under parent session permissions, so confirm non-mutating access before using it as a fallback.
 - In Antigravity CLI 1.6.1 runtime checks, custom-agent `grep_search`, `find_by_name` and `list_dir` were deprecated no-ops (leaving custom Markdown agents with `read_file` only), so YADL retires its dedicated Antigravity profile. Unless a project configures a shell-free (`no run_command`) custom verifier with confirmed read-only search (such as `read_file` plus a strictly read-only search MCP tool), `ship` routes Antigravity reviews to the built-in `research` subagent. Because `research` includes shell access and [Antigravity's sandbox documentation](https://antigravity.google/docs/sandbox/) describes ordinary sandboxed workspace mounts as writable (even though CLI 1.6.1 demoted `research` to read-only mounts), `ship` requires Terminal Sandbox (`--sandbox` or Sandbox Mode) for `research` and confirms effective read-only workspace access and working repository search before reviewing—otherwise it stops with **BLOCKED**.
 - The OpenCode profile denies shell access and edits. [Explore](https://opencode.ai/docs/agents/) is an alternative reader.
-- The Codex role disables shell access and permission requests, but [inherits the parent sandbox](https://developers.openai.com/codex/subagents/). For separate isolation, use `codex exec -s read-only`.
+- The Codex role disables shell access and permission requests, but [inherits the parent sandbox](https://learn.chatgpt.com/docs/agent-configuration/subagents). For separate isolation, use `codex exec -s read-only`.
 
 If neither option qualifies, `ship` stops with **BLOCKED** and keeps the spec active for handoff. It never installs agents or approves its own work. A failed review requires a fix and another review. Switching to a fallback cannot clear a finding.
 

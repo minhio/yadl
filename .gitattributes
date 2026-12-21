@@ -1,6 +1,8 @@
-# Keep generated files byte-identical on all checkout platforms.
+# Keep generated files and scripts byte-identical on all checkout platforms.
 *.md text eol=lf
 *.json text eol=lf
 *.toml text eol=lf
 *.sh text eol=lf
-skills/ship/scripts/check_verifier.py text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.svg text eol=lf

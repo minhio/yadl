@@ -1,14 +1,28 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "yadl",
   "displayName": "YADL",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"
   },
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
+  "license": "MIT",
   "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
+  "keywords": [
+    "ai-agents",
+    "agent-skills",
+    "antigravity",
+    "claude-code",
+    "codex",
+    "cursor",
+    "github-copilot",
+    "opencode",
+    "pi",
+    "developer-workflow"
+  ],
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Initialize this repo for the YADL workflow",

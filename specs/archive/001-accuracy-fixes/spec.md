@@ -45,4 +45,4 @@ See `plan.json` beside this document for the revision, status, approvals and acc
 
 Phase `delivery`, revision `5`, Bolt `1` on `bugfix/001-accuracy-fixes` from `main` (`f6820b0`). All six criteria passed cumulative verification and independent review after the AC-04 follow-up. Commit `a362f16` preserves the reviewed worktree before archival. The review covers that snapshot.
 
-Verify Linux, macOS and Windows CI on the delivery commit for [PR #4](https://github.com/minhio/yadl/pull/4). Set the status in `plan.json` to `Shipped` after the owner confirms the merge. Cursor native marketplace discovery remains unverified.
+Merged in [PR #4](https://github.com/minhio/yadl/pull/4) (`e544e0c`). Cursor native marketplace discovery remains unverified.
