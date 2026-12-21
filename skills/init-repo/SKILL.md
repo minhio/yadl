@@ -28,7 +28,7 @@ Normalize a lone lowercase `agents.md` through a unique temporary name when requ
 
 ## 3. Add only useful project guidance
 
-Default to lean setup. Reuse existing documentation in place, link only files that exist and omit unused template fields. Honor explicit requests for fuller scaffolding.
+Locate existing project review lessons for on-demand use. Leave creation to authorized repairs. Default to lean setup. Reuse existing documentation in place, link only files that exist and omit unused template fields. Honor explicit requests for fuller scaffolding.
 
 - Adapt [project instructions](./resources/AGENTS.template.md) with real commands, paths and glossary. Keep new root instructions under 80 lines. Agree major restructuring of existing rules before moving subsystem instructions closer to their code.
 - When recording a durable decision or maintaining an existing decision log, under `docs/decisions/` merge the [index](./resources/decisions-index.template.md) and [ADR template](./resources/adr.template.md). Preserve accepted decisions and IDs. Seed only evidenced missing foundational decisions using unused numbers. Remove placeholder rows once populated.
@@ -55,8 +55,8 @@ Work from the project root, one selected host at a time. Global skills can use a
 
 ## 5. Copy skills only for Self-Contained Repo
 
-For Lean Repo skip this step. Otherwise vendor quick, spec and ship including references, resources and scripts from the same release into the selected project skill locations, e.g. `.agents/skills/`, `.claude/skills/` or `.github/skills/`. Preserve local overrides. If sibling skills are unavailable, use the project's approved skill installer at the matching revision or explicitly report missing skills.
+For Lean Repo skip this step. Otherwise vendor quick, spec, ship and review including references, resources and scripts from the same release into the selected project skill locations, e.g. `.agents/skills/`, `.claude/skills/` or `.github/skills/`. Preserve local overrides. If sibling skills are unavailable, use the project's approved skill installer at the matching revision or explicitly report missing skills.
 
 ## 6. Verify and report
 
-Run the project gate, then confirm another inventory requires no further changes. Report files changed, preserved conflicts and exit status. For each host give the actual invocation names for quick, spec and ship, the reviewer reused, installed or refreshed (name and path where known), fallback and any pending or unverified capabilities.
+Run the project gate, then confirm another inventory requires no further changes. Report files changed, preserved conflicts and exit status. For each host give the actual invocation names for quick, spec, ship and review, the reviewer reused, installed or refreshed (name and path where known), fallback and any pending or unverified capabilities.

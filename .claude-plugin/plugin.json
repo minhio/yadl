@@ -1,8 +1,8 @@
 {
   "name": "yadl",
   "displayName": "YADL",
-  "version": "0.0.6",
-  "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
+  "version": "0.1.0",
+  "description": "Plan verified changes, ship approved slices and independently review local work across coding assistants.",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"

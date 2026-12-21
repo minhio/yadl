@@ -27,7 +27,7 @@ ALLOWED_AGY_PLUGIN_KEYS = {
     "disabled",
 }
 
-EXPECTED_SKILLS = {"init-repo", "quick", "spec", "ship"}
+EXPECTED_SKILLS = {"init-repo", "quick", "spec", "ship", "review"}
 EXPECTED_HARNESS_KEYWORDS = {
     "antigravity",
     "claude-code",
@@ -256,12 +256,44 @@ class PackageIntegrityTest(unittest.TestCase):
                 f"Unexpected root rule file {forbidden_root_rule}; keep maintainer rules in .agents/rules/maintainer.md.",
             )
 
-    def test_plugins_do_not_register_command_hooks(self):
+    def assert_no_hooks(self, root):
         for host in (".claude-plugin", ".cursor-plugin"):
-            manifest = json.loads((ROOT / host / "plugin.json").read_text(encoding="utf-8"))
+            manifest = json.loads((root / host / "plugin.json").read_text(encoding="utf-8"))
             self.assertNotIn("hooks", manifest, host)
         for path in ("hooks.json", "hooks/hooks.json"):
-            self.assertFalse((ROOT / path).exists(), path)
+            self.assertFalse((root / path).exists(), path)
+
+    def test_plugins_do_not_register_command_hooks(self):
+        self.assert_no_hooks(ROOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for host in (".claude-plugin", ".cursor-plugin"):
+                (root / host).mkdir()
+                (root / host / "plugin.json").write_text("{}")
+            self.assert_no_hooks(root)
+            (root / ".cursor-plugin/plugin.json").write_text('{"hooks": {}}')
+            with self.assertRaisesRegex(AssertionError, "hooks"):
+                self.assert_no_hooks(root)
+
+    def test_review_install_closure(self):
+        review = ROOT / "skills/review"
+        required = {"SKILL.md", "references/reader.md", "references/report.md",
+                    "references/lessons.md", "scripts/check_review.py", "scripts/review_snapshot.py"}
+        files = {path.relative_to(review).as_posix() for path in packaged_files()
+                 if review in path.parents}
+        self.assertFalse(required - files)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            skill = root / "skills/review"
+            for rel in required:
+                (skill / rel).parent.mkdir(parents=True, exist_ok=True)
+                (skill / rel).write_bytes((review / rel).read_bytes())
+            guide = skill / "references/report.md"
+            self.assertFalse(list(markdown_file_errors(guide, root)))
+            (skill / "scripts/check_review.py").unlink()
+            self.assertTrue(list(markdown_file_errors(guide, root)))
+            guide.write_text("[bad](../../ship/SKILL.md)")
+            self.assertTrue(list(markdown_file_errors(guide, root)))
 
     def test_skills_self_containment_and_frontmatter(self):
         all_skill_mds = sorted(path for path in packaged_files() if path.name == "SKILL.md")
@@ -295,9 +327,10 @@ class PackageIntegrityTest(unittest.TestCase):
 
         init_text = (ROOT / "skills" / "init-repo" / "SKILL.md").read_text(encoding="utf-8")
         section_5 = init_text.split("## 5. ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("review", section_5)
         asset_subdirs = {
             child.name
-            for name in ("quick", "spec", "ship")
+            for name in ("quick", "spec", "ship", "review")
             for child in (ROOT / "skills" / name).iterdir()
             if child.is_dir() and child.name != "__pycache__"
         }

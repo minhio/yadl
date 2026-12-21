@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "0.0.6",
+  "version": "0.1.0",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"
@@ -8,7 +8,7 @@
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
   "license": "MIT",
-  "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
+  "description": "Plan verified changes, ship approved slices and independently review local work across coding assistants.",
   "logo": "assets/logo.svg",
   "skills": "./skills/",
   "agents": "./agents/claude/"

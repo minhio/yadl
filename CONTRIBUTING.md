@@ -33,8 +33,8 @@ CI runs these checks on Linux, macOS and Windows without a model or provider acc
 ## Release checklist
 
 1. Run `./scripts/verify-release.sh` with Antigravity and Claude Code installed. It includes the checks above and strict native validation. Record CLI versions and results. The native validators run locally, outside the portable CI jobs.
-2. In a disposable user profile install the release candidate locally. Check Codex for four namespaced skills and Pi for all four skills. Confirm the selected hosts discover the skills and any configured verifier profiles. Verify effective read-only search access independently.
-3. Run the [six smoke tests](./tests/workflow_scenarios.md). Prefer the current session’s harness and model unless the user specifies another pair. Record the actual pair, any fallback reason, failures, blocked cases and untested hosts. Investigate failures before release. Broader model comparisons are optional research.
+2. In a disposable user profile install the release candidate locally. Check Codex for five namespaced skills and Pi for all five skills. Confirm the selected hosts discover the skills and any configured verifier profiles. Verify effective read-only search access independently.
+3. Run the [workflow smoke tests](./tests/workflow_scenarios.md). Prefer the current session’s harness and model unless the user specifies another pair. Record the actual pair, any fallback reason, failures, blocked cases and untested hosts. Investigate failures before release. Broader model comparisons are optional research.
 
 ## Security reports
 

@@ -5,7 +5,7 @@
 [![CI](https://github.com/minhio/yadl/actions/workflows/ci.yml/badge.svg)](https://github.com/minhio/yadl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-YADL is a set of four skills for coding assistants. It helps teams choose how much planning a change needs, connect requirements to tests and review the result before delivery.
+YADL is a set of five skills for coding assistants. It helps teams choose how much planning a change needs, connect requirements to tests and review the result before delivery.
 
 | Skill | Use it for | Expected result |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ YADL is a set of four skills for coding assistants. It helps teams choose how mu
 | [quick](./skills/quick/SKILL.md) | Small, reversible fixes or uniform mechanical edits | A verified diff or a planning prompt if scope grows |
 | [spec](./skills/spec/SKILL.md) | Features, contract changes and larger fixes | Open questions in chat or a draft with a test or live check for every acceptance criterion |
 | [ship](./skills/ship/SKILL.md) | An approved plan or one independently deliverable slice (a **Bolt**) | Verified work, independent review and a local handoff or PR |
+| [review](./skills/review/SKILL.md) | A working diff, branch, commit range or follow-up | Prioritized findings with citations, coverage and lesson proposals |
 
 ## Workflow
 
@@ -53,13 +54,13 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ## Installation
 
-**Start with the Skills CLI.** It works across all seven harnesses and installs `init-repo`, `quick`, `spec` and `ship` with their templates, verification scripts and review rubric. Choose one installation method per harness.
+**Start with the Skills CLI.** It works across all seven harnesses and installs `init-repo`, `quick`, `spec`, `ship` and `review` with their templates, verification scripts and review rubric. Choose one installation method per harness.
 
 ### Skills CLI
 
 Install Git and Node.js with npm and npx. Use Python 3.12 or newer for the bundled verification scripts. If a supported Python version is unavailable, follow the [manual checks](./skills/ship/references/run-plan.md#inspect-before-implementation).
 
-Replace `codex` with your [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table below. Run one command and **select all four skills** when prompted.
+Replace `codex` with your [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table below. Run one command and **select all five skills** when prompted.
 
 ```bash
 # Install globally for your projects
@@ -111,7 +112,7 @@ Repair uses Python 3.12 or newer to update unchanged YADL profiles in place (and
 
 ### Optional native installs
 
-Choose a native install if you prefer managing YADL through your client's package manager or want a bundled verifier where available. All native packages include the same four skills.
+Choose a native install if you prefer managing YADL through your client's package manager or want a bundled verifier where available. All native packages include the same five skills.
 
 #### Google Antigravity (`agy`)
 
@@ -146,9 +147,9 @@ codex plugin marketplace add minhio/yadl
 codex plugin add yadl@yadl-marketplace
 ```
 
-Check `codex plugin list --marketplace yadl-marketplace` and confirm that `yadl:init-repo`, `yadl:quick`, `yadl:spec` and `yadl:ship` appear in a fresh session.
+Check `codex plugin list --marketplace yadl-marketplace` and confirm that `yadl:init-repo`, `yadl:quick`, `yadl:spec`, `yadl:ship` and `yadl:review` appear in a fresh session.
 
-**Cursor** — Import `https://github.com/minhio/yadl` as a marketplace in the IDE or run `agent plugin marketplace add https://github.com/minhio/yadl` in the CLI. Then select `yadl` from the [catalog](./.cursor-plugin/marketplace.json). Native marketplace discovery remains unverified. Check that the four skills and verifier appear in your client.
+**Cursor** — Import `https://github.com/minhio/yadl` as a marketplace in the IDE or run `agent plugin marketplace add https://github.com/minhio/yadl` in the CLI. Then select `yadl` from the [catalog](./.cursor-plugin/marketplace.json). Native marketplace discovery remains unverified. Check that the five skills and verifier appear in your client.
 
 #### Team and monorepo sharing (Antigravity)
 
@@ -240,6 +241,12 @@ An explicit request to ship the current revision or a named Bolt approves that s
 The [plan runner](./skills/ship/references/run-plan.md) checks that the recorded approval covers the requested revision and scope. That check cannot establish who approved the plan or whether someone edited the requirements without changing the revision. Use `--draft` to preview checks without running them.
 
 For a multi-PR plan, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/` and sets its status to `Shipped`. Check Git or the PR for merge status. For local delivery, ask for an uncommitted diff and a PR summary in chat.
+
+### Review independently
+
+Ask “Review my local changes”, “Review this branch against main” or “Review the last three commits”. No spec or hosting service is required. “Review again” starts fresh against the previous scope. “Review the fixes” narrows the question. Findings include triggers, locations, impact and recommended corrections. Review alone leaves the project untouched.
+
+Standard uses one fresh read-only generalist. Thorough requests three independent specialists. Deep adds requested specialties. Each reader needs working search. They inspect the change before applying project lessons and revisiting earlier findings. If a required reader is unavailable, the report identifies the gap. See the [review skill](./skills/review/SKILL.md) for target selection and reporting.
 
 ## Verification and project memory
 

@@ -9,7 +9,7 @@
     {
       "name": "yadl",
       "source": "./",
-      "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions."
+      "description": "Plan verified changes, ship approved slices and independently review local work across coding assistants."
     }
   ]
 }
