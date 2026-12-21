@@ -1,7 +1,7 @@
 {
   "schema": "yadl.plan.v1",
   "revision": 3,
-  "status": "Shipped",
+  "status": "Approved",
   "approvals": [
     {
       "revision": 3,

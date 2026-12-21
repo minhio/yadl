@@ -61,8 +61,24 @@ def markdown_file_errors(document, root):
     boundary = boundary.resolve()
     for angled, bare in INLINE_PATH.findall(document.read_text(encoding="utf-8")):
         target = angled or bare
-        url = urllib.parse.urlsplit(target)
-        if url.scheme in {"http", "https", "mailto", "conversation", "customization"}:
+        try:
+            url = urllib.parse.urlsplit(target)
+            if url.scheme in {"http", "https"}:
+                # A scheme alone can still resolve relative to the current page.
+                host = url.hostname
+                if not host or "\\" in url.netloc:
+                    raise ValueError("invalid authority")
+                # urlsplit checks bracketed IPv6. Check other hosts as IDNA names.
+                if ":" not in host:
+                    domain = urllib.parse.unquote(host).encode("idna")
+                    if not re.fullmatch(rb"[\w.-]+", domain):
+                        raise ValueError("invalid hostname")
+                _ = url.port  # urlsplit defers port validation until access.
+                continue
+        except ValueError:
+            yield f"{relative}: malformed URL {target!r}"
+            continue
+        if url.scheme in {"mailto", "conversation", "customization"}:
             continue
         raw = urllib.parse.unquote(url.path)
         # Windows anchors also cover Unix roots, single backslashes and UNC paths.
@@ -77,7 +93,7 @@ def markdown_file_errors(document, root):
             yield f"{relative}: {target!r} escapes {boundary.name}"
         elif not destination.exists():
             yield f"{relative}: missing {target!r}"
-        elif raw.endswith("/") and not destination.is_dir():
+        elif raw.endswith(("/", "/.", "/..")) and not destination.is_dir():
             yield f"{relative}: expected directory {target!r}"
 
 
@@ -305,13 +321,39 @@ class PackageIntegrityTest(unittest.TestCase):
                 f"{name}: missing 'missing.svg'",
                 f"{name}: missing 'missing.md'",
             ])
-            for target in ("guide.md/", "guide.md%2F", "guide.md/#intro", "guide.md%2f#intro"):
+            for target in (
+                "https:../../README.md", "https:/README.md", "https://", "http://:80",
+                "https://bad host/", "https://[bad", "http://example.org:bad/",
+                "https://bad..host/", "https://%2F/", r"https://\@example.org/",
+            ):
+                with self.subTest(target=target):
+                    link = f"<{target}>" if " " in target else target
+                    guide.write_text(f"[web]({link})\n", encoding="utf-8")
+                    self.assertEqual(list(markdown_file_errors(guide, root)), [
+                        f"{name}: malformed URL {target!r}",
+                    ])
+            guide.write_text(
+                "[web](http://localhost:8080/) [ipv6](https://[::1]/) [mail](mailto:a@example.org)\n"
+                "[international](https://bücher.example/) [port](https://example.org:443/)\n"
+                "[chat](conversation:123) [settings](customization:skills)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(list(markdown_file_errors(guide, root)), [])
+            for target in (
+                "guide.md/", "guide.md%2F", "guide.md/#intro", "guide.md%2f#intro",
+                "../SKILL.md/.", "../SKILL.md/%2e", "../SKILL.md%2F%2E?plain=1#usage",
+                "../SKILL.md/child/%2e%2e",
+            ):
                 with self.subTest(target=target):
                     guide.write_text(f"[file]({target})\n", encoding="utf-8")
                     self.assertEqual(list(markdown_file_errors(guide, root)), [
                         f"{name}: expected directory {target!r}",
                     ])
-            guide.write_text("[dir](../references/) [encoded](../references%2F#intro)\n", encoding="utf-8")
+            guide.write_text(
+                "[dir](../references/) [encoded](../references%2F#intro)\n"
+                "[dot](../references/.) [encoded](../references/%2e)\n",
+                encoding="utf-8",
+            )
             self.assertEqual(list(markdown_file_errors(guide, root)), [])
             for target in (
                 skill.as_uri(), skill.as_posix(), "/README.md", "%2fREADME.md",
