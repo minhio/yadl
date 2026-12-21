@@ -30,4 +30,4 @@ Publish the regenerated manifests with version 0.0.6 after review. No new settin
 
 ## Handoff
 
-Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. The receipt for `ba74052` predates the AC-04 encoded slash repair. Repeat cumulative verification and independent review before archival.
+Single Bolt on `chore/002-delivery-status-and-hardening` from `main` at `e4d1007`. Revision 2 was delivered in PR #6 at `be37698`. All five criteria passed cumulative verification and independent review at `f7fbbaf`, including AC-04 containment for encoded slashes. The receipt covers that commit before archival.
