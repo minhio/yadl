@@ -53,12 +53,28 @@ def packaged_files(root=ROOT):
     return [path for path in paths if path.is_file()]
 
 
+def url_stays_inside(path, parent, boundary):
+    # A browser pops one URL segment for "..", even if that segment contains %2F.
+    parts = list(parent.relative_to(boundary).parts)
+    for segment in path.split("/"):
+        part = urllib.parse.unquote(segment)
+        if part == "..":
+            if not parts:
+                return False
+            parts.pop()
+        elif part != ".":
+            parts.append(part)
+    # Decoding the remaining URL can expose more parent directories.
+    decoded = "/".join(parts).lstrip("/")
+    return (boundary / decoded).resolve().is_relative_to(boundary.resolve())
+
+
 def markdown_file_errors(document, root):
     relative = document.relative_to(root)
     boundary = root
     if len(relative.parts) >= 3 and relative.parts[0] == "skills":
         boundary = root / "skills" / relative.parts[1]
-    boundary = boundary.resolve()
+    resolved_boundary = boundary.resolve()
     for angled, bare in INLINE_PATH.findall(document.read_text(encoding="utf-8")):
         target = angled or bare
         try:
@@ -92,7 +108,9 @@ def markdown_file_errors(document, root):
         if not raw:
             continue
         destination = (document.parent / raw).resolve()
-        if not destination.is_relative_to(boundary):
+        if not destination.is_relative_to(resolved_boundary) or (
+            "%2f" in url.path.lower() and not url_stays_inside(url.path, document.parent, boundary)
+        ):
             yield f"{relative}: {target!r} escapes {boundary.name}"
         elif not destination.exists():
             yield f"{relative}: missing {target!r}"
@@ -309,7 +327,24 @@ class PackageIntegrityTest(unittest.TestCase):
             guide.parent.mkdir(parents=True)
             (root / "README.md").touch()
             skill = guide.parent.parent / "SKILL.md"
-            skill.touch()
+            (guide.parent / "subdir").mkdir()
+            for target in (
+                "references%2Fsubdir/../../SKILL.md",
+                "references%2fsubdir/%2E./.%2e/SKILL.md?plain=1#intro",
+                "references%2Fsubdir/../..%2fSKILL.md",
+                "..%2FSKILL.md",
+            ):
+                with self.subTest(target=target):
+                    skill.write_text(f"[link]({target})\n", encoding="utf-8")
+                    self.assertEqual(list(markdown_file_errors(skill, root)), [
+                        f"{skill.relative_to(root)}: {target!r} escapes ship",
+                    ])
+            skill.write_text(
+                "[dir](references%2F) [nested](references%2fsubdir/)\n"
+                "[parent](references%2F/../SKILL.md)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(list(markdown_file_errors(skill, root)), [])
             guide.write_text(
                 "[local](../SKILL.md?plain=1#usage) [anchor](#intro) [web](https://example.org/)\n"
                 "- ```sh\n  echo ok\n  ```\n\n"
