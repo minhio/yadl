@@ -86,6 +86,9 @@ def markdown_file_errors(document, root):
         if url.scheme or url.netloc or target.startswith("//") or pathlib.PureWindowsPath(raw).anchor:
             yield f"{relative}: {target!r} is not a relative path"
             continue
+        if "\\" in raw:
+            yield f"{relative}: use forward slashes in {target!r}"
+            continue
         if not raw:
             continue
         destination = (document.parent / raw).resolve()
@@ -355,6 +358,12 @@ class PackageIntegrityTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(list(markdown_file_errors(guide, root)), [])
+            for target in ("guide.md%5C", "guide.md%5C%2E", r"guide.md\.", "../references%5C%2E"):
+                with self.subTest(target=target):
+                    guide.write_text(f"[local]({target})\n", encoding="utf-8")
+                    self.assertEqual(list(markdown_file_errors(guide, root)), [
+                        f"{name}: use forward slashes in {target!r}",
+                    ])
             for target in (
                 skill.as_uri(), skill.as_posix(), "/README.md", "%2fREADME.md",
                 "//host/share", "//", "//#fragment", r"\README.md", "%5cREADME.md", "C%3A/README.md",
