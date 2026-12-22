@@ -451,8 +451,10 @@ class ReportTest(Local):
         self.source = self.folder / "target"
         self.source.write_text(json.dumps(self.target))
         self.finding = dict(id="F1", severity="P1", location="a file:1", trigger="A B A",
+                            confidence="confirmed", exposure="normal audit on rollback",
+                            challenge="no caller reconstructs a missing return",
                             impact="lost return", evidence="audit.py:4 requires ordered changes", fix="compare last")
-        self.record = dict(mode="standard", focus="full", readers=[self.reader("generalist")])
+        self.record = dict(policy="risk-v1", mode="standard", focus="full", readers=[self.reader("generalist")])
 
     def reader(self, role):
         keys = "intent correctness adversarial integration reliability security assertions architecture rollout challenge"
@@ -489,6 +491,27 @@ class ReportTest(Local):
         self.validate("Different triggers")
         readers[1]["id"] = readers[0]["id"]
         self.validate("Duplicate reader")
+
+    def test_qualified_ratings_and_empty_review(self):
+        self.assertFalse(self.validate()["findings"])
+        self.record.update(mode="elevated", extra=["platform"])
+        self.record["readers"].append(self.reader("platform"))
+        first, second = self.record["readers"]
+        first["findings"] = [dict(self.finding, severity="P4")]
+        self.assertEqual(self.validate()["findings"]["F1"][0]["severity"], "P4")
+        second["findings"] = [dict(self.finding, confidence="likely")]
+        for level in ("P0", "P1", "P2", "P3", "P4"):
+            first["findings"][0]["severity"] = level
+            items = self.validate()["findings"]["F1"]
+            self.assertEqual([(f["severity"], f["confidence"], f["reader"]) for f in items],
+                             [(level, "confirmed", first["id"]), ("P1", "likely", second["id"])])
+        for key in ("confidence", "impact", "exposure", "challenge"):
+            first["findings"] = [{k: v for k, v in self.finding.items() if k != key}]
+            self.validate(key)
+        first["findings"] = [dict(self.finding, severity="P5")]
+        self.validate("severity")
+        del self.record["policy"]
+        self.validate("policy")
 
     def test_same_input_and_location_can_have_distinct_causes(self):
         readers = [self.reader(k) for k in ("correctness", "reliability", "architecture")]

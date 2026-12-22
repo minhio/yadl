@@ -6,13 +6,48 @@ The verifier checks approved criteria, test integrity, callers and rollout. Revi
 
 Use [the embedded review workflow](../review.md). Preserve raw replies, the validated run, target, base, scope, current receipt and report outside the checkout in a private directory per attempt. Keep retrievable reviewed contents or a commit. Verify the requested local base, coverage and selector against the approved scope, including all earlier Bolts at final delivery. For working changes capture with `--against <local-base>` or use the unborn target. If the original base was unborn, preserve the null base and use `--from-empty` after the first commit so cumulative checks still include the first Bolt. Confirm the merge base independently.
 
-| Priority | Treatment |
+## Choose the team
+
+Read the narrative, actual request and diff. Record the approved minimum, any explicit follow-up floor, named required experts and the source in state at kickoff. List required full-review specialties in `experts` and follow-up specialties in `repeat_experts`. Supply one for each elevated floor and at least one for each deep floor. A renewed full team must cover both lists. For older specs document the kickoff assessment. Use the highest relevant risk and honor requests for more coverage. File count alone is insufficient. Use Thorough if the boundary is unclear. Stop for missing expertise.
+
+| Risk | Mode and roles |
+| --- | --- |
+| Bounded internal change or prose | standard, one generalist |
+| Contained integration or platform concern | elevated, generalist and one relevant specialist |
+| Shared contracts, permissions, integrity or cross-component recovery | thorough, correctness, reliability and architecture |
+| Irreversible or safety-critical operation | deep, Thorough plus relevant domain specialists |
+
+In [review.json](./report.md) record the actual risk tier as `risk` using the mode names, the reason as `rationale` and the chosen team as `mode`. For elevated or deep risk name the required `expert` and include that role in the team. Use `extra` for the Elevated specialty or Deep additions. If a larger team would omit a requested specialist, include that specialist too using Deep. Check expertise and minimum against actual owner instructions. The validator checks declared roles and floors. It cannot infer real risk from code.
+
+### Repair coverage
+
+Start each cycle with `focus: full`. After repairs repeat the full gate, acceptance checks, affected QA and fresh verifier first. Reopen comprehensive review on unrelated drift, changed HEAD or index, missing comparable contents or coverage, new shared contracts, architecture or trust changes, or uncertain impact. Obtain new approval for scope changes. A superseded team cannot anchor a repair.
+
+Otherwise retrieve the last comprehensive report and reviewed contents. Verify the inventory against the original target and its `inventory_sha256`. Compare every intervening snapshot against that anchor. Inventory the union of changed paths, including reversions and all repaired IDs. Assess cumulative risk for the new team. Honor any explicit follow-up floor even on renewed comprehensive reviews, where both floors apply. Send readers the affected paths and obligations. Preserve independent discovery before prior findings. Check each repair and affected callers, adjacent behavior, tests and regression risk. Require original coverage evidence for every area left unchanged. Report serious findings anywhere. No standalone review substitutes for this cycle.
+
+For a bounded repair use `focus: repair` with this additional report field. Replace all sample values. Confirm the observations and prior coverage manually against the saved contents. If any condition fails, use full review.
+
+```json
+{"repair":{"anchor":"last full worktree snapshot","ids":["F1"],
+  "bounded":true,"scope_changed":false,"drift":false,
+  "paths":{"audit.py":"audit.py:4 changed comparison"},
+  "unchanged":"cli.py:8 prior interface coverage still applies",
+  "callers":"cli.py:8 consumes ordered events","behavior":"audit.py:4 retains returns",
+  "tests":"test_audit.py:6 checks rollback","regressions":"audit.py:5 still removes adjacent repeats"}}
+```
+
+## Prioritize repairs
+
+Check each [qualified observation](./reader.md#qualify-findings) independently. Severity measures consequence after safeguards. Confidence measures evidence. Priority is the decision to spend effort now. Preserve original ratings and sources. Consolidate equivalent causes and triggers under stable IDs. Reuse the prior disposition unless new evidence changes the assessment. Never discount severe risk by averaging ratings.
+
+| Severity | Treatment |
 | --- | --- |
 | P0 critical, P1 high | Confirmed material defects block delivery. Escalate disputed risk. |
-| P2 medium | Investigate and repair justified defects. Document why any deferral is safe. |
-| P3 low | Advisory. No repair round for preferences alone. |
+| P2 medium | Compare exposure, recovery and residual harm with the smallest fix, complexity and regression risk. Favor contained fixes for repeatable harm. Defer only with a concrete safe mitigation or bounded exposure, a reason and a revisit trigger. Cost alone never clears a defect. |
+| P3 low | Log a safe workaround or rationale for later. |
+| P4 nitpick | Omit unless requested or supplied. Retain such items as advisory. |
 
-Accept confirmed in-scope findings together. Reproduce defects with regression tests where possible. Include justified [project lessons](#learn-from-later-findings) before capturing the corrected snapshot. Repeat the full gate, approved verification, affected live QA, fresh verifier and fresh specialist team. Only a fresh reader can confirm resolution. Reject false positives with counterevidence. Pause on disputed blockers, repeated failed repairs, material scope changes or exhausted budgets. Present evidence, options and a recommendation. Resume under the [recovery protocol](./recovery-protocol.md).
+Batch confirmed authorized repairs. Never defer a failed criterion or broken core guarantee. Stop unsafe work for P0. Escalate disputed material risk, credible unresolved severe harm, unsupported downgrades, missing authority, repeated failed repairs, material scope changes or exhausted budgets. Combine human decisions in one request with evidence, options and a recommendation. Reproduce defects with regression tests where possible. Include justified [project lessons](#learn-from-later-findings) before capturing the corrected snapshot. Only fresh independent confirmation resolves a repair. Safe deferrals alone never start a round. Resume under the [recovery protocol](./recovery-protocol.md).
 
 ## Record a cycle
 
@@ -25,11 +60,17 @@ Keep target.json, review.json, evidence.json, run.json where applicable, receipt
 ```json
 {
   "automatic":true, "cycle":"003-bolt-1", "base":"full merge base", "revision":1, "bolt":1,
+  "policy":{"version":"risk-v1","minimum":"thorough","repeat":"standard",
+            "experts":[],"repeat_experts":[],"source":"approved shared contract change"},
   "verifier":"session ID", "history":[], "feedback":{}, "decisions":{}
 }
 ```
 
-Add one decision per consolidated ID, supplied finding and prior accepted repair. Each needs action and reason. Use accepted with in_scope true only under approval, rejected with counterevidence, deferred with safe true only for safe P2/P3 findings, escalated for decisions, or resolved with the confirming reader ID and a citation in reason. Always include the current `feedback` object, keyed by ID with severity, source and evidence. Confirm against the original reports before declaring it empty. Stop if the record is missing. Preserve disputed and prior findings even if the new team missed them.
+Add one decision per consolidated ID, supplied finding and prior accepted repair. Keep `feedback` explicit, keyed by ID with severity, source and evidence. Confirm emptiness against the originals. Record `assessed` (P0–P4), `confidence` (confirmed, likely or uncertain), `action` and `reason`. Give cited `counterevidence` for downgrades. Preserve disagreements. Reject a disproved claim with confirmed evidence. Escalate credible P0/P1 downgrades instead of clearing by deferral.
+
+- Automatic `accepted` work needs confirmed P0–P2, `in_scope: true` and repair authority. Give a `tradeoff` for P2 repairs and deferrals. For a failed owner-selected P3 or P4 repair, keep the level and require the original linked intake selection, confirmed evidence, in-scope authority and a fresh ID-specific retry grant. If another repair reintroduces the issue after confirmation, the selection remains valid within that cycle. Discard the earlier confirmation and require a new grant and fresh confirmation. No automatic advisory work.
+- `deferred` needs `safe: true`, `material_dispute: false`, project-relative `location`, `impact` and `revisit`. P2 also needs `mitigation`. Never defer an owner-selected item that returns after confirmation. Escalate if a retry lacks authorization. Use short, public-safe wording for these fields, reason and ID. Keep raw evidence private.
+- `rejected` needs cited counterevidence. `escalated` pauses for a decision. `resolved` needs confirmed confidence, a fresh `reader` ID and cited observation in reason. Never reject or defer an accepted repair in place of confirmation.
 
 Keep original supplied feedback unchanged in the round event. When carrying it forward, identical entries are provenance. For a fresh reproduction supply the new evidence and source or use the current reader finding. Never resolve a live finding. After human escalation, an accepted repeated issue requires a specific retry authorization on its decision, e.g. `"retry":{"finding":"F1","round":2,"source":"actual owner authorization"}`. Authorization applies to that ID and round only. Use a fresh, stable decision reference for every retry. Never reuse a reference from a prior round, another finding or an extension. If one message covers several decisions, identify each distinct grant within it. Scope and budget still apply.
 
@@ -67,14 +108,23 @@ When resuming older handoffs, recover explicit feedback, retry grants and verifi
 
 Count a completed team immediately, even before triage. If its checkout changes, preserve its records. Never apply its old verdict to the new work. If exact restoration is possible, complete that same attempt once. Otherwise record it once in history as superseded instead of a review event, using the actual report, snapshot and sessions.
 
+For example, a paused decision for F1 might read
+
 ```json
-{
-  "kind":"superseded", "phase":"paused", "source":"original report and pause record",
-  "snapshot":"old snapshot", "verifier":"old verifier", "readers":["a","b","c"],
-  "findings":{"F1":"P1"}, "feedback":{}, "escalations":["F1"],
-  "decisions":{"F1":{"action":"escalated","reason":"Conflicting evidence about lost transitions"}},
-  "authorization":"owner decision on F1 and permission to continue on the changed checkout"
-}
+{"action":"escalated","assessed":"P1","confidence":"uncertain",
+ "reason":"Conflicting evidence about lost transitions"}
+```
+
+Build the paused history entry from the saved decision file. This example assumes `saved` is the original validated JSON and `continuation` identifies the owner's actual decision and permission to continue on the changed checkout. Preserve the complete inspection, including the policy, report, target, cycle and inventory.
+
+```python
+from copy import deepcopy
+
+event = deepcopy(saved["event"])
+assert saved["action"] == event["outcome"] == "pause"
+assert event["kind"] == "review" and event["inspection"]
+event.update(kind="superseded", phase="paused", source="original report and pause record",
+             authorization=continuation)
 ```
 
 Use phase `triage` only for drift before a decision. Require empty escalations and no `decisions`, `outcome`, `accepted` or `authorization` fields. A budget pause can have empty escalations. Check the original decision before assigning a phase.
@@ -83,7 +133,9 @@ For a paused team copy the original decisions, including every retry with its fi
 
 Include every original finding and supplied report. The event carries every open ID forward and grants no edits or extra rounds. Resolve disputed risk, recover any necessary authorization and check remaining rounds before new work. At the limit, request an extension. Require a fresh gate, verifier and full team on the new snapshot. If a prior finding still reproduces, apply the repeated-finding policy.
 
-For external snapshots, native checks or unavailable Python, verify equivalent fields and results manually and record limitations. Never bypass a failed validation. The helper cannot authenticate a session, human permission, scope, completeness of history or the truth of evidence. Compare with actual approvals, tools and prior records. No clearance for stale or focused reports, missing readers, pending repairs, unverifiable checks or unresolved risks.
+Keep the full `inspection` from each decision event, including policy, cycle, report, target and per-path inventory. For superseded teams retain that field alongside the example fields above. Before triage reconstruct it only from the original inputs and frozen snapshot. An unavailable original blocks replay. Compare every recovered field with the private originals. Never combine legacy and current events. Reproduce historical P0–P3 outcomes with their original version and handoff, including previously safe P2 deferrals. Finish open legacy cycles with their original tools. Start new work with risk-v1. Never migrate live grants or infer policy from missing fields.
+
+For external snapshots, native checks or unavailable Python, verify equivalent fields manually and record limitations. Never bypass a failed validation. The helper cannot authenticate a session, human permission, scope, completeness of history or the truth of evidence. No clearance for stale reports, missing readers, pending repairs, unverifiable checks or unresolved material risks.
 
 ## Learn from later findings
 

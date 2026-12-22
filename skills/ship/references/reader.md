@@ -13,7 +13,7 @@ Keep all checkout access in the confirmed read-only environment. Use `git --no-o
 
 ## Discovery
 
-Read every changed path. Trace unchanged callers and observable behavior. Try a concrete counterexample for each material behavior. Finish the applicable passes even after finding a blocker. Specialists emphasize their area and can report any defect. Cover these passes across the team.
+For comprehensive review read every changed path. For a ship repair review inspect every path in the cumulative repair delta, including reversions, plus affected callers, tests and related behavior. Check the complete inventory and cite original coverage for unchanged areas. Flag unrelated drift, a changed shared contract, architecture, trust boundary or uncertain impact for renewed comprehensive review. Trace unchanged callers and observable behavior. Try a concrete counterexample for each material behavior. Finish the applicable passes even after finding a blocker. Specialists emphasize their area and can report any defect. Cover these passes across the team.
 
 | Pass | Investigation |
 | --- | --- |
@@ -28,7 +28,19 @@ Read every changed path. Trace unchanged callers and observable behavior. Try a 
 | rollout | Inspect migration order, settings, rollback, guidance and observability. |
 | challenge | Name the weakest assumption, inspect the least explored area and try to disprove the leading conclusion. |
 
-Cite file and line, trigger, observed logic, impact and proposed correction. P0 means critical impact, P1 material defect, P2 concrete moderate risk and P3 minor suggestion. No quotas. Explain exclusions, search queries, counts and limits. Report changed files, interfaces, callers, assertions, transitions and failure paths. Distinguish inspection from executed evidence.
+## Qualify findings
+
+First try to disprove the claim. Follow the actual supported trigger through callers, tests, safeguards and recovery. Cite a reproducer or causal trace with file and line. Explain who is affected, how often, whether the change introduced, exposed or inherited the problem, the remaining harm and the smallest useful correction. Report existing hazards that make delivery unsafe. Flag serious defects even outside a repair focus.
+
+| Severity | Consequence after safeguards |
+| --- | --- |
+| P0 | Catastrophic or irreversible loss. Stop unsafe work. |
+| P1 | Core behavior, authorization, safety or integrity fails, such as false clearance. |
+| P2 | Meaningful degradation or substantial recovery on a supported path. Reproduction alone is insufficient. |
+| P3 | Limited inconvenience with an easy safe workaround, such as a recoverable false rejection. |
+| P4 | Pure preference. Omit unless explicitly requested or supplied. |
+
+Rate confidence separately as confirmed, likely or uncertain. State what would resolve credible severe uncertainty. Preserve supplied feedback. Omit speculative futures, unsupported hypotheticals, duplicate claims and linter preferences. Return zero findings when appropriate. The builder determines priority. Explain exclusions, search queries, counts and limits. Report changed files, interfaces, callers, assertions, transitions and failure paths. Distinguish inspection from executed evidence.
 
 ## Checkpoint
 

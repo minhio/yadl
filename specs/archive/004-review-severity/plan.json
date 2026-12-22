@@ -1,0 +1,170 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 2,
+  "status": "Shipped",
+  "approvals": [
+    {
+      "revision": 2,
+      "scope": "all",
+      "source": "User requested 'ship 004' after the revision 2 planning handoff"
+    }
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Submit P0–P4 observations, conflicting ratings of one cause, distinct causes at one location, P5, missing impact or confidence and a clean report.",
+      "expected": "The validator preserves each source and confidence, groups genuine duplicates only, accepts zero findings and P4 alone, and rejects invalid or incomplete records.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_test.py",
+        "-k",
+        "Report",
+        "-v"
+      ],
+      "capture": "Validator outputs, source ratings, grouped IDs and rejection reasons.",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Exercise the decision CLI with confirmed P0 and P1, a recurring costly P2, a bounded P2 with a safe workaround, a disputed material downgrade, uncertain severe harm, a P4 alone and human feedback.",
+      "expected": "P0/P1 block. Justified P2 repairs batch together. Only justified safe P2 deferrals clear. Missing mitigation, risk disputes or a failed criterion cannot clear. Rejections need counterevidence. Original and assessed ratings survive. A P4 alone stays P4 and causes no repair.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "Decision",
+        "-v"
+      ],
+      "capture": "Per-case evidence, decisions, residual risks, escalation reasons and exits.",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Run an advisory-only round, a mixed round followed by fresh confirmation and new P3s, repeated failure, exhausted budgets and a restart after drift.",
+      "expected": "Advisories alone stop immediately. Mixed findings trigger a single repair batch and stop on clearance. Completed teams count once. Retries require distinct authority and separate counters survive restart.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "Decision",
+        "-v"
+      ],
+      "capture": "Batch IDs, reader and verifier identities, counters and stop reasons.",
+      "bolt": 1
+    },
+    "AC-04": {
+      "given": "Render the same backlog twice, attempt unrelated edits, a conflicting or linked path and simulate delivery failure.",
+      "expected": "One sanitized row per retained ID is allowed. Only exact authorized metadata passes comparison. Conflicts remain intact with disclosed fallback and a failed delivery restores prior owned content.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "Backlog",
+        "-v"
+      ],
+      "capture": "Rows, before and after inventories, location of fallback and rejected diffs.",
+      "bolt": 1
+    },
+    "AC-05": {
+      "given": "Provide two disposable approved projects, one with an isolated internal change and one with a recovery contract change. Include a guarded false alarm, harmless rejection and unsafe clearance.",
+      "expected": "Planning states supported use and minimum depth. One generalist covers the first and three specialists the second. Readers challenge the false alarm and distinguish consequence. Only the unsafe clearance requires repair. A later human review starts fresh without writes or automatic budget cost.",
+      "method": "qa",
+      "procedure": "Use installed spec and ship on both fixtures. Inspect the pinned briefs, reports and dispositions. Request standalone review again with and without a spec. Compare snapshots and counters.",
+      "capture": "Scope text, team identities, challenge evidence, corrected diff, handoff and repeat observations.",
+      "bolt": 1
+    },
+    "AC-06": {
+      "given": "Use two archived specs with overlapping IDs, deferred P2 and P3 rows and a requested P4.",
+      "expected": "Lists are read-only. A promotion grants no edit. Explicit selection excludes unrelated items. New material evidence reopens a dismissal. Only confirmed repairs close. Ambiguous IDs prompt clarification.",
+      "method": "qa",
+      "procedure": "In separate fixture copies list, dismiss, promote and select by ID or P3 group. Repeat after restart, supply stronger evidence and try an ambiguous ID. Inspect linked follow-up records.",
+      "capture": "Requests, changed rows, preserved archive receipts, repair scope and independent confirmation.",
+      "bolt": 1
+    },
+    "AC-07": {
+      "given": "Try all four team shapes with valid scope, missing roles, a lower depth than planned, duplicate sessions, incomplete passes and a critical change without its domain expert.",
+      "expected": "Only a fresh team meeting the risk floor and complete coverage can clear. Explicit deeper requests remain binding and missing expertise is disclosed.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "Decision",
+        "-v"
+      ],
+      "capture": "Selected depth, session roles, required coverage, validation failures and CLI exits.",
+      "bolt": 1
+    },
+    "AC-08": {
+      "given": "Replay an old P0–P3 full-team history with safe P2 deferral, a new cycle, mixed policy records and an attempted downgrade on restart.",
+      "expected": "Historical outcomes remain readable. Fresh cycles enforce the new policy. Ambiguous provenance and mid-cycle policy changes block without rewriting receipts or resetting grants.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "Decision",
+        "-v"
+      ],
+      "capture": "Policy identities, decisions, rejection messages and unchanged original digests.",
+      "bolt": 1
+    },
+    "AC-09": {
+      "given": "Compare a narrow repair against its full review, two small repairs whose combined impact expands scope, an initial focused team, unrelated drift, changed shared contract, missing caller coverage, stale verifier and an unconfirmed prior fix.",
+      "expected": "Only a bounded repair with matching prior coverage, current gate evidence and fresh verifier and readers can clear by focused review. Broad changes require comprehensive review. Missing evidence or unresolved fixes prevent clearance.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "Decision",
+        "-v"
+      ],
+      "capture": "Prior and current targets, delta, affected callers, coverage references, confirming readers and each negative control.",
+      "bolt": 1
+    }
+  }
+}

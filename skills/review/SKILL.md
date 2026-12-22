@@ -28,7 +28,8 @@ The coordinator pins the target and issues a separate [reader brief](./reference
 | Mode | Required readers |
 | --- | --- |
 | Standard (standalone default) | One generalist |
-| Thorough (ship default) | Correctness and tests, reliability and security, architecture and integration |
+| Elevated | One generalist plus one relevant specialist |
+| Thorough | Correctness and tests, reliability and security, architecture and integration |
 | Deep | Thorough plus each requested extra specialty |
 
 Confirm effective read-only permissions and real search in each session. Check tool grants, search for a symbol and open an unchanged caller. A label or promise is insufficient. Use a restricted reader or isolated CLI such as `codex exec -s read-only` or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`. Check inherited tools and sandbox. Disable write-capable tools and escalation. Never count a builder, verifier or prior context. Run sequentially against one pinned target or in parallel when authorized. If any required capability is missing, return BLOCKED with the limitation, completed work and next action. Never reduce coverage silently.
@@ -41,4 +42,4 @@ Confirm effective read-only permissions and real search in each session. Check t
 
 ## 4. Hand off
 
-Follow the [report protocol](./references/report.md). Recheck target identity. Preserve stale reports as historical and request a fresh assessment on drift. Report findings first with concrete evidence, exclusions, residual uncertainty and proposed lessons. A focused report cannot substitute for comprehensive review. A request to address findings belongs to the builder under approved scope. Return the target and report for that handoff.
+Follow the [report protocol](./references/report.md). Recheck target identity. Preserve stale reports as historical and request a fresh assessment on drift. Report findings first with concrete evidence, exclusions, residual uncertainty and proposed lessons. A standalone focused report cannot clear shipping. Only ship can combine earlier comprehensive coverage with a fresh bounded repair review. A request to address findings belongs to the builder under approved scope. Return the target and report for that handoff.

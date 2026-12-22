@@ -248,15 +248,21 @@ For a multi-Bolt plan, request a specific Bolt, for example `Ship Bolt 1 of spec
 
 ### Upgrading to local delivery
 
-Version 1 ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required. Existing plan and receipt formats remain supported. Update vendored skills together. Use explicit initializer repair for managed verifier descriptions.
+Shipping ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required. Existing plan and receipt formats remain supported. Update vendored skills together. Use explicit initializer repair for managed verifier descriptions.
 
-Allow time for the verifier and three additional fresh, read-only specialists per shipping review. They can work sequentially. A missing capability blocks delivery. One team counts as one round. A clean first round is sufficient. The builder batches justified repairs, repeats checks and obtains new independent assessments. After three unresolved rounds, disputed blockers or scope changes, the builder pauses for a decision. The verifier has its own failure limit.
+Spec 004 uses a pre-1.0 minor release exception for the new shipping policy in 0.2.0. Keep old handoffs and their original tools together for replay or completion. New cycles use `risk-v1`. To roll back, release the previous behavior at a higher version and preserve newer records read-only.
+
+The verifier checks approved behavior and evidence. Fresh read-only reviewers look for omissions, caller impact and regressions. Planning sets minimum coverage. Shipping raises it for actual risk. Bounded changes need one generalist, contained integrations add a specialist, and shared contracts, authorization or recovery changes need three specialists. Critical work adds domain expertise. Missing required access or coverage blocks delivery.
+
+The first team covers the complete diff. Batch justified fixes, rerun the gate and verifier, then check cumulative repairs with fresh readers when earlier coverage still applies. Broader changes reopen full review. Each team counts once. Stop immediately when clear. After three unresolved rounds, disputed blockers or scope changes, the builder pauses for a decision. The verifier has its own failure limit.
 
 ### Review independently
 
 Ask “Review my local changes”, “Review this branch against main” or “Review the last three commits”. No spec or hosting service is required. “Review again” starts fresh against the previous scope. “Review the fixes” narrows the question. Findings include triggers, locations, impact and recommended corrections. Review alone leaves the project untouched.
 
-Standard uses one fresh read-only generalist. Thorough requests three independent specialists. Deep adds requested specialties. Each reader needs working search. They inspect the change before applying project lessons and revisiting earlier findings. If a required reader is unavailable, the report identifies the gap. See the [review skill](./skills/review/SKILL.md) for target selection and reporting.
+Standard uses one fresh read-only generalist. Elevated adds one specialist. Thorough requests three independent specialists. Deep adds requested specialties to Thorough. Each reader needs working search. They inspect the change before applying project lessons and revisiting earlier findings. If a required reader is unavailable, the report identifies the gap. See the [review skill](./skills/review/SKILL.md) for target selection and reporting.
+
+Reviewers challenge each claim and separate severity from confidence. Confirmed P0 and P1 defects block. Fix justified P2 issues or document bounded exposure or mitigation and when to reconsider. Log P3 inconveniences and omit P4 preferences unless supplied or requested. Safe deferrals alone never trigger another round. Try “List deferred findings from spec 014”, “Promote F7” or “Fix the P3 items in spec 014”. See [deferred work](./skills/ship/references/recovery-protocol.md#deferred-work).
 
 Ask “Review again” even after finalization. Read-only rounds are unlimited. “Address the findings” authorizes repairs within approved scope. “Extend the repair budget by two rounds” explicitly enlarges the current allowance. Use the [feedback guide](./skills/ship/references/feedback.md) for decisions and [recovery](./skills/ship/references/recovery-protocol.md) for archived work.
 

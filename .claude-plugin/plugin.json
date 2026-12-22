@@ -1,7 +1,7 @@
 {
   "name": "yadl",
   "displayName": "YADL",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons.",
   "author": {
     "name": "Minh Nguyen",
