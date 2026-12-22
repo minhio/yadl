@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "yadl",
   "displayName": "YADL",
-  "version": "0.0.6",
+  "version": "0.1.0",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"
@@ -10,7 +10,7 @@
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
   "license": "MIT",
-  "description": "Yet Another Dev Loop: initialize projects, make small verified changes, plan features with acceptance criteria and ship reviewed slices with rollout instructions.",
+  "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons.",
   "keywords": [
     "ai-agents",
     "agent-skills",
@@ -27,6 +27,6 @@
   "suggestedPrompts": [
     "Initialize this repo for the YADL workflow",
     "Use spec to resolve open decisions and write measurable acceptance criteria",
-    "Ship the approved spec with full verification and rollout checklist"
+    "Review my local changes and explain the most important findings"
   ]
 }

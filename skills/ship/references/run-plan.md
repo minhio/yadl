@@ -54,7 +54,7 @@ Compare the pending criteria with the approved scope. Confirm tooling is availab
 Set `out` to a fresh private directory outside the checkout per attempt. Keep snapshot IDs outside the spec. Choose one mode for execution and both validations.
 
 - **Local changes** — Omit the snapshot as shown. Each invocation fingerprints HEAD (including an unborn branch), index, tracked files, non-ignored new files and symlink targets.
-- **Clean commit** — Set `snapshot=$(git rev-parse HEAD)` once and insert `"$snapshot"` after `"$spec"` in each command. Keep the checkout clean, including submodules and non-ignored new files.
+- **Clean commit** — Set `snapshot=$(git rev-parse HEAD)` once and insert `"$snapshot"` after `"$spec"` in each command. Keep the checkout clean, including submodules and non-ignored new files. The raw bytes of tracked files must match their Git blobs. Use local changes mode for line-ending conversion, filtered content or POSIX permissions outside 0644 and 0755. Keep existing contents and permissions intact. Clean commit verification checks initialized submodules recursively. For unavailable dependencies, active Git replacements or a working review involving submodules, use a separately verified external inventory that includes dependency revisions and contents. Block if complete inspection is unavailable.
 - **External inputs or non-Git work** — Supply an independently verified `external-<id>` instead. Start the ID with a letter or digit and use only letters, digits, dots, underscores and hyphens. This bypasses Git checks.
 
 Check executables, wrappers, scripts and permissions against trusted project instructions. Supply one `--run` per distinct test procedure. Quote each complete JSON array as one argument. The runner matches all arrays exactly before launching programs directly without a shell. Argument order and boundaries matter. Each command has a 300-second timeout by default (`--timeout`).
@@ -70,6 +70,8 @@ Preserve `run.json` (structured results) and `tests.log` (test output and diagno
 
 - **Manual QA** — Perform each journey live. Missing tools mean BLOCKED. For QA-only plans, redirect the pending record directly to `evidence.json` without `--run`.
 - **Host-required test execution** — Generate a pending record in a fresh directory, run approved commands with native tools and retain host logs. Record actual exits and references. Add `--native` to both validations only in this case. Never use it to bypass missing or failed runner results.
+
+A validated verifier receipt completes verification. Before local delivery also follow the [independent changeset review](../review.md) and [feedback protocol](./feedback.md). Keep their records separate. Bind the report to this snapshot, base and scope.
 
 ## Record independent evidence
 

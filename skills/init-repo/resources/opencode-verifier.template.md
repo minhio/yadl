@@ -1,5 +1,5 @@
 ---
-description: Independent read-only two-axis adversarial spec, blast-radius, and constitution verifier before PR creation
+description: Independent read-only two-axis adversarial spec, blast-radius, and constitution verifier before independent changeset review
 mode: subagent
 # OpenCode 2.x permissions schema
 permissions:

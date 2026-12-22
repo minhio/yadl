@@ -9,6 +9,7 @@ Use Python 3.12 or newer for development and testing. CI runs on 3.12 to check t
 | Canonical input | Generated output |
 | --- | --- |
 | `plugin.json` | Name, version, author, description, homepage and license across the other manifests (plus keywords in `package.json`), and owner and entry metadata in both catalogs |
+| `skills/review/SKILL.md`, reader, report and lesson references, snapshot and report scripts | Standalone copies in ship, including `skills/ship/review.md`. Change the review sources and sync. |
 | `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/claude/verifier.md` and the Copilot, Codex and OpenCode templates |
 | `skills/spec/references/spec.template.md` and `plan.template.json` | Initializer’s narrative and plan templates |
 | `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only reminder in `ship`. Only `init-repo` includes the repair command |
@@ -33,8 +34,8 @@ CI runs these checks on Linux, macOS and Windows without a model or provider acc
 ## Release checklist
 
 1. Run `./scripts/verify-release.sh` with Antigravity and Claude Code installed. It includes the checks above and strict native validation. Record CLI versions and results. The native validators run locally, outside the portable CI jobs.
-2. In a disposable user profile install the release candidate locally. Check Codex for four namespaced skills and Pi for all four skills. Confirm the selected hosts discover the skills and any configured verifier profiles. Verify effective read-only search access independently.
-3. Run the [six smoke tests](./tests/workflow_scenarios.md). Prefer the current session’s harness and model unless the user specifies another pair. Record the actual pair, any fallback reason, failures, blocked cases and untested hosts. Investigate failures before release. Broader model comparisons are optional research.
+2. In a disposable user profile install the release candidate locally. Check Codex for five namespaced skills and Pi for all five skills. Confirm the selected hosts discover the skills and any configured verifier profiles. Verify effective read-only search access independently.
+3. Run the [workflow smoke tests](./tests/workflow_scenarios.md). Prefer the current session’s harness and model unless the user specifies another pair. Record the actual pair, any fallback reason, failures, blocked cases and untested hosts. Investigate failures before release. Broader model comparisons are optional research.
 
 ## Security reports
 

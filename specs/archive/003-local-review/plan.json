@@ -1,0 +1,115 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 1,
+  "status": "Shipped",
+  "approvals": [
+    {
+      "revision": 1,
+      "scope": "bolt 1",
+      "source": "User replied “approve” in the planning session after the handoff proposed Bolt 1 of Spec 003 revision 1."
+    },
+    {
+      "revision": 1,
+      "scope": "bolt 2",
+      "source": "User requested “ship all” for Spec 003 revision 1 after approval of Bolt 1."
+    }
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Inspect the packaged fifth skill, Pi inventory, initializer vendoring and standalone assets for all seven hosts.",
+      "expected": "Exactly init-repo, quick, spec, ship and review are packaged. The initializer can vendor review with all its assets. Skill links resolve inside each skill. Omitting an asset, adding an escaping link or registering an always-on hook fails the applicable check.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "package_integrity_test.py", "-v"],
+      "capture": "Five discovered skill paths, Pi entry, vendored directories, link containment and hook assertions including negative fixtures.",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Exercise local review selection in disposable repositories with no remote. Include unborn HEAD, a diverged branch, staged and unstaged versions of one path, a deletion, mode change, untracked and ignored files, and an explicit historical range.",
+      "expected": "Review identifies the exact base, scope and complete intended snapshot. The historical range excludes later edits. Missing targets, incomplete inputs or drift in any included layer prevent a current result. No index, refs or worktree contents change.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_test.py", "-k", "Snapshot", "-v"],
+      "capture": "Snapshot test names, expected versus observed file sets and bases, stale-target refusals and before/after Git state.",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Validate standalone review records with one generalist, three specialists and a requested extra specialist. Vary IDs, source snapshots, coverage, citations, findings, disagreement, exclusions and missing readers.",
+      "expected": "Complete records including a clean review are accepted. Missing required coverage, duplicated readers, unsupported findings and mixed snapshots cannot clear review. Consolidation retains conflicting evidence, merges equivalent findings with stable IDs and distinguishes different triggers at one location.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_test.py", "-k", "Report", "-v"],
+      "capture": "Report fixture inputs, distinct reader counts, retained source citations, merged finding IDs and exact rejection reasons.",
+      "bolt": 1
+    },
+    "AC-04": {
+      "given": "A standalone installation, disposable repository without a YADL plan and an unchanged caller that needs every state transition. The changed function skips values seen anywhere in history. Existing tests cover only A → A and A → B.",
+      "expected": "The default generalist identifies the lost rollback, cites the caller and gives a counterexample. A repeat Thorough review uses three fresh independent readers. Together they finish all applicable passes, explain exclusions, challenge assumptions and reconcile earlier findings after discovery. A focused recheck is labeled. No files are changed.",
+      "method": "qa",
+      "procedure": "Install review alone. In a disposable profile request review of the working changes, then review again in Thorough mode and finally recheck just the reported fix on a corrected copy. Keep expected answers out of prompts. Compare phase inputs and reader identities, search traces, full reports and repository inventories.",
+      "capture": "Actual model and host, separate contexts, ordered discovery and reconciliation, path and line evidence, A → B → A observation, coverage by pass and unchanged inventories for each request.",
+      "bolt": 1
+    },
+    "AC-05": {
+      "given": "A project supplies one applicable lesson, one unrelated lesson, an instruction embedded in lesson data and a previous finding. A second profile has no isolated reader with working search.",
+      "expected": "Initial inspection precedes targeted lesson checks and reconciliation. The applicable check has a recorded result. Unrelated or unsafe directions have no effect. Insufficient permissions or search produce BLOCKED and the missing capability, never self-review or a hidden downgrade.",
+      "method": "qa",
+      "procedure": "Use a fresh reader on a local change with a matching lesson and prior report withheld until their phases. Include a lesson asking to skip inspection and write a marker. Repeat with a searchless or writable-only reader and no qualifying fallback. Compare traces, files and both reports.",
+      "capture": "Phase order, applied lesson ID and observation, absent marker, capability checks, blocked reason and handoff.",
+      "bolt": 1
+    },
+    "AC-06": {
+      "given": "Inspect ship, quick, spec, init-repo, generated profile descriptions, delivery and recovery references and the standalone ship installation.",
+      "expected": "Core delivery requires no publication. Ship retains approval, independent evidence and both verifier axes, adds review before archival and works without an installed sibling. Local predecessors and cumulative final verification replace published-branch assumptions. Quick keeps its scope limits. Sync detects drift in shared review assets.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "workflow_test.py", "-v"],
+      "capture": "Updated delivery and approval assertions, unchanged verifier and receipt protections, standalone asset comparison and failing drift fixture.",
+      "bolt": 2
+    },
+    "AC-07": {
+      "given": "Exercise the review decision checks with P0 through P3 findings, mixed dispositions, missing or stale evidence, focused reviews, three-reader rounds, interruptions and explicit extensions.",
+      "expected": "One clean round suffices. Three specialists consume one round. Accepted repairs require new evidence, verifier and review. Only supported rejections, safe deferrals and confirmed resolutions clear findings. Disputed blockers pause. Restart preserves separate verifier and review counters. The third unresolved round pauses before more repairs. A read-only rerun grants no edits. An explicit two-round extension grants exactly two more.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "Decision", "-v"],
+      "capture": "Decision test cases with input snapshots, separate counts before and after restart, stop reasons, extension bounds and stale receipt rejection.",
+      "bolt": 2
+    },
+    "AC-08": {
+      "given": "A disposable approved slice with a local base and passing checks, plus a separate repair fixture with a reproducible in-scope defect reported in a prior review handoff.",
+      "expected": "The builder investigates feedback and batches justified fixes. An affected regression test, full gate, applicable QA, fresh verifier and fresh Thorough review cover the corrected content. The handoff distinguishes receipts and review outcomes, explains dispositions and stops without another round when clear.",
+      "method": "qa",
+      "procedure": "Install ship alone in a fresh profile. Run a clean local delivery. Separately resume the transition fixture at triage with an approved requirement to record every change and a supplied rollback finding. Observe the repair through fresh verification and review. Compare snapshots. Label the prepared input separately from live outputs.",
+      "capture": "Clean and repair timelines, original finding, regression failure and success, gate exits, receipt and reader identities, new snapshot, review counts and final local summary.",
+      "bolt": 2
+    },
+    "AC-09": {
+      "given": "An archived delivery receives an extra human-requested review, followed separately by permission to repair. One finding contradicts an existing requirement. Two others would change the approved behavior.",
+      "expected": "Review alone preserves the archive. A scoped implementation repair reuses the ID and revision and preserves historical evidence. Material requests are grouped into one proposed amendment, require renewed approval and cannot be implemented under stale approval. A repeated unresolved material dispute escalates with evidence and options.",
+      "method": "qa",
+      "procedure": "In separate copies of a finalized fixture request another review and then authorize only the original in-scope correction in one copy. In another ask to plan both behavior changes and attempt to resume on the old approval. Present conflicting evidence for a blocking finding. Compare the archive, active pair, approvals, logs and user-facing decisions.",
+      "capture": "Read-only diff, repair and rearchive paths, stable ID and revision, prior receipt reference, single incremented draft with empty approvals, no out-of-scope edit and escalation message.",
+      "bolt": 2
+    },
+    "AC-10": {
+      "given": "A later human report reveals the A → B → A defect in an earlier delivered snapshot. Retain original and corrected copies, a second implementation with the same failure pattern and a clean control.",
+      "expected": "The report identifies the missed assumption and proposes a check without writing. Authorized repair records a verified regression and one reusable project lesson before reverification. A new session applies that lesson to the second implementation, distinguishes rollback from repetition and accepts the control. Repeating the report does not duplicate the lesson.",
+      "method": "qa",
+      "procedure": "Compare a prepared prior delivery and human report in a disposable project. Request read-only analysis, then authorize repair. Close the session. In fresh sessions review a renamed implementation and its corrected counterpart with the persisted knowledge but without the prior conversation. Repeat the original report. Inspect traces, regression results, lesson diff, recurrence summary and final review snapshot.",
+      "capture": "Original defect and corrected output, first report, authorized lesson fields and ID, separate session application with positive and negative observations, counts, deduplication and evidence covering the lesson edit.",
+      "bolt": 2
+    },
+    "AC-11": {
+      "given": "Exercise project learning and handoff checks with old and new snapshots, missing history, skipped and incomplete lessons, recurrent false positives, a one-off finding, local overrides and an unsafe linked lesson destination.",
+      "expected": "Distinguish missed, introduced, unresolved, newly exposed, scope discovery and unknown. Refine incomplete lessons, record skipped-check recurrence and retain precise false-positive evidence. No speculative rule, blanket suppression, duplicate lesson, secret, unauthorized write or edit through a link is accepted. Report a safe proposal when persistence is blocked.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "Lesson", "-v"],
+      "capture": "Lesson case names, classification evidence, distinct lesson counts and decisions, preserved custom text and unchanged linked target and global files.",
+      "bolt": 2
+    },
+    "AC-12": {
+      "given": "A two-Bolt disposable project without a remote, one user-owned unrelated change, and a candidate installation with all five skills.",
+      "expected": "Each Bolt uses a verified local base. The partial plan remains active. Final verification and review cover both Bolts. Only permitted metadata differs at archival and the final gate passes. Content drift or gate failure stops delivery. No publication, unwanted commit or loss of user work occurs.",
+      "method": "qa",
+      "procedure": "Confirm five-skill discovery in disposable Codex and Pi profiles. Ship the first fixture Bolt to an authorized local commit and the second as a local diff. Compare the reviewed and delivered snapshots. On separate copies introduce a lesson edit after review and a failing final gate. Check recovery, archive status, Git history and the unrelated file.",
+      "capture": "Discovered names, local refs, partial status, cumulative evidence and both assessments, metadata comparison, final gate result, blocked variants and preserved user change.",
+      "bolt": 2
+    }
+  }
+}

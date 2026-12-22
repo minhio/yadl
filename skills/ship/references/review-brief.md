@@ -1,4 +1,4 @@
-# Independent review brief
+# Independent verifier brief
 
 ## Choose a reviewer
 
@@ -15,7 +15,7 @@ Record the reviewer and fallback reason. Switch only for missing capabilities. P
 Supply the reviewer with the following inputs.
 
 - **Plan** — Project instructions, `spec.md`, `plan.json` and the revision from `plan.json`.
-- **Checkout** — Base, head, status and complete `git diff <target>...HEAD` plus local changes and new file contents. Before the first commit identify the unborn branch and supply the entire project.
+- **Checkout** — Base, head, inventory, complete committed diff and raw local changes including new contents. Follow [safe inspection](./reader.md#safe-inspection). Before the first commit identify the unborn branch and supply the entire project.
 - **Evidence** — [Validated record](./run-plan.md#record-independent-evidence), exact `snapshot`, `spec_sha256` and `bolt` from that record, gate results and original test or QA artifacts.
 - **Scope** — Separate required and deferred AC lists for a partial review. Include regressions to earlier work. Require all ACs for final delivery.
 

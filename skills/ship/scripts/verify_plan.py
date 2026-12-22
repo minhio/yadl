@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import signal
-import stat
 import subprocess
 import sys
 
@@ -16,51 +15,7 @@ if __name__ == "__main__":
 
 from check_receipt import (CONDITIONAL, REQUIRED, Once, check, check_evidence, has_observation,
                            load_record, positive)
-
-
-def working_snapshot(repo=None):
-    """Identify a local Git checkout without staging files or writing Git objects."""
-    def git(*args):
-        return subprocess.check_output(["git", *args], cwd=repo)
-
-    if git("rev-parse", "--show-prefix").strip():
-        raise ValueError("Run from the repository root")
-    try:
-        head = git("rev-parse", "--verify", "--quiet", "HEAD")
-    except subprocess.CalledProcessError as error:
-        # Only an unborn branch can legitimately lack a base commit.
-        ref = git("symbolic-ref", "HEAD").decode().strip()
-        if (error.returncode != 1 or not ref.startswith("refs/heads/") or
-                subprocess.run(["git", "show-ref", "--quiet", "--verify", ref], cwd=repo).returncode != 1):
-            raise
-        head = b"unborn\0" + ref.encode()
-    digest = hashlib.sha256(head)
-    digest.update(git("ls-files", "--stage", "-z"))
-    names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    root = Path(repo or ".")
-    for name in sorted(set(names.split(b"\0")) - {b""}):
-        path = Path(os.fsdecode(name))
-        digest.update(name + b"\0")
-        if any((root / parent).is_symlink() for parent in path.parents):
-            raise ValueError(f"Cannot snapshot through a symlink — {path}")
-        path = root / path
-        try:
-            mode = path.lstat().st_mode
-        except FileNotFoundError:
-            digest.update(b"deleted\0")
-            continue
-        if stat.S_ISLNK(mode):
-            digest.update(b"link\0" + os.fsencode(os.readlink(path)) + b"\0")
-        elif stat.S_ISREG(mode):
-            digest.update(b"x" if mode & 0o111 else b"-")
-            content = hashlib.sha256()
-            with path.open("rb") as stream:
-                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                    content.update(chunk)
-            digest.update(content.digest())
-        else:
-            raise ValueError(f"Use an explicit snapshot covering submodules or special files — {path}")
-    return "worktree-" + digest.hexdigest()
+from review_snapshot import check_replacements, git, raw_index_changes, staged_paths, working_snapshot
 
 
 def resolve_snapshot(identifier, repo=None):
@@ -70,16 +25,20 @@ def resolve_snapshot(identifier, repo=None):
             raise ValueError("Working snapshot does not match the checkout")
         return current
     if re.fullmatch(r"[a-fA-F0-9]{7,64}", identifier):
-        if subprocess.check_output(["git", "rev-parse", "--show-prefix"],
-                                   cwd=repo, text=True).strip():
+        check_replacements(repo)
+        if git("rev-parse", "--show-prefix", repo=repo).strip():
             raise ValueError("Run from the repository root")
-        head = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"],
-                                       cwd=repo, text=True).strip()
+        head = git("rev-parse", "--verify", "HEAD", repo=repo).decode().strip()
         if identifier.lower() != head:
             raise ValueError("Expected the full current HEAD commit")
-        if subprocess.check_output(["git", "--no-optional-locks", "status", "--porcelain=v1",
-                                    "--untracked-files=all", "--ignore-submodules=none"], cwd=repo):
+        entries = git("ls-files", "-v", "-z", repo=repo)
+        hidden = any(row.startswith(b"S ") or row[:1].islower() for row in entries.split(b"\0"))
+        if (hidden or staged_paths(repo) or git("ls-files", "-u", repo=repo)
+                or git("ls-files", "--others", "--exclude-standard", "-z", repo=repo)):
             raise ValueError("Commit snapshot requires a clean checkout")
+        if any(raw_index_changes(repo, check_submodule=resolve_snapshot)):
+            raise ValueError("Commit snapshot requires a clean checkout with exact Git contents and modes. "
+                             "Omit the commit to verify local contents.")
         return head
     if not re.fullmatch(r"external-[A-Za-z0-9][A-Za-z0-9._-]*", identifier):
         raise ValueError("Omit the snapshot, supply the full HEAD SHA or use external-<id>")

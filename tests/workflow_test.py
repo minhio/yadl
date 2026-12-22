@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -176,6 +177,33 @@ class WorkflowTest(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(reason, result.stderr)
 
+    def test_standalone_ship_review_parity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("agents", "skills", "scripts", ".claude-plugin", ".cursor-plugin"):
+                shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns("__pycache__"))
+            for name in ("plugin.json", "package.json"):
+                shutil.copy(ROOT / name, root / name)
+            def sync():
+                return subprocess.run([sys.executable, "scripts/sync.py", "--check"],
+                                      cwd=root, capture_output=True, text=True)
+            self.assertEqual(sync().returncode, 0)
+            for path in (root / "skills/review").rglob("*"):
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(root / "skills/review")
+                dest = root / "skills/ship" / ("review.md" if rel.name == "SKILL.md" else rel)
+                self.assertEqual(dest.read_bytes(), path.read_bytes())
+                dest.write_text("drift")
+                mismatch = sync()
+                self.assertNotEqual(mismatch.returncode, 0)
+                self.assertIn(dest.name, mismatch.stderr)
+                dest.write_bytes(path.read_bytes())
+            shutil.rmtree(root / "skills/review")
+            for script in ("check_review", "review_snapshot", "check_lesson", "check_decision", "verify_plan"):
+                subprocess.run([sys.executable, f"skills/ship/scripts/{script}.py", "--help"],
+                               cwd=root, stdout=subprocess.PIPE, check=True)
+
     def test_approval_and_delivery_contracts(self):
         spec = (SKILLS / "spec/references/spec.template.md").read_text()
         quick = (SKILLS / "quick/SKILL.md").read_text()
@@ -193,13 +221,23 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("older revision, stop with no edits", ship)
         self.assertIn("request approval for the current revision or the approved source", ship)
         self.assertIn("-bolt-1", ship)
-        self.assertIn("published branch", ship)
+        self.assertIn("verified local predecessor", ship)
+        self.assertIn("Thorough review", ship)
+        self.assertLess(ship.index("## 4. Verify independently"), ship.index("## 5. Review"))
+        self.assertLess(ship.index("## 5. Review"), ship.index("## 6. Deliver"))
+        self.assertIn("three independent fresh readers", ship)
+        for guidance in (quick, ship, delivery, spec, (SHIP / "recovery-protocol.md").read_text()):
+            self.assertNotRegex(guidance, r"(?i)\bPRs?\b|pull request|published branch")
+        for profile in [ROOT / "agents/claude/verifier.md", *RES.glob("*verifier*template*")]:
+            self.assertNotRegex(profile.read_text(), r"(?i)before (?:any pull request|PR creation)")
         self.assertIn("including affected live QA", ship)
         self.assertIn("Partial epic", delivery)
         self.assertIn("Set `status` in `plan.json` to `Shipped`", delivery)
         self.assertNotIn("Shipped (Pending Merge)", delivery)
         self.assertNotIn("Mark Shipped only after a confirmed merge", delivery)
-        self.assertIn("Record publication failure as pending delivery", delivery)
+        self.assertIn("Publication is outside", delivery)
+        self.assertIn("review decision", delivery)
+        self.assertIn("Never relabel the old receipt", delivery)
         self.assertIn("both", delivery)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("sets its status to `Shipped`", readme)
