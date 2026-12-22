@@ -49,6 +49,12 @@ def generated_files():
                 digests.append(digest)
     yield history, encoded(known)
     ship = ROOT / "skills/ship"
+    # Ship embeds the same reader contract even when installed on its own.
+    review = ROOT / "skills/review"
+    yield ship / "review.md", read(review / "SKILL.md")
+    for asset in ("references/reader.md", "references/report.md", "references/lessons.md",
+                  "scripts/review_snapshot.py", "scripts/check_review.py"):
+        yield ship / asset, read(review / asset)
     yield ship / "resources" / history.name, encoded(known)
     yield ship / "scripts/check_verifier.py", read(RES.parent / "scripts/check_verifier.py")
 

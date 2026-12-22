@@ -28,7 +28,7 @@ Normalize a lone lowercase `agents.md` through a unique temporary name when requ
 
 ## 3. Add only useful project guidance
 
-Locate existing project review lessons for on-demand use. Leave creation to authorized repairs. Default to lean setup. Reuse existing documentation in place, link only files that exist and omit unused template fields. Honor explicit requests for fuller scaffolding.
+Locate existing project review lessons for on-demand use. Leave creation to authorized repairs. Preserve any designated knowledge path. The default is `.agents/review/lessons.md`. Do not preload lessons into agent instructions. Default to lean setup. Reuse existing documentation in place, link only files that exist and omit unused template fields. Honor explicit requests for fuller scaffolding.
 
 - Adapt [project instructions](./resources/AGENTS.template.md) with real commands, paths and glossary. Keep new root instructions under 80 lines. Agree major restructuring of existing rules before moving subsystem instructions closer to their code.
 - When recording a durable decision or maintaining an existing decision log, under `docs/decisions/` merge the [index](./resources/decisions-index.template.md) and [ADR template](./resources/adr.template.md). Preserve accepted decisions and IDs. Seed only evidenced missing foundational decisions using unused numbers. Remove placeholder rows once populated.

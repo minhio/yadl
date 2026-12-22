@@ -40,6 +40,9 @@ class VerifyPlanTest(unittest.TestCase):
 
     def init_repo(self):
         self.git("init", "-q", "-b", "main")
+        for path in self.repo.iterdir():
+            if path.is_file():
+                path.chmod(0o755 if path.stat().st_mode & 0o100 else 0o644)
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("add", ".")
@@ -324,6 +327,51 @@ class VerifyPlanTest(unittest.TestCase):
         new.write_text("two")
         self.assertNotEqual(json.loads(self.invoke(snapshot=None).stdout)["snapshot"], first)
 
+    def test_commit_snapshot_rejects_normalized_byte_drift(self):
+        (self.repo / ".gitattributes").write_bytes(b"*.sh text eol=lf\n")
+        script = self.repo / "sample.sh"
+        script.write_bytes(b"#!/bin/sh\n")
+        script.chmod(0o755)
+        head = self.init_repo()
+        self.complete(self.invoke("--bolt", "2", snapshot=head))
+        script.write_bytes(b"#!/bin/sh\r\n")
+        self.git("add", "sample.sh")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        run = self.invoke("--bolt", "2", "--evidence", self.evidence, snapshot=head, success=False)
+        self.assertIn("clean checkout", run.stderr)
+        self.invoke("--bolt", "2", snapshot=None)
+
+    def test_commit_snapshot_with_initialized_submodule(self):
+        (self.repo / ".gitattributes").write_bytes(b"*.sh text eol=lf\n")
+        (self.repo / "run.sh").write_bytes(b"#!/bin/sh\n")
+        (self.repo / "run.sh").chmod(0o755)
+        self.init_repo()
+        origin = self.repo.parent / "local-source"
+        self.git("clone", "-q", "--no-local", ".", str(origin))
+        self.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(origin), "vendor")
+        (self.repo / ".gitmodules").chmod(0o644)
+        for path in (self.repo / "vendor").iterdir():
+            if path.name != ".git":
+                path.chmod(0o755 if path.name == "run.sh" else 0o644)
+        self.git("commit", "-qm", "Track local dependency")
+        head = self.git("rev-parse", "HEAD")
+        self.complete(self.invoke("--bolt", "2", snapshot=head))
+        args = ["--bolt", "2", "--evidence", self.evidence]
+        self.invoke(*args, snapshot=head)
+        child = self.repo / "vendor/run.sh"
+        child.write_bytes(b"#!/bin/sh\r\n")
+        self.git("-C", "vendor", "add", "run.sh")
+        self.assertIn("clean checkout", self.invoke(*args, snapshot=head, success=False).stderr)
+        child.write_bytes(b"#!/bin/sh\n")
+        self.git("-C", "vendor", "add", "run.sh")
+        if os.name != "nt":
+            child.chmod(0o744)
+            self.assertIn("clean checkout", self.invoke(*args, snapshot=head, success=False).stderr)
+            child.chmod(0o755)
+        self.invoke(*args, snapshot=head)
+        (self.repo / "vendor/spec.md").write_text("modified dependency")
+        self.assertIn("clean checkout", self.invoke(*args, snapshot=head, success=False).stderr)
+
     def test_commit_snapshot_requires_clean_current_head(self):
         head = self.init_repo()
         upper = self.invoke("--bolt", "2", snapshot=head.upper())
@@ -334,6 +382,7 @@ class VerifyPlanTest(unittest.TestCase):
         sub = self.repo / "sub"
         sub.mkdir()
         (sub / "marker.py").write_text('from pathlib import Path\nPath("ran").touch()\n')
+        (sub / "marker.py").chmod(0o644)
         self.set_command([PYTHON, "marker.py"])
         sub_head = self.git("add", ".") or self.git("commit", "-qm", "Add subdir fixture") or self.git("rev-parse", "HEAD")
         sub_run = subprocess.run(

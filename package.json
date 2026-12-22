@@ -2,7 +2,7 @@
   "name": "yadl",
   "version": "0.1.0",
   "type": "module",
-  "description": "Plan verified changes, ship approved slices and independently review local work across coding assistants.",
+  "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons.",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"

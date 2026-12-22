@@ -21,4 +21,4 @@ flowchart LR
 
 ## 5. Cross-Cutting Invariants
 - Keep shared boundary contracts in one canonical module before domain logic executes.
-- Update this map in the same PR whenever an entrypoint, data store, trust boundary, or external integration is added or removed.
+- Update this map in the same changeset whenever an entrypoint, data store, trust boundary, or external integration is added or removed.

@@ -1,11 +1,13 @@
 """Exercise the installed review CLI with disposable local repositories."""
 import json
+from contextlib import chdir
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/review/scripts"
 
@@ -18,6 +20,7 @@ class Local(unittest.TestCase):
         self.repo = self.folder / "project"
         self.repo.mkdir()
         self.git("init", "-qb", "main")
+        self.git("config", "core.autocrlf", "false")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "local@example.invalid")
         self.git("config", "commit.gpgsign", "false")
@@ -28,6 +31,10 @@ class Local(unittest.TestCase):
         return subprocess.check_output(["git", *args], cwd=self.repo, text=True).strip()
 
     def save(self):
+        # Establish canonical controls independent of the caller's umask.
+        for path in self.repo.iterdir():
+            if not path.is_symlink() and path.is_file():
+                path.chmod(0o755 if path.stat().st_mode & 0o100 else 0o644)
         self.git("add", ".")
         self.git("commit", "-qm", "test")
         return self.git("rev-parse", "HEAD")
@@ -53,6 +60,246 @@ class Local(unittest.TestCase):
 
 
 class SnapshotTest(Local):
+    def test_folded_replacement_is_not_a_deletion(self):
+        parent = self.repo / "Lib"
+        parent.mkdir()
+        child = parent / "Config"
+        child.write_text("initial")
+        self.git("config", "core.ignorecase", "true")
+        self.save()
+        target = self.snapshot()
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            import review_snapshot as snapshot
+        finally:
+            sys.path.pop(0)
+        lstat = Path.lstat
+        for original in (child, parent):
+            replacement = original.with_name(original.name.lower())
+            original.rename(replacement)
+            current = replacement if original == child else replacement / child.name
+            self.check(target, "spelling")
+
+            # Use the real Git inventory, including on a case-insensitive volume
+            # where lookup by the old name would still succeed.
+            def exact_lookup(path):
+                if path.name == original.name:
+                    raise FileNotFoundError(path)
+                return lstat(path)
+
+            with chdir(self.repo), patch.object(Path, "lstat", exact_lookup):
+                for value in ("first", "second"):
+                    current.write_text(value)
+                    with self.subTest(path=original, value=value):
+                        with self.assertRaisesRegex(ValueError, "spelling"):
+                            snapshot.capture()
+                        with self.assertRaisesRegex(ValueError, "spelling"):
+                            snapshot.confirm(target)
+                        with self.assertRaisesRegex(ValueError, "spelling"):
+                            list(snapshot.raw_index_changes())
+            replacement.rename(original)
+        child.unlink()
+        self.assertEqual(self.snapshot()["files"], ["Lib/Config"])
+        parent.rmdir()
+        self.assertEqual(self.snapshot()["files"], ["Lib/Config"])
+
+    def test_folded_sibling_requires_complete_inventory(self):
+        self.save()
+        self.git("config", "core.ignorecase", "true")
+        target = self.snapshot()
+        sibling = self.repo / self.file.name.upper()
+        if not sibling.exists():
+            sibling.write_text("separate file")
+            self.check(target, "case-folded")
+            self.snapshot(error="case-folded")
+            self.git("config", "core.ignorecase", "false")
+            self.assertIn(sibling.name, self.snapshot()["files"])
+            self.git("config", "core.ignorecase", "true")
+        # Also exercise both inventory paths on volumes that cannot store both spellings.
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            import review_snapshot as snapshot
+        finally:
+            sys.path.pop(0)
+        names = sorted(set(os.listdir(self.repo)) | {sibling.name})
+        with patch.object(os, "listdir", return_value=names):
+            with self.assertRaisesRegex(ValueError, "case-folded"):
+                snapshot.working_snapshot(self.repo)
+            with self.assertRaisesRegex(ValueError, "case-folded"):
+                list(snapshot.raw_index_changes(self.repo))
+
+    def test_original_empty_base_after_first_commit(self):
+        original = self.snapshot()
+        first = self.save()
+        (self.repo / "second").touch()
+        self.assertEqual(self.snapshot()["files"], ["second"])
+        cumulative = self.snapshot("--from-empty")
+        self.assertIsNone(original["base"])
+        self.assertIsNone(cumulative["base"])
+        self.assertEqual(cumulative["head"], first)
+        self.assertEqual(cumulative["files"], ["a file", "second"])
+        self.check(cumulative)
+        self.check(dict(cumulative, from_empty=False), "changed")
+        self.snapshot("--from-empty", "--against", first, error="not allowed")
+
+    def test_case_only_drift_and_junction_guard(self):
+        parent = self.repo / "Lib"
+        parent.mkdir()
+        child = parent / "Item"
+        child.write_text("one")
+        child.chmod(0o644)
+        self.save()
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            import review_snapshot as snapshot
+        finally:
+            sys.path.pop(0)
+        original = snapshot.working_snapshot(self.repo)
+        self.assertEqual(list(snapshot.raw_index_changes(self.repo)), [])
+        for component in (parent, child):
+            with self.subTest(component=component):
+                with patch.object(Path, "is_junction", lambda p: p == component, create=True):
+                    with self.assertRaisesRegex(ValueError, "junction"):
+                        snapshot.working_snapshot(self.repo)
+                    with self.assertRaisesRegex(ValueError, "junction"):
+                        list(snapshot.raw_index_changes(self.repo))
+                other = component.with_name(component.name.lower())
+                component.rename(other)
+                if component.exists():
+                    self.snapshot(error="spelling")
+                    with self.assertRaisesRegex(ValueError, "spelling"):
+                        list(snapshot.raw_index_changes(self.repo))
+                else:
+                    self.assertNotEqual(snapshot.working_snapshot(self.repo), original)
+                other.rename(component)
+        self.assertEqual(snapshot.working_snapshot(self.repo), original)
+
+    @unittest.skipUnless(os.name == "nt", "Windows junction")
+    def test_windows_junction_replacement(self):
+        parent = self.repo / "sub"
+        parent.mkdir()
+        (parent / "file").write_text("one")
+        self.save()
+        target = self.snapshot()
+        outside = self.folder / "outside"
+        parent.rename(outside)
+        subprocess.run(["cmd", "/c", "mklink", "/J", parent, outside], check=True)
+        self.addCleanup(parent.rmdir)
+        self.check(target, "junction")
+        (outside / "file").write_text("two")
+        self.snapshot(error="junction")
+
+    @unittest.skipIf(os.name == "nt", "POSIX directory permissions")
+    def test_unreadable_directory_blocks_inventory(self):
+        self.save()
+        directory = self.repo / "private"
+        directory.mkdir()
+        (directory / "file").write_text("local")
+        target = self.snapshot()
+        self.assertIn("private/file", target["files"])
+        directory.chmod(0)
+        try:
+            if os.access(directory, os.R_OK):
+                self.skipTest("Account can bypass directory permissions")
+            self.snapshot(error="private")
+            self.check(target, "private")
+        finally:
+            directory.chmod(0o700)
+        self.check(target)
+
+    def test_opaque_nested_repository_blocks_capture_and_confirmation(self):
+        self.save()
+        before = self.snapshot()
+        nested = self.repo / "nested"
+        self.git("init", "-q", "nested")
+        (nested / "item").write_text("one")
+        self.snapshot(error="external inventory")
+        (nested / "item").write_text("two")
+        self.check(before, "external inventory")
+        self.snapshot("--against", "HEAD", error="external inventory")
+        self.assertEqual(self.snapshot("--range", "HEAD", "HEAD")["files"], [])
+
+    def test_directory_and_file_replacements(self):
+        folder = self.repo / "dir"
+        folder.mkdir()
+        (folder / "child").write_text("original")
+        self.save()
+        folder.rename(self.folder / "old")
+        folder.write_text("new")
+        target = self.snapshot()
+        self.assertEqual(target["files"], ["dir", "dir/child"])
+        folder.write_text("updated")
+        self.check(target, "changed")
+        self.save()
+        folder.unlink()
+        (self.folder / "old").rename(folder)
+        reverse = self.snapshot()
+        self.assertEqual(reverse["files"], ["dir", "dir/child"])
+        (folder / "child").write_text("changed child")
+        self.check(reverse, "changed")
+
+    @unittest.skipIf(os.name == "nt", "POSIX Git helpers")
+    def test_inventory_never_runs_clean_filter_or_monitor(self):
+        (self.repo / ".gitattributes").write_bytes(b"*.demo filter=fixture\n")
+        path = self.repo / "sample.demo"
+        path.write_text("baseline")
+        self.save()
+        monitor = self.folder / "monitor"
+        monitor.write_text("#!/bin/sh\necho invoked >> ../monitor-marker\nexit 1\n")
+        monitor.chmod(0o755)
+        self.git("config", "core.fsmonitor", str(monitor))
+        self.git("config", "filter.fixture.clean", "tee ../filter-marker")
+        path.write_text("unstaged change")
+        before = (self.repo / ".git/index").read_bytes()
+        target = self.snapshot()
+        self.assertEqual(target["files"], ["sample.demo"])
+        self.check(target)
+        self.assertEqual((self.repo / ".git/index").read_bytes(), before)
+        self.assertEqual(list(self.folder.glob("*-marker")), [])
+
+    def test_historical_replacement_is_never_silent(self):
+        base = self.save()
+        self.file.write_text("approved")
+        end = self.save()
+        target = self.snapshot("--range", base, end)
+        self.file.write_text("replacement")
+        self.git("replace", end, self.save())
+        self.check(target, "replacement")
+        self.snapshot("--range", base, end, error="replacement")
+
+    def test_tracked_deletion_vs_empty_modification(self):
+        self.save()
+        self.git("rm", "--cached", "a file")
+        self.file.write_bytes(b"")
+        self.git("add", "-N", "a file")
+        before = self.snapshot()
+        self.git("add", "a file")
+        self.check(before, "changed")
+
+    def test_historical_gitlink_survives_hidden_submodules(self):
+        first = self.save()
+        self.file.write_text("second")
+        second = self.save()
+        for oid in (first, second):
+            self.git("update-index", "--add", "--cacheinfo", f"160000,{oid},vendor")
+            self.git("commit", "-qm", "change dependency")
+        self.git("config", "diff.ignoreSubmodules", "all")
+        self.assertEqual(self.snapshot("--range", "HEAD~1", "HEAD")["files"], ["vendor"])
+
+    def test_normalized_working_bytes_still_require_review(self):
+        (self.repo / ".gitattributes").write_bytes(b"*.sh text eol=lf\n")
+        path = self.repo / "run.sh"
+        path.write_bytes(b"#!/bin/sh\n")
+        path.chmod(0o755)
+        self.save()
+        target = self.snapshot()
+        self.assertEqual(target["files"], [])
+        path.write_bytes(b"#!/bin/sh\r\n")
+        self.git("-c", "core.safecrlf=false", "add", "run.sh")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.check(target, "changed")
+        self.assertEqual(self.snapshot()["files"], ["run.sh"])
+
     def test_missing_and_repeated_inputs(self):
         self.save()
         for value in ("", "  "):
@@ -95,6 +342,28 @@ class SnapshotTest(Local):
         self.file.unlink()
         self.assertIn("a file", self.snapshot()["files"])
 
+    def test_branch_must_exist_even_when_a_tag_resolves(self):
+        base = self.save()
+        self.git("switch", "-qc", "feature")
+        self.file.write_text("feature")
+        self.save()
+        live = self.snapshot("--against", "main")
+        self.git("branch", "-D", "main")
+        self.git("tag", "main", base)
+        self.check(live, "BLOCKED")
+        self.git("tag", "-f", "main")
+        self.snapshot("--against", "main", error="BLOCKED")
+        self.snapshot("--against", "refs/heads/main", error="BLOCKED")
+        self.assertEqual(self.snapshot("--against", base)["files"], ["a file"])
+        self.assertEqual(self.snapshot("--against", base[:12])["base"], base)
+        self.git("tag", base[:12], base)
+        self.snapshot("--against", base[:12], error="BLOCKED")
+        self.git("update-ref", "refs/remotes/origin/main", base)
+        self.assertEqual(self.snapshot("--against", "refs/remotes/origin/main")["base"], base)
+        self.git("branch", "main", base)
+        self.snapshot("--against", "main", error="BLOCKED")
+        self.assertEqual(self.snapshot("--against", "refs/heads/main")["base"], base)
+
     def test_fixed_range_and_diverged_branch(self):
         base = self.save()
         self.git("switch", "-qc", "feature")
@@ -102,13 +371,17 @@ class SnapshotTest(Local):
         end = self.save()
         self.git("switch", "-q", "main")
         (self.repo / "main").touch()
-        self.save()
+        pinned = self.save()
         self.git("switch", "-q", "feature")
         (self.repo / "later").touch()
         self.save()
         (self.repo / "new").touch()
         live = self.snapshot("--against", "main")
         self.assertEqual((live["base"], live["files"]), (base, ["a file", "later", "new"]))
+        replay = self.snapshot("--against", pinned)
+        self.assertEqual(replay["base"], pinned)
+        self.assertEqual(replay["files"], ["a file", "later", "main", "new"])
+        self.check(replay)
         fixed = self.snapshot("--range", base, end)
         self.assertEqual((fixed["snapshot"], fixed["files"]), (end, ["a file"]))
         self.file.write_text("newer")
@@ -119,11 +392,39 @@ class SnapshotTest(Local):
         self.git("tag", "main")
         self.snapshot("--against", "main", error="BLOCKED")
 
+    def test_empty_intent_and_actual_staging_are_distinct(self):
+        self.save()
+        (self.repo / "empty").touch()
+        self.git("add", "-N", "empty")
+        before = self.snapshot()
+        self.assertEqual(before["files"], ["empty"])
+        self.git("add", "empty")
+        self.check(before, "changed")
+
+    @unittest.skipIf(os.name == "nt", "Unix modes")
+    def test_tracked_permission_inventory(self):
+        self.file.chmod(0o644)
+        self.save()
+        for mode in (0o600, 0o655, 0o664):
+            self.file.chmod(mode)
+            self.assertEqual(self.snapshot()["files"], ["a file"])
+
     def test_hidden_index_changes_block_inspection(self):
         self.save()
         self.git("update-index", "--assume-unchanged", "a file")
         self.file.write_text("silent edit")
         self.snapshot(error="assume-unchanged")
+
+    @unittest.skipIf(os.name == "nt", "Unix modes")
+    def test_local_permission_changes_without_index_changes(self):
+        self.file.chmod(0o755)
+        target = self.snapshot()
+        self.file.chmod(0o655)
+        self.check(target, "changed")
+        self.file.chmod(0o644)
+        target = self.snapshot()
+        self.file.chmod(0o600)
+        self.check(target, "changed")
 
     @unittest.skipIf(os.name == "nt", "Unix executable mode")
     def test_mode_and_link_drift(self):
@@ -188,6 +489,29 @@ class ReportTest(Local):
         self.validate("Different triggers")
         readers[1]["id"] = readers[0]["id"]
         self.validate("Duplicate reader")
+
+    def test_same_input_and_location_can_have_distinct_causes(self):
+        readers = [self.reader(k) for k in ("correctness", "reliability", "architecture")]
+        self.record.update(mode="thorough", readers=readers)
+        first = dict(self.finding, cause="global membership check")
+        second = dict(self.finding, id="F2", cause="unbounded logging", severity="P2",
+                      impact="log growth", evidence="audit.py:4 repeats full history",
+                      fix="log only new transitions")
+        readers[0]["findings"] = [first]
+        readers[1]["findings"] = [second]
+        readers[2]["findings"] = [dict(first, severity="P2")]
+        groups = self.validate()["findings"]
+        self.assertEqual([i["severity"] for i in groups["F1"]], ["P1", "P2"])
+        self.assertEqual(groups["F2"][0]["cause"], second["cause"])
+        second["id"] = "F1"
+        self.validate("distinct IDs")
+        second["id"] = "F2"
+        second["cause"] = first["cause"]
+        self.validate("Consolidate")
+        second["cause"] = ""
+        self.validate("Missing cause")
+        del second["cause"]
+        self.validate("cause")
 
     def test_incomplete_or_stale_inspection(self):
         good = self.record["readers"][0]

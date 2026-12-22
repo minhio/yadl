@@ -12,7 +12,7 @@ YADL is a set of five skills for coding assistants. It helps teams choose how mu
 | [init-repo](./skills/init-repo/SKILL.md) | Inspect, initialize or repair a project | Preserved project settings, verification commands, architecture notes and templates |
 | [quick](./skills/quick/SKILL.md) | Small, reversible fixes or uniform mechanical edits | A verified diff or a planning prompt if scope grows |
 | [spec](./skills/spec/SKILL.md) | Features, contract changes and larger fixes | Open questions in chat or a draft with a test or live check for every acceptance criterion |
-| [ship](./skills/ship/SKILL.md) | An approved plan or one independently deliverable slice (a **Bolt**) | Verified work, independent review and a local handoff or PR |
+| [ship](./skills/ship/SKILL.md) | An approved plan or one independently deliverable slice (a **Bolt**) | Verified work, independent review and a local handoff |
 | [review](./skills/review/SKILL.md) | A working diff, branch, commit range or follow-up | Prioritized findings with citations, coverage and lesson proposals |
 
 ## Workflow
@@ -30,14 +30,18 @@ flowchart TD
     Split -- No --> Build["Single checkout or isolated worktrees"]
     Bolt --> Check["Verify, test UI and update project memory"]
     Build --> Check
-    Check --> Review{"Independent two-axis review"}
+    Check --> Review{"Independent two-axis verifier"}
     Review -- FAIL --> Repair["Repair the defect"]
     Repair --> Check
     Review -- Blocked or inconclusive --> Pause["Checkpoint and report outstanding work"]
-    Review -- PASS --> Complete{"All Bolts complete?"}
+    Review -- PASS --> Team["Three fresh changeset reviewers"]
+    Team --> Triage{"Confirmed findings?"}
+    Triage -- Repair within budget --> Repair
+    Triage -- Escalate --> Pause
+    Triage -- Clear --> Complete{"All Bolts complete?"}
     Complete -- Yes --> Archive["Archive and check links"]
     Complete -- No --> Active["Keep active and record next Bolt"]
-    Active --> Gate["Final verification and local handoff or PR"]
+    Active --> Gate["Final verification and local handoff"]
     Archive --> Gate
     Quick -- Checks pass --> Handoff["Requested delivery"]
 ```
@@ -233,20 +237,30 @@ A compact draft omits the full-only decisions section. Ten or more files prompt 
 Start a fresh session with access to that checkout or the commit that includes the spec.
 
 ```text
-Ship specs/014-quota-alerts/spec.md revision 1 and open a draft PR.
+Ship specs/014-quota-alerts/spec.md revision 1.
 ```
 
 An explicit request to ship the current revision or a named Bolt approves that scope. When relying on earlier approval, `ship` compares the revision, requirements and scope with the original request. If they differ, it stops before editing files or running project code and asks for the approved source or renewed approval.
 
 The [plan runner](./skills/ship/references/run-plan.md) checks that the recorded approval covers the requested revision and scope. That check cannot establish who approved the plan or whether someone edited the requirements without changing the revision. Use `--draft` to preview checks without running them.
 
-For a multi-PR plan, request a specific Bolt. For example, `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt gets a handoff or PR. The next Bolt targets the merged base or stacks on its predecessor. Only the final Bolt moves the spec into `specs/archive/` and sets its status to `Shipped`. Check Git or the PR for merge status. For local delivery, ask for an uncommitted diff and a PR summary in chat.
+For a multi-Bolt plan, request a specific Bolt, for example `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt can build on its local predecessor. Only the final Bolt moves the spec into `specs/archive/` and sets its status to `Shipped`.
+
+### Upgrading to local delivery
+
+Version 1 ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required. Existing plan and receipt formats remain supported. Update vendored skills together. Use explicit initializer repair for managed verifier descriptions.
+
+Allow time for the verifier and three additional fresh, read-only specialists per shipping review. They can work sequentially. A missing capability blocks delivery. One team counts as one round. A clean first round is sufficient. The builder batches justified repairs, repeats checks and obtains new independent assessments. After three unresolved rounds, disputed blockers or scope changes, the builder pauses for a decision. The verifier has its own failure limit.
 
 ### Review independently
 
 Ask “Review my local changes”, “Review this branch against main” or “Review the last three commits”. No spec or hosting service is required. “Review again” starts fresh against the previous scope. “Review the fixes” narrows the question. Findings include triggers, locations, impact and recommended corrections. Review alone leaves the project untouched.
 
 Standard uses one fresh read-only generalist. Thorough requests three independent specialists. Deep adds requested specialties. Each reader needs working search. They inspect the change before applying project lessons and revisiting earlier findings. If a required reader is unavailable, the report identifies the gap. See the [review skill](./skills/review/SKILL.md) for target selection and reporting.
+
+Ask “Review again” even after finalization. Read-only rounds are unlimited. “Address the findings” authorizes repairs within approved scope. “Extend the repair budget by two rounds” explicitly enlarges the current allowance. Use the [feedback guide](./skills/ship/references/feedback.md) for decisions and [recovery](./skills/ship/references/recovery-protocol.md) for archived work.
+
+Reviewers first inspect the code independently, then apply project lessons and finally reconcile prior findings. A confirmed later defect can yield a regression test and a reusable lesson. The builder records justified lessons only in an authorized repair, using existing project guidance or `.agents/review/lessons.md`. Keep a private handoff with retrievable prior contents to distinguish a missed defect from a new regression. No automatic global edits or telemetry.
 
 ## Verification and project memory
 

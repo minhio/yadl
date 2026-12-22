@@ -93,7 +93,7 @@ Standalone review only proposes lessons. During authorized repairs the builder i
 The standalone skill can be used and evaluated before making it a delivery requirement. Keep one checkout and deliver in order.
 
 - [x] **Bolt 1 — Standalone review and lesson retrieval.** AC-01 through AC-05. Start `codex/003-local-review-bolt-1` from local commit `9c3131bb420e14bfb79c246635f0b51656b252aa` (main at planning). Add `skills/review/SKILL.md`, references for review, reporting and lessons, and portable review checks under `skills/review/scripts/`. Update initializer discovery and vendoring, package inventories, install guidance and review scenarios. No change to the shipping gate yet.
-- [ ] **Bolt 2 — Shipping, repair and learning.** AC-06 through AC-12. Start `codex/003-local-review-bolt-2` from the integrated first Bolt or its verified local branch. Update `skills/ship/SKILL.md`, review, delivery, recovery and run-plan references, `skills/quick/SKILL.md`, spec and initializer templates, verifier profile descriptions and generated history. Keep the verifier rubric and plan and receipt schemas compatible. Generate self-contained copies of required review assets into `ship` with `scripts/sync.py` and enforce byte parity. No sibling installation dependency.
+- [x] **Bolt 2 — Shipping, repair and learning.** AC-06 through AC-12. Start `codex/003-local-review-bolt-2` from the integrated first Bolt or its verified local branch. Update `skills/ship/SKILL.md`, review, delivery, recovery and run-plan references, `skills/quick/SKILL.md`, spec and initializer templates, verifier profile descriptions and generated history. Keep the verifier rubric and plan and receipt schemas compatible. Generate self-contained copies of required review assets into `ship` with `scripts/sync.py` and enforce byte parity. No sibling installation dependency.
 
 Both slices update `plugin.json`, Pi's skill list, generated manifests and catalogs, `README.md`, `CONTRIBUTING.md`, the maintainer package map and applicable tests. Keep all seven hosts, on-demand loading and standalone skill links. Use the repository's minor bump for the additive skill and major bump for the breaking delivery contract. Add no provider service, runtime dependency or always-on hook.
 
@@ -111,4 +111,4 @@ Check five-skill discovery and isolated installs before release. Explain the new
 
 ## Handoff
 
-Bolt 1 delivered on the local stack from `9c3131b`. AC-01 through AC-05 passed verification. Continue with the local branch as predecessor for Bolt 2, then verify all criteria together. No publication or external rollout.
+Both Bolts completed on the local stack from the recorded main tip at `9c3131b`. Cumulative checks, verification and independent review covered the implementation before archival. The handoff preserves the reviewed and delivered snapshots separately. Publication and rollout remain with the owner.

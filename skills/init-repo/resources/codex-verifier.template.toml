@@ -1,5 +1,5 @@
 name = "yadl-verifier"
-description = "Two-axis read-only adversarial spec, blast-radius, and constitution verifier before PR creation."
+description = "Two-axis read-only adversarial spec, blast-radius, and constitution verifier before independent changeset review."
 model_reasoning_effort = "high"
 developer_instructions = """
 # Independent verification

@@ -20,7 +20,7 @@ See `plan.json` beside this document for the revision, status, approvals and acc
 
 <Retain only relevant details. Document settled decisions, unresolved [TBD] items, ADRs, exact external versions and sources, invariants, migration, compatibility, UI states and live checks. Explain dependencies and the delivery order.>
 
-- [ ] **Bolt 1** — <deliverable, AC IDs, files, dependencies, branch and PR target>
+- [ ] **Bolt 1** — <deliverable, AC IDs, files, dependencies, branch and local comparison base>
 
 ## Handoff
 

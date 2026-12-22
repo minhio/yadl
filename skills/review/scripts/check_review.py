@@ -49,6 +49,7 @@ def consolidate(target, report):
     readers, files, passes, areas = set(), set(), set(), set()
     findings = {}
     sources = {}
+    cause_required = {}
     for reader in report["readers"]:
         details(reader, ["id", "role", "host", "access", "discovery", "lessons", "reconciliation"])
         identity = reader["id"]
@@ -76,13 +77,21 @@ def consolidate(target, report):
             require(item["severity"] in ("P0", "P1", "P2", "P3"), "Invalid severity")
             key = item["id"]
             # IDs are assigned by the coordinator after comparing root causes.
-            signature = (item["location"], item["trigger"])
+            pair = (item["location"], item["trigger"])
+            # Legacy reports omit cause. Do not silently mix an unspecified
+            # cause with explicit causes for the same location and input.
+            explicit = "cause" in item
+            if explicit:
+                details(item, ["cause"])
+            require(cause_required.setdefault(pair, explicit) == explicit,
+                    "Supply a cause for every finding at this location and trigger")
+            signature = (*pair, item.get("cause"))
             require(sources.setdefault(signature, key) == key, "Consolidate equivalent findings")
             group = findings.setdefault(key, [])
             if group:
                 first = group[0]
-                require(all(first[k] == item[k] for k in ("location", "trigger")),
-                        "Different triggers or locations need distinct IDs")
+                require(all(first.get(k) == item.get(k) for k in ("location", "trigger", "cause")),
+                        "Different triggers, locations or causes need distinct IDs")
             group.append({**item, "reader": identity})
     require(files == set(target["files"]), "Incomplete file coverage")
     require(passes == set(PASSES) and areas == set(AREAS), "Incomplete coverage")

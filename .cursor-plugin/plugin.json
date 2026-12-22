@@ -8,7 +8,7 @@
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
   "license": "MIT",
-  "description": "Plan verified changes, ship approved slices and independently review local work across coding assistants.",
+  "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons.",
   "logo": "assets/logo.svg",
   "skills": "./skills/",
   "agents": "./agents/claude/"

@@ -2,7 +2,7 @@
 name: ship
 description: >-
   Implement or resume an approved spec or named Bolt, verify its acceptance
-  criteria, obtain independent review and deliver a local diff, commit or PR.
+  criteria, coordinate independent review, address findings and deliver locally.
 ---
 
 # Ship a specification
@@ -21,7 +21,7 @@ Check applicable decisions, architecture, gotchas and pending work. Preserve unr
 
 ## 2. Implement
 
-Follow the [intent playbook](./references/execution-playbooks.md). Use the project branch convention. For a multi-PR plan implement one named Bolt per session. Default to `<intent>/<NNN-slug>-bolt-<K>` starting with `-bolt-1`. Check the previous receipt and target the merged base or stack on the predecessor's published branch. Use the [worktree protocol](./references/worktree-protocol.md) only for authorized, safely isolated parallel work.
+Follow the [intent playbook](./references/execution-playbooks.md). Use the project branch convention. For a multi-Bolt plan implement one approved slice at a time. Default to `<intent>/<NNN-slug>-bolt-<K>` starting with `-bolt-1`. Check the previous receipt and target the integrated base or verified local predecessor. Preserve the original base for cumulative review. Use the [worktree protocol](./references/worktree-protocol.md) only for authorized, safely isolated parallel work.
 
 Track progress by AC. Seek renewed approval before material changes to scope, data, permissions or public contracts. Never silently lower a criterion. On interruption or resumption use the [handoff and recovery protocol](./references/recovery-protocol.md).
 
@@ -31,14 +31,20 @@ Update affected project guidance, configuration examples, rollout steps and requ
 
 Run the full gate, applicable [browser checks](./references/browser-qa.md) and every selected acceptance check on that snapshot. When shipping the final Bolt that completes a multi-Bolt plan, omit `--bolt` so verification and independent review cover all Bolts cumulatively before archiving. Supply each distinct approved argument array as JSON to `--run`. Perform `qa` steps separately. Collect [independent evidence](./references/run-plan.md#record-independent-evidence) and validate with `--evidence`. Missing, failed, skipped or conflicting checks stop delivery. After repairs repeat affected checks and the gate and refresh evidence.
 
-## 4. Review
+## 4. Verify independently
 
 Follow the [review brief](./references/review-brief.md) to select a fresh independent reviewer automatically. Prefer a usable dedicated verifier, then a restricted reader with the same rubric. If neither can inspect the checkout read-only, report BLOCKED and stop before delivery. Never self-certify or install agents during shipping.
 
 Require a Verifier Receipt as a single JSON object. Save the entire reply verbatim as `receipt.json` outside the checkout. Confirm the snapshot independently, inspect caller citations and search evidence, then validate with both `--evidence` and `--receipt`. Both axes and every required AC must pass.
 
-On FAIL repair and repeat steps 3–4 including affected live QA. Stop after three unsuccessful rounds. On BLOCKED or INCONCLUSIVE follow the recovery protocol.
+On FAIL repair and repeat steps 3–4 including affected live QA. Stop after three unsuccessful rounds. Resume only with a separate, explicit [verifier allowance](./references/feedback.md#verifier-recovery). On BLOCKED or INCONCLUSIVE follow the recovery protocol.
 
-## 5. Deliver
+## 5. Review the changeset
 
-Follow the [delivery checklist](./references/delivery-checklist.md) for every slice. Keep partial epics active. Archive only after cumulative verification and review of all Bolts. Respect local-only, commit, push and PR instructions. Leave merge and production actions to the owner unless expressly requested.
+After verifier PASS, coordinate [Thorough review](./review.md) on the same snapshot. Supply the approved intent and local base. Withhold the verdict, prior feedback and lessons during discovery. Require three independent fresh readers, separate from the verifier. Check access, search, coverage and original citations. Follow the [feedback protocol](./references/feedback.md) for the decision, repairs, lessons and human escalation. Count the entire team as one round. Reverify changes and obtain fresh review before finalizing.
+
+For incoming findings or a later authorized repair, start with [recovery](./references/recovery-protocol.md). A request for review alone only invokes the read-only review protocol. No implementation, learning writes or automatic budget extension.
+
+## 6. Deliver
+
+Follow the [delivery checklist](./references/delivery-checklist.md) for every slice. Keep partial epics active. Archive only after cumulative verification and review of all Bolts. Hand off a local diff. Commit only when explicitly requested. Publication is outside this workflow. Leave merge and production actions to the owner unless expressly requested.

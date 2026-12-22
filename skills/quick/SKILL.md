@@ -35,4 +35,4 @@ After the last edit run the full gate. For UI changes, confirm the server serves
 
 ## 4. Deliver
 
-Recheck the five conditions and the final diff. Report files, verification evidence, applicable browser results and rollout impact. Claim passing tests only from an observed run. If unable to run them, report BLOCKED and name the missing check. Commit or open a PR only within the requested delivery scope. For local work leave a ready diff.
+Recheck the five conditions and the final diff. Report files, verification evidence, applicable browser results and rollout impact. Claim passing tests only from an observed run. If unable to run them, report BLOCKED and name the missing check. Leave a ready local diff. Commit only on explicit request. Publication is outside this workflow.

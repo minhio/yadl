@@ -1,7 +1,7 @@
 {
   "schema": "yadl.plan.v1",
   "revision": 1,
-  "status": "In-Progress (Multi-Bolt)",
+  "status": "Shipped",
   "approvals": [
     {
       "revision": 1,

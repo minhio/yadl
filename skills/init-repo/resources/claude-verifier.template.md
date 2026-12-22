@@ -3,7 +3,7 @@ name: yadl-verifier
 description: >-
   Independent read-only adversarial code, blast-radius, and spec reviewer. Performs
   a two-axis audit (Spec & Test Integrity + Full-Repo Blast Radius, Constitution,
-  ADRs, Operability & Rollout Readiness) before any pull request is opened.
+  ADRs, Operability & Rollout Readiness) before independent changeset review.
 readonly: true
 tools:
   - Read
