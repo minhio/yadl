@@ -41,7 +41,9 @@ On FAIL repair and repeat steps 3–4 including affected live QA. Stop after thr
 
 ## 5. Review the changeset
 
-After verifier PASS, coordinate [Thorough review](./review.md) on the same snapshot. Supply the approved intent and local base. Withhold the verdict, prior feedback and lessons during discovery. Require three independent fresh readers, separate from the verifier. Check access, search, coverage and original citations. Follow the [feedback protocol](./references/feedback.md) for the decision, repairs, lessons and human escalation. Count the entire team as one round. Reverify changes and obtain fresh review before finalizing.
+At kickoff record the [review policy](./references/feedback.md#choose-the-team). After verifier PASS, assess actual risk and launch fresh read-only readers on that snapshot. Start with comprehensive coverage. Use Standard for bounded changes, Elevated for a contained integration, [Thorough review](./review.md) with three independent fresh readers for high risk, and Deep for critical work. Honor higher requested coverage. Keep readers separate from the verifier. Supply the approved intent and local base. Withhold the verdict, prior feedback and lessons during discovery. Check access, search, coverage and original citations.
+
+Follow the [feedback protocol](./references/feedback.md) for decisions and human escalation. Reverify repairs before any fresh review. Use focused review only for a proven bounded cumulative repair. Count each complete team once. Stop when verified and clear, including with safe deferrals. Keep the [backlog](./references/recovery-protocol.md#deferred-work) available for later selection.
 
 For incoming findings or a later authorized repair, start with [recovery](./references/recovery-protocol.md). A request for review alone only invokes the read-only review protocol. No implementation, learning writes or automatic budget extension.
 

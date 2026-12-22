@@ -10,7 +10,7 @@ Use the following structure for review.json. Replace TARGET with the entire pinn
 
 ```json
 {
-  "mode":"standard", "extra":[], "focus":"full",
+  "policy":"risk-v1", "mode":"standard", "extra":[], "focus":"full",
   "readers":[{
     "id":"session ID", "host":"host and model", "role":"generalist",
     "target":"TARGET", "access":"effective limits and search evidence",
@@ -19,11 +19,15 @@ Use the following structure for review.json. Replace TARGET with the entire pinn
     "lessons":"IDs and results or why absent", "reconciliation":"prior outcomes or first review",
     "passes":{"intent":"audit.py:4 preserve state changes"}, "coverage":{"callers":"audit.py:7 only consumer found via rg"},
     "findings":[{"id":"F1","severity":"P1","location":"audit.py:7","trigger":"input",
-      "impact":"failure","evidence":"audit.py:4 required transition lost","fix":"correction"}]
+      "confidence":"confirmed","exposure":"audit users returning to an earlier state",
+      "challenge":"the unchanged caller cannot reconstruct dropped entries",
+      "impact":"missing audit event","evidence":"audit.py:4 required transition lost","fix":"compare adjacent entries"}]
   }]
 }
 ```
 
-Across readers supply every [pass](./reader.md) key and coverage for interfaces, callers, assertions, transitions and failures. Start each pass, coverage entry and finding evidence with a path, colon, positive line number, space and a concrete observation of at least two words. Cite the relevant path even for an exclusion and explain why it is inapplicable. Use a single path and line for location. Check source accuracy manually. Standard uses generalist. Thorough requires correctness, reliability and architecture. Deep adds extra roles. Keep the report, consolidation, pinned base, snapshot, optional spec digest, focus and next action together. Report unknown coverage rather than guessing.
+Across readers supply every [pass](./reader.md) key and coverage for interfaces, callers, assertions, transitions and failures. Start each pass, coverage entry and finding evidence with a path, colon, positive line number, space and a concrete observation of at least two words. Cite the relevant path even for an exclusion and explain why it is inapplicable. Use a single path and line for location. Check source accuracy manually. Standard uses generalist. Elevated adds one named specialist in extra. Thorough requires correctness, reliability and architecture. Deep adds extra roles to Thorough. Keep the report, consolidation, pinned base, snapshot, optional spec digest, focus and next action together. Report unknown coverage rather than guessing.
+
+Use P0–P4 and the [qualification rubric](./reader.md#qualify-findings). Capture exposure including reachability and frequency, challenge including counterevidence checked and recovery, and confidence (confirmed, likely or uncertain). Preserve disagreements in the original groups. For ship, account for the whole target file list even in repair mode. Distinguish inherited coverage from fresh inspection in the observations. Historical reports retain their original policy and validator.
 
 For a verified external snapshot, or if the scripts are unavailable, independently inventory paths, contents, index, modes, deletions and links, verify the base and snapshot before and after, and check the same report fields manually. Record the method and limitations. Never substitute an arbitrary external identifier or bypass a failed validation.

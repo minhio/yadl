@@ -6,6 +6,14 @@
 
 <What changes, what stays the same and any [ADD], [MODIFY] or [REMOVE] contracts.>
 
+<Supported use, trust assumptions, failure behavior, compatibility and explicit limits.>
+
+Review minimum: <standard, elevated, thorough or deep>
+
+Review follow-up: <standard or a higher explicit minimum>
+
+<Why this depth, including any required specialists.>
+
 ## Acceptance criteria
 
 See `plan.json` beside this document for the revision, status, approvals and acceptance checks. Review both files together.

@@ -6,8 +6,10 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from check_review import cited, consolidate, details, require, text
-from review_snapshot import confirm, load
+from backlog import register
+from check_review import LEVELS, cited, details, require, text
+from review_policy import Coverage, assess, check_policy, ratings
+from review_snapshot import confirm, load, working_snapshot
 
 
 def distinct(sessions, identities):
@@ -20,7 +22,7 @@ def feedback_items(items):
     require(isinstance(items, dict), "Invalid feedback")
     for key, item in items.items():
         details(item, ["source", "evidence"])
-        require(text(key) and item["severity"] in ("P0", "P1", "P2", "P3"), "Invalid feedback")
+        require(text(key) and item["severity"] in LEVELS, "Invalid feedback")
     return items
 
 
@@ -28,12 +30,12 @@ def merge_feedback(observations, supplied, prior_feedback):
     require(isinstance(observations, dict), "Missing historical findings")
     findings = observations.copy()
     for key, severity in findings.items():
-        require(text(key) and severity in ("P0", "P1", "P2", "P3"), "Invalid finding")
+        require(text(key) and severity in LEVELS, "Invalid finding")
     for key, item in supplied.items():
         # Retained original feedback is provenance. A changed submission or a
         # fresh reader's reproduction is a current finding, even for the same ID.
         if prior_feedback.get(key) != item:
-            findings[key] = min(findings.get(key, "P3"), item["severity"])
+            findings[key] = min(findings.get(key, "P4"), item["severity"])
     return findings
 
 
@@ -44,7 +46,8 @@ def consume_grant(authorizations, source):
     return True
 
 
-def dispositions(pending, findings, decisions, readers, number, retry_grants, attempted):
+def dispositions(pending, findings, decisions, readers, number, retry_grants, attempted,
+                 repairing=None, selected=()):
     require(isinstance(decisions, dict) and decisions.keys() == (pending.keys() | findings.keys()),
             "Account for every finding and prior repair")
     accepted = {}
@@ -52,7 +55,11 @@ def dispositions(pending, findings, decisions, readers, number, retry_grants, at
     for key, row in decisions.items():
         details(row, ["reason"])
         action = row["action"]
-        severity = min(findings.get(key, "P3"), pending.get(key, "P3"))
+        severity = min(findings.get(key, "P4"), pending.get(key, "P4"))
+        if repairing is not None:
+            severity = assess(row, severity, key in repairing, key in selected)
+        else:
+            require(severity != "P4", "P4 requires the new policy")
         if action == "resolved":
             require(key in pending and key not in findings and row["reader"] in readers,
                     "Resolution requires fresh independent confirmation")
@@ -61,7 +68,7 @@ def dispositions(pending, findings, decisions, readers, number, retry_grants, at
             details(row, ["counterevidence"])
             cited(row["counterevidence"])
         elif action == "deferred":
-            require(severity in ("P2", "P3") and row.get("safe") is True, "Unsafe deferral")
+            require(severity in ("P2", "P3", "P4") and row.get("safe") is True, "Unsafe deferral")
         elif action == "accepted":
             accepted[key] = severity
             retry = row.get("retry", {})
@@ -80,12 +87,22 @@ def dispositions(pending, findings, decisions, readers, number, retry_grants, at
     return accepted, pause
 
 
-def decide(state, summary):
+def decide(state, summary, inspection=None, scope=None):
     """Count completed teams once. Manual checks never replenish either budget."""
     details(state, ["cycle", "verifier"])
     require(state.get("automatic") is True, "Read-only review cannot advance a repair cycle")
-    require(summary["mode"] in ("thorough", "deep") and summary["focus"] == "full",
-            "Shipping requires comprehensive specialist review")
+    # The old in-memory format is replay-only. Live CLI requests always
+    # supply the original report and inventory, even on an empty first round.
+    coverage = None
+    repairing = None
+    selected = set()
+    if inspection is None:
+        require("policy" not in state and "policy" not in summary, "Missing original inspection")
+        require(summary["mode"] in ("thorough", "deep") and summary["focus"] == "full",
+                "Shipping requires comprehensive specialist review")
+    else:
+        coverage = Coverage(state, scope)
+        repairing = set()
     target = summary["target"]
     require(state["base"] == target["base"], "Wrong comparison base")
     require(isinstance(state["history"], list), "Missing history")
@@ -115,6 +132,12 @@ def decide(state, summary):
             require(consume_grant(authorizations, event["source"]), "Repeated intake authorization")
             prior_feedback.update(feedback_items(event["feedback"]))
             pending = {key: row["severity"] for key, row in prior_feedback.items()}
+            if coverage:
+                repairing.update(pending)
+                selections = event.get("selections", {})
+                require(isinstance(selections, dict) and selections.keys() <= pending.keys()
+                        and all(map(text, selections.values())), "Invalid advisory selection")
+                selected.update(selections)
             attempted.update(pending)
             previous = event["snapshot"]
         elif kind == "retry-grant":
@@ -149,8 +172,11 @@ def decide(state, summary):
                 details(event, ["reason"])
         elif kind in ("review", "superseded"):
             details(event, ["snapshot", "verifier"])
-            require(isinstance(event["readers"], list) and len(event["readers"]) >= 3,
-                    "Incomplete historical team")
+            if coverage:
+                coverage.replay(event)
+            else:
+                require("inspection" not in event and isinstance(event["readers"], list)
+                        and len(event["readers"]) >= 3, "Incomplete historical team")
             distinct(sessions, [event["verifier"], *event["readers"]])
             rounds += 1
             require(rounds <= limit, "Prior budget exceeded")
@@ -173,7 +199,7 @@ def decide(state, summary):
                     # this team's findings. Reserve grants, never apply edits.
                     checked, disputed = dispositions(pending, live, event.get("decisions"),
                                                      event["readers"], rounds, retry_grants,
-                                                     attempted)
+                                                     attempted, repairing, selected)
                     require(event.get("outcome", "pause") == "pause", "Inconsistent paused outcome")
                     require(event.get("accepted", checked) == checked,
                             "Inconsistent paused acceptance")
@@ -188,7 +214,7 @@ def decide(state, summary):
                     require(consume_grant(authorizations, event["authorization"]),
                             "Repeated continuation authorization")
                 for key, severity in live.items():
-                    pending[key] = min(pending.get(key, "P3"), severity)
+                    pending[key] = min(pending.get(key, "P4"), severity)
                 continue
             accepted = event["accepted"]
             require(isinstance(accepted, dict), "Missing previous repairs")
@@ -199,28 +225,34 @@ def decide(state, summary):
             require(not accepted or failures < 3 or any(verifier_grants.values()),
                     "Repair beyond authorized verifier budget")
             checked, disputed = dispositions(pending, live, event.get("decisions"), event["readers"],
-                                            rounds, retry_grants, attempted)
+                                            rounds, retry_grants, attempted, repairing, selected)
             require(not disputed and checked == accepted, "Inconsistent historical decisions")
             attempted.update(checked)
             pending = checked
+            if coverage:
+                repairing = set(checked)
         else:
             raise ValueError("Unknown history event")
     require(rounds < limit, "No remaining automatic review rounds")
     if pending:
         require(previous != target["snapshot"], "New review requires corrected contents")
-    require(len(summary["readers"]) >= 3, "Missing team")
+    if coverage:
+        summary = coverage.check(inspection)
+    else:
+        require(len(summary["readers"]) >= 3, "Missing team")
     distinct(sessions, [state["verifier"], *summary["readers"]])
-    findings = {key: min(item["severity"] for item in group)
-                for key, group in summary["findings"].items()}
+    findings = ratings(summary)
     supplied = feedback_items(state.get("feedback"))
     decisions = state["decisions"]
     live = merge_feedback(findings, supplied, prior_feedback)
     accepted, pause = dispositions(pending, live, decisions, summary["readers"], rounds + 1,
-                                   retry_grants, attempted)
+                                   retry_grants, attempted, repairing, selected)
     # The current record is not appended until the coordinator advances a round.
     current = dict(kind="review", snapshot=target["snapshot"], verifier=state["verifier"],
                    readers=summary["readers"], accepted=accepted, feedback=supplied,
                    findings=findings, decisions=decisions)
+    if coverage:
+        current["inspection"] = inspection
     # A passing verifier also consumes an extended attempt. It can clear this
     # snapshot on the last attempt but cannot authorize another repair alone.
     remaining = sum(verifier_grants.values()) if failures >= 3 else None
@@ -232,7 +264,8 @@ def decide(state, summary):
     else:
         action = "deliver"
     current.update(outcome=action, escalations=pause)
-    return dict(action=action, cycle=state["cycle"], event=current, review_round=rounds + 1,
+    backlog = register([*state["history"], current]) if coverage else {}
+    return dict(action=action, cycle=state["cycle"], event=current, backlog=backlog, review_round=rounds + 1,
                 review_limit=limit, verifier_failures=failures,
                 verifier_attempts_left=remaining, escalations=pause)
 
@@ -242,11 +275,8 @@ def inspect(spec, folder):
     target = load(folder / "target.json")
     evidence = load(folder / "evidence.json")
     report = load(folder / "review.json")
-    summary = consolidate(target, report)
+    check_policy(spec.read_text(encoding="utf-8"), state["policy"])
     scope = dict(spec_sha256=evidence["spec_sha256"], revision=state["revision"], bolt=state["bolt"])
-    for reader in report["readers"]:
-        require(json.dumps(reader.get("scope"), sort_keys=True) == json.dumps(scope, sort_keys=True),
-                "Reader scope differs from the requested verification scope")
     require(target["kind"] == "local", "Expected local target with working layers")
     require(type(state["revision"]) is int and state["revision"] > 0, "Invalid revision")
     args = [sys.executable, str(Path(__file__).with_name("verify_plan.py")), str(spec),
@@ -261,7 +291,31 @@ def inspect(spec, folder):
     args += ["--evidence", str(folder / "evidence.json"), "--receipt", str(folder / "receipt.json")]
     subprocess.run(args, check=True, stdout=sys.stderr)
     confirm(target)
-    return decide(state, summary)
+    inventory = {}
+    require(working_snapshot(inventory=inventory) == target["snapshot"], "Stale inventory")
+    inspection = dict(policy=state["policy"], cycle=state["cycle"], target=target,
+                      inventory=inventory, report=report)
+    result = decide(state, {"target": target}, inspection, scope)
+    if state["history"] and state["history"][0]["kind"] == "intake":
+        result["intake"] = state["history"][0]
+        # A delivery can take several teams. Keep the latest independent
+        # resolution of each intake item unless a later event reopens it.
+        confirmations = result["confirmations"] = {}
+        for event in [*state["history"], result["event"]]:
+            # Supersession transfers claims to the next team without deciding
+            # them. Replay requires a disposition for every carried claim.
+            if event["kind"] != "review":
+                continue
+            for key, row in event["decisions"].items():
+                if key not in result["intake"]["feedback"]:
+                    continue
+                if row["action"] == "resolved":
+                    confirmations[key] = dict(decision=row, readers=event["readers"],
+                                              snapshot=event["snapshot"])
+                elif row["action"] != "rejected":
+                    # Only a validated disproof leaves earlier proof intact.
+                    confirmations.pop(key, None)
+    return dict(result, spec=spec.parent.name)
 
 
 if __name__ == "__main__":

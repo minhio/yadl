@@ -200,7 +200,8 @@ class WorkflowTest(unittest.TestCase):
                 self.assertIn(dest.name, mismatch.stderr)
                 dest.write_bytes(path.read_bytes())
             shutil.rmtree(root / "skills/review")
-            for script in ("check_review", "review_snapshot", "check_lesson", "check_decision", "verify_plan"):
+            for script in ("check_review", "review_snapshot", "check_lesson", "check_decision",
+                           "backlog", "verify_plan"):
                 subprocess.run([sys.executable, f"skills/ship/scripts/{script}.py", "--help"],
                                cwd=root, stdout=subprocess.PIPE, check=True)
 
@@ -226,6 +227,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertLess(ship.index("## 4. Verify independently"), ship.index("## 5. Review"))
         self.assertLess(ship.index("## 5. Review"), ship.index("## 6. Deliver"))
         self.assertIn("three independent fresh readers", ship)
+        self.assertIn("Review minimum:", spec)
+        self.assertIn("Review follow-up:", spec)
+        self.assertIn("Elevated", ship)
+        self.assertIn("cumulative repair", ship)
+        self.assertIn("backlog.py", delivery)
         for guidance in (quick, ship, delivery, spec, (SHIP / "recovery-protocol.md").read_text()):
             self.assertNotRegex(guidance, r"(?i)\bPRs?\b|pull request|published branch")
         for profile in [ROOT / "agents/claude/verifier.md", *RES.glob("*verifier*template*")]:

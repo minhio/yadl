@@ -1,4 +1,5 @@
 """Exercise portable decision and lesson checks without a model or remote."""
+from contextlib import chdir
 import hashlib
 import json
 import os
@@ -8,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills/ship/scripts"
 sys.path.insert(0, str(SCRIPTS))
 try:
+    from backlog import compare as compare_backlog
     from check_decision import decide
     from check_lesson import assess
     from check_review import AREAS, PASSES, SPECIALISTS
@@ -563,7 +566,10 @@ class DecisionTest(unittest.TestCase):
                             passes=dict.fromkeys(PASSES, "spec.md:1 observed scope"),
                             coverage=dict.fromkeys(AREAS, "spec.md:1 checked contract"))
                        for k in SPECIALISTS]
-            records = dict(state=self.state, review=dict(mode="thorough", focus="full", readers=readers),
+            self.state["policy"] = dict(version="risk-v1", minimum="thorough", repeat="standard",
+                                        experts=[], source="fixture kickoff")
+            records = dict(state=self.state, review=dict(policy="risk-v1", risk="thorough",
+                           rationale="shared contract", mode="thorough", focus="full", readers=readers),
                            receipt=receipt, evidence=evidence, target=target)
             for name, data in records.items():
                 (root / f"{name}.json").write_text(json.dumps(data))
@@ -772,3 +778,583 @@ class LessonTest(unittest.TestCase):
         self.assertEqual(assess(self.case, self.root)["action"], "propose")
         self.assertEqual(outside.read_text(), "global")
         self.assertFalse((self.root.parent / "review").exists())
+
+
+class RiskDecisionTest(unittest.TestCase):
+    """Exercise complete signed-off fixture inputs through the public shipping CLI."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name)
+        self.repo = self.out / "repo"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-qb", "main"], cwd=self.repo, check=True)
+        self.spec = self.repo / "spec.md"
+        self.spec.write_text("Review minimum: standard\nReview follow-up: standard\n")
+        plan = json.loads((ROOT / "skills/spec/references/plan.template.json").read_text())
+        del plan["criteria"]["AC-01"]
+        plan["criteria"]["AC-02"]["bolt"] = 1
+        plan.update(status="Approved", approvals=[dict(revision=1, scope="all", source="fixture")])
+        (self.repo / "plan.json").write_text(json.dumps(plan))
+        self.source = self.repo / "src.py"
+        self.source.write_text("a")
+        self.policy = dict(version="risk-v1", minimum="standard", repeat="standard",
+                           experts=[], source="bounded fixture")
+        self.state = dict(policy=self.policy, cycle="C", automatic=True, base=None, revision=1,
+                          bolt=None, history=[], decisions={}, feedback={})
+        self.refresh(1)
+
+    def run_cli(self, script, *args, expected=0):
+        run = subprocess.run([sys.executable, SCRIPTS / script, *args], cwd=self.repo,
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, expected, run.stderr or run.stdout)
+        if not run.stdout:
+            self.assertIn("BLOCKED", run.stderr)
+            return run.stderr
+        return json.loads(run.stdout)
+
+    def refresh(self, number):
+        self.number = number
+        self.target = self.run_cli("review_snapshot.py")
+        self.evidence = self.run_cli("verify_plan.py", self.spec, "--revision", "1")
+        self.scope = dict(spec_sha256=self.evidence["spec_sha256"], revision=1, bolt=None)
+        self.evidence["gate_exits"] = [0]
+        for row in self.evidence["checks"].values():
+            row.update(result="PASS", detail="fixture observation")
+        self.evidence["checks"]["AC-02"]["artifact"] = "observed"
+        self.receipt = dict(self.scope, schema="yadl.receipt.v1", snapshot=self.target["snapshot"],
+                            axis_a="PASS", axis_b="PASS", verdict="PASS", review="fixture callers",
+                            criteria={"AC-02": dict(implementation="src.py:1 fixture output",
+                                                    evidence="observed", result="PASS")})
+        self.state.update(verifier=f"v{number}", decisions={})
+        self.team("standard", ["generalist"])
+
+    def team(self, mode, roles, extra=()):
+        readers = [dict(id=f"{role}{self.number}", role=role, scope=self.scope, host="fixture",
+                        access="read and search", files=self.target["files"], target=self.target,
+                        discovery="initial trace", lessons="no lessons", reconciliation="prior trace",
+                        status="complete", findings=[], passes=dict.fromkeys(PASSES, "src.py:1 trace observed"),
+                        coverage=dict.fromkeys(AREAS, "src.py:1 inspected source")) for role in roles]
+        self.report = dict(policy="risk-v1", mode=mode, extra=list(extra), risk=mode,
+                           rationale="fixture scope", focus="full", readers=readers)
+        if extra:
+            self.report["expert"] = extra[0]
+
+    def check(self, action="deliver"):
+        for name in ("state", "target", "evidence", "receipt", "review"):
+            record = self.report if name == "review" else getattr(self, name)
+            (self.out / f"{name}.json").write_text(json.dumps(record))
+        result = self.run_cli("check_decision.py", self.spec, self.out, expected=int(action != "deliver"))
+        if action == "blocked":
+            self.assertIsInstance(result, str)
+        else:
+            self.assertIsInstance(result, dict, result)
+            self.assertEqual(result["action"], action)
+        return result
+
+    def add(self, key, level, action):
+        self.report["readers"][0]["findings"].append(dict(
+            id=key, severity=level, confidence="confirmed", impact="lost update",
+            trigger=key, location="src.py:1", exposure="all saves", challenge="no retry",
+            evidence="src.py:1 returns old value", fix="save new value"))
+        row = dict(action=action, reason="observed output", assessed=level, confidence="confirmed",
+                   tradeoff="contained fix", in_scope=True, safe=True, material_dispute=False,
+                   location="src.py:1", impact="lost update", mitigation="retry manually",
+                   revisit="remove retry")
+        self.state["decisions"][key] = row
+        return row
+
+    def test_levels_and_disputed_assessments(self):
+        self.add("style", "P4", "deferred")
+        self.assertEqual(self.check()["backlog"]["style"]["level"], "P4")
+        medium = self.add("edge", "P2", "deferred")
+        self.assertEqual(self.check()["review_round"], 1)
+        del medium["mitigation"]
+        self.check("blocked")
+        medium.update(action="accepted")
+        self.state["feedback"]["owner"] = dict(source="human", severity="P1", evidence="observed loss")
+        self.check("blocked")
+        owner = self.state["decisions"]["owner"] = dict(
+            action="deferred", assessed="P3", reason="cheap workaround", confidence="confirmed",
+            counterevidence="src.py:1 observed workaround", safe=True, material_dispute=False,
+            location="src.py:1", impact="loss", revisit="change")
+        self.check("blocked")
+        owner.update(action="escalated", confidence="uncertain")
+        self.assertEqual(self.check("pause")["escalations"], ["owner"])
+        owner.update(action="accepted", assessed="P1", in_scope=True)
+        self.check("blocked")
+        owner["confidence"] = "confirmed"
+        self.add("fatal", "P0", "accepted")
+        result = self.check("repair")
+        self.assertEqual(result["event"]["accepted"], {"owner": "P1", "fatal": "P0", "edge": "P2"})
+        self.assertEqual(result["event"]["feedback"], self.state["feedback"])
+
+    def test_depth_roles_scope_and_explicit_requests(self):
+        self.check()
+        for invalid in ("generalist", "Generalist", "GENERALIST", "Architecture"):
+            self.team("deep", SPECIALISTS + [invalid], [invalid])
+            self.check("blocked")
+        self.policy.update(minimum="elevated", experts=["platform"])
+        self.check("blocked")
+        self.team("elevated", ["generalist", "platform"], ["platform"])
+        self.check()
+        self.report["readers"].pop()
+        self.check("blocked")
+        self.team("thorough", SPECIALISTS)
+        self.check("blocked")
+        self.policy.update(minimum="thorough", experts=[])
+        self.check()
+        self.report["readers"][0]["id"] = self.state["verifier"]
+        self.check("blocked")
+        self.policy.update(minimum="deep", experts=["privacy"])
+        self.team("deep", SPECIALISTS + ["other"], ["other"])
+        self.check("blocked")
+        self.team("deep", SPECIALISTS + ["privacy"], ["privacy"])
+        self.check()
+        for reader in self.report["readers"]:
+            del reader["passes"]["challenge"]
+        self.check("blocked")
+        self.spec.write_text("Review minimum: thorough\n")
+        self.policy.update(minimum="standard", experts=[])
+        self.refresh(2)
+        self.check("blocked")
+
+    def prepare_repair(self):
+        self.add("fix", "P1", "accepted")
+        self.add("note", "P3", "deferred")
+        event = self.check("repair")["event"]
+        self.state["history"].append(event)
+        self.source.write_text("b")
+        self.refresh(2)
+        self.state["decisions"]["fix"] = dict(action="resolved", reason="src.py:1 confirms new value",
+                                              reader="generalist2", assessed="P1", confidence="confirmed")
+        repair = dict.fromkeys(("unchanged", "callers", "behavior", "tests", "regressions"),
+                               "src.py:1 checked affected path")
+        repair.update(ids=["fix"], bounded=True, drift=False, scope_changed=False,
+                      paths={"src.py": "src.py:1 changed value"}, anchor=event["snapshot"])
+        self.report.update(focus="repair", repair=repair)
+        return repair
+
+    def test_replay_requires_unchanged_policy_and_prior_coverage(self):
+        repair = self.prepare_repair()
+        self.add("second", "P3", "deferred")
+        result = self.check()
+        self.assertEqual(result["review_round"], 2)
+        self.assertEqual(set(result["backlog"]), {"note", "second"})
+        for key, bad in (("paths", {}), ("ids", []), ("scope_changed", True), ("bounded", False),
+                         ("drift", True), ("anchor", "other"), ("callers", "")):
+            old = repair[key]
+            repair[key] = bad
+            self.check("blocked")
+            repair[key] = old
+        self.state["decisions"]["fix"]["reader"] = "generalist1"
+        self.check("blocked")
+        self.state["decisions"]["fix"]["reader"] = "generalist2"
+        self.state["decisions"]["fix"]["action"] = "rejected"
+        self.state["decisions"]["fix"]["counterevidence"] = "src.py:1 confirms new value"
+        self.check("blocked")
+        self.state["decisions"]["fix"]["action"] = "resolved"
+        self.policy["source"] = "replacement policy"
+        self.check("blocked")
+        self.policy["source"] = "bounded fixture"
+        event = self.state["history"].pop()
+        self.check("blocked")
+        del event["inspection"]
+        self.state["history"].append(event)
+        self.check("blocked")
+        del self.state["policy"]
+        self.check("blocked")
+
+    def test_cumulative_repair_scope_and_limits(self):
+        repair = self.prepare_repair()
+        self.add("next", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        (self.repo / "other.py").write_text("new")
+        self.refresh(3)
+        repair.update(ids=["fix", "next"], paths={"other.py": "other.py:1 new value"})
+        self.report.update(focus="repair", repair=repair)
+        self.state["decisions"]["next"] = dict(action="resolved", reader="generalist3",
+                                                reason="other.py:1 confirmed fix",
+                                                assessed="P2", confidence="confirmed")
+        self.assertIn("cumulative", self.check("blocked"))
+        repair["paths"]["src.py"] = "src.py:1 previous change"
+        self.check()
+        repair["scope_changed"] = True
+        self.check("blocked")
+        self.team("standard", ["generalist"])
+        self.add("again", "P2", "accepted")
+        self.assertEqual(self.check("pause")["review_round"], 3)
+
+    def test_receipt_gate_and_initial_focus(self):
+        self.report["focus"] = "repair"
+        self.check("blocked")
+        self.report["focus"] = "full"
+        self.evidence["gate_exits"] = [1]
+        self.check("blocked")
+        self.evidence["gate_exits"] = [0]
+        self.receipt["snapshot"] = "old"
+        self.check("blocked")
+
+    def test_full_recheck_honors_higher_repeat_floor(self):
+        self.policy["repeat"] = "thorough"
+        self.prepare_repair()
+        self.team("standard", ["generalist"])
+        self.assertIn("depth", self.check("blocked"))
+        self.team("thorough", SPECIALISTS)
+        self.state["decisions"]["fix"]["reader"] = "correctness2"
+        self.check()
+
+    def test_follow_up_only_specialty(self):
+        self.policy.update(repeat="elevated", repeat_experts=["platform"])
+        self.prepare_repair()
+        self.team("elevated", ["generalist", "other"], ["other"])
+        self.assertIn("expert", self.check("blocked"))
+        self.team("elevated", ["generalist", "platform"], ["platform"])
+        self.check()
+
+    def test_selected_advisory_needs_specific_retry_then_confirmation(self):
+        intake = dict(kind="intake", cycle="archived", snapshot="before", source="owner approval",
+                      feedback={}, selections={})
+        self.state["history"] = [intake]
+        for key, level in (("low", "P3"), ("style", "P4")):
+            intake["feedback"][key] = dict(severity=level, evidence="reproduced", source="owner")
+            intake["selections"][key] = "selected " + key
+            self.add(key, level, "accepted")
+        self.assertEqual(set(self.check("pause")["escalations"]), {"low", "style"})
+        for key in ("low", "style"):
+            retry = dict(finding=key, round=1, source="retry " + key)
+            self.state["history"].append(dict(kind="retry-grant", **retry))
+            self.state["decisions"][key]["retry"] = retry
+        self.state["decisions"]["style"]["retry"] = self.state["decisions"]["low"]["retry"]
+        self.assertEqual(self.check("pause")["escalations"], ["style"])
+        self.state["decisions"]["style"]["retry"] = retry
+        del intake["selections"]["style"]
+        self.check("blocked")
+        intake["selections"]["style"] = "selected style"
+        self.add("unsolicited", "P3", "accepted")
+        self.check("blocked")
+        del self.state["decisions"]["unsolicited"]
+        self.report["readers"][0]["findings"].pop()
+        event = self.check("repair")["event"]
+        self.assertEqual(event["accepted"], {"low": "P3", "style": "P4"})
+        self.state["history"].append(event)
+        self.source.write_text("after retry")
+        self.refresh(2)
+        for key, level in event["accepted"].items():
+            self.state["decisions"][key] = dict(action="resolved", reader="generalist2",
+                reason="src.py:1 confirmed selected repair", assessed=level, confidence="confirmed")
+        self.assertEqual(set(self.check()["confirmations"]), {"low", "style"})
+
+    def test_selected_advisories_return_after_confirmation(self):
+        levels = {"low": "P3", "style": "P4"}
+        self.state["history"] = [dict(kind="intake", cycle="archived", snapshot="before",
+            source="owner authorized follow-up", selections={k: "selected " + k for k in levels},
+            feedback={k: dict(severity=v, evidence="prior inconvenience", source="owner")
+                      for k, v in levels.items()})]
+
+        def confirm_both(reader):
+            for key, level in levels.items():
+                self.state["decisions"][key] = dict(action="resolved", assessed=level,
+                    confidence="confirmed", reader=reader, reason="src.py:1 confirmed correction")
+
+        confirm_both("generalist1")
+        self.add("other", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("other repair regressed both selected items")
+        self.refresh(2)
+        self.state["decisions"]["other"] = dict(action="resolved", assessed="P2",
+            confidence="confirmed", reader="generalist2", reason="src.py:1 other issue repaired")
+        returning = [self.add(key, level, "deferred") for key, level in levels.items()]
+        self.assertIn("Cannot defer a recurring selection", self.check("blocked"))
+        for row in returning:
+            row.update(action="escalated")
+        self.assertEqual(set(self.check("pause")["escalations"]), set(levels))
+        for row in returning:
+            row.update(action="rejected", counterevidence="src.py:1 both outputs match the request")
+        self.assertEqual(self.check()["backlog"], {})
+        for row in returning:
+            del row["counterevidence"]
+            row.update(action="accepted")
+        self.assertEqual(set(self.check("pause")["escalations"]), set(levels))
+        for key in levels:
+            grant = dict(finding=key, round=2, source="specific fresh grant " + key)
+            self.state["history"].append(dict(kind="retry-grant", **grant))
+            self.state["decisions"][key]["retry"] = grant
+        self.state["decisions"]["low"]["in_scope"] = False
+        self.assertEqual(self.check("pause")["escalations"], ["low"])
+        self.state["decisions"]["low"]["in_scope"] = True
+        result = self.check("repair")
+        self.assertEqual(result["confirmations"], {})
+        self.assertEqual(result["event"]["accepted"], levels)
+        self.state["history"].append(result["event"])
+        self.source.write_text("authorized corrections")
+        self.refresh(3)
+        confirm_both("generalist3")
+        delivery = self.check()
+        self.assertEqual(delivery["review_round"], 3)
+        self.assertEqual(set(delivery["confirmations"]), set(levels))
+        for proof in delivery["confirmations"].values():
+            self.assertEqual(proof["decision"]["reader"], "generalist3")
+
+    def test_deleted_anchor_path_cannot_disappear_from_replay(self):
+        old = self.repo / "old"
+        old.write_text("prior")
+        self.refresh(1)
+        self.add("fix", "P1", "accepted")
+        event = self.check("repair")["event"]
+        self.state["history"].append(event)
+        old.unlink()
+        self.source.write_text("b")
+        self.refresh(2)
+        self.state["decisions"]["fix"] = dict(action="resolved", reason="src.py:1 confirms new value",
+                                              reader="generalist2", assessed="P1", confidence="confirmed")
+        repair = dict.fromkeys(("unchanged", "callers", "behavior", "tests", "regressions"),
+                               "src.py:1 checked affected path")
+        repair.update(ids=["fix"], bounded=True, drift=False, scope_changed=False,
+                      paths={"src.py": "src.py:1 changed value"}, anchor=event["snapshot"])
+        self.report.update(focus="repair", repair=repair)
+        self.assertIn("cumulative", self.check("blocked"))
+        original = event["inspection"]["inventory"]["paths"].pop("old")
+        self.assertIn("inventory", self.check("blocked"))
+        event["inspection"]["inventory"]["paths"]["old"] = original
+        repair["paths"]["old"] = "old:1 removed prior path"
+        self.check()
+
+    def prepare_linked_repair(self):
+        intake = dict(kind="intake", cycle="earlier", snapshot="before", source="owner selection",
+                      selections={"F2": "owner"},
+                      feedback={"F2": dict(severity="P3", evidence="old issue", source="archived")})
+        self.state["history"] = [intake]
+        self.state["decisions"]["F2"] = dict(action="resolved", reason="src.py:1 confirmed correction",
+                                             reader="generalist1", assessed="P3", confidence="confirmed")
+        self.add("F3", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("repaired")
+        self.refresh(2)
+        self.state["decisions"]["F3"] = dict(action="resolved", reason="src.py:1 confirmed later fix",
+                                             reader="generalist2", assessed="P2", confidence="confirmed")
+
+    def close_linked(self, delivery, expected=0):
+        earlier = self.out / "original.json"
+        earlier.write_text(json.dumps(dict(spec="repo", cycle="earlier", action="deliver",
+            backlog={"F2": dict(level="P3", round=1, location="src.py:1", impact="retry",
+                                reason="safe retry", revisit="change")})))
+        request = self.out / "requests.json"
+        row = dict(spec="repo", id="F2", source="owner", reason="selected")
+        request.write_text(json.dumps([dict(row, action="select"),
+                                      dict(row, action="close", confirmation=delivery)]))
+        result = self.run_cli("backlog.py", earlier, "--follow", request,
+                              "--spec", "repo", expected=expected)
+        if not expected:
+            self.assertEqual(result["F2"]["status"], "closed")
+
+    def test_linked_confirmation_survives_an_unrelated_repair(self):
+        self.prepare_linked_repair()
+        delivery = self.check()
+        self.assertNotIn("F2", delivery["event"]["decisions"])
+        self.close_linked(delivery)
+
+    def test_linked_confirmation_survives_disproved_recurrence(self):
+        self.prepare_linked_repair()
+        original = self.check()["confirmations"]["F2"]
+        row = self.add("F2", "P3", "rejected")
+        self.check("blocked")
+        row["counterevidence"] = "src.py:1 corrected output still present"
+        delivery = self.check()
+        self.close_linked(delivery)
+        self.assertEqual(delivery["confirmations"]["F2"], original)
+
+        # The rejection cannot serve as a new confirmation or waive its evidence.
+        final = delivery["event"]["decisions"]["F2"]
+        for field, value in (("confidence", "uncertain"), ("counterevidence", "unsupported"),
+                             ("action", "accepted")):
+            old = final[field]
+            final[field] = value
+            self.close_linked(delivery, expected=1)
+            final[field] = old
+        delivery["event"]["readers"] = original["readers"]
+        self.close_linked(delivery, expected=1)
+        delivery["event"]["readers"] = ["generalist2"]
+        del delivery["confirmations"]["F2"]
+        self.close_linked(delivery, expected=1)
+
+        # A later accepted recurrence must invalidate the original confirmation.
+        self.add("F4", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("another repair reintroduced F2")
+        self.refresh(3)
+        self.state["decisions"]["F4"] = dict(action="resolved", reader="generalist3",
+            reason="src.py:1 confirmed correction", assessed="P2", confidence="confirmed")
+        self.add("F2", "P3", "accepted")
+        self.assertNotIn("F2", self.check("pause")["confirmations"])
+
+    def test_linked_confirmation_after_superseded_recurrence(self):
+        self.prepare_linked_repair()
+        original = self.check()["confirmations"]["F2"]
+        self.add("F2", "P3", "escalated")
+        paused = self.check("pause")["event"]
+        paused.update(kind="superseded", phase="paused", source="unrelated checkout drift",
+                      authorization="owner requests fresh assessment after drift")
+        untriaged = {k: v for k, v in paused.items()
+                     if k not in ("decisions", "accepted", "authorization", "outcome")}
+        untriaged.update(phase="triage", escalations=[])
+        self.state["history"].append(untriaged)
+        (self.repo / "drift.txt").write_text("unrelated change")
+        self.refresh(3)
+        self.state["decisions"]["F3"] = dict(action="resolved", reader="generalist3",
+            reason="src.py:1 confirmed later fix", assessed="P2", confidence="confirmed")
+        self.check("blocked")  # A fresh decision on the carried report is required.
+        row = self.add("F2", "P3", "rejected")
+        row["counterevidence"] = "src.py:1 correct output on both snapshots"
+        delivery = self.check()
+        self.close_linked(delivery)
+        self.assertEqual(delivery["confirmations"]["F2"], original)
+
+        # The superseded report still needs a disposition even if the fresh
+        # team did not repeat the claim. A paused event never authorizes edits.
+        self.state["history"][-1] = paused
+        self.report["readers"][0]["findings"].clear()
+        self.close_linked(self.check())
+        row.update(action="accepted")
+        del row["counterevidence"]
+        retry = dict(finding="F2", round=3, source="owner retries actual regression")
+        self.state["history"].extend([dict(kind="retry-grant", **retry),
+                                      dict(kind="extension", count=1, source="one more fixture team")])
+        row["retry"] = retry
+        repair = self.check("repair")
+        self.assertNotIn("F2", repair["confirmations"])
+        self.state["history"].append(repair["event"])
+        self.source.write_text("corrected again")
+        self.refresh(4)
+        self.state["decisions"]["F2"] = dict(action="resolved", reader="generalist4",
+            reason="src.py:1 confirmed new fix", assessed="P3", confidence="confirmed")
+        delivery = self.check()
+        self.assertEqual(delivery["confirmations"]["F2"]["decision"]["reader"], "generalist4")
+        self.close_linked(delivery)
+
+
+class BacklogTest(unittest.TestCase):
+    def test_exact_render_conflict_and_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            spec = root / "spec.md"
+            spec.write_text("original")
+            path = root / "review-backlog.md"
+            decision = root / "decision.json"
+            row = dict(level="P2", round=1, location="src:1", impact="<tag>|\nnext",
+                       reason="safe retry", revisit="caller change")
+            decision.write_text(json.dumps(dict(action="deliver", spec="", backlog={"F1": row})))
+
+            def run(*args, success=True):
+                proc = subprocess.run([sys.executable, SCRIPTS / "backlog.py", decision, *args],
+                                      cwd=root, capture_output=True)
+                self.assertEqual(proc.returncode == 0, success, proc.stderr)
+                if not success:
+                    self.assertIn(b"Preserve the private record", proc.stderr)
+                return proc.stdout
+
+            data = run()
+            self.assertEqual(data, run())
+            self.assertEqual(data.count(b"| F1 |"), 1)
+            self.assertNotIn(b"<tag>", data)
+            self.assertNotIn(b"|\nnext", data)
+            baseline = root.parent / (root.name + ".json")
+            self.addCleanup(baseline.unlink, missing_ok=True)
+            baseline.write_bytes(run("--available", spec.name))
+            check = ("--check", spec.name, "--baseline", baseline)
+            path.write_bytes(data)
+            run(*check)
+            # Windows can expand a short name in cwd when resolving the destination.
+            # Exercise two spellings of the same root even without 8.3 support.
+            alias = root / ".." / root.name
+            with chdir(root), patch.object(Path, "cwd", return_value=alias):
+                compare_backlog(Path(spec.name), data, False, baseline)
+            run("--available", spec.name, success=False)
+            spec.write_text("unrelated")
+            run(*check, success=False)
+            spec.write_text("original")
+            path.write_bytes(data + b"unexpected")
+            run(*check, success=False)
+            self.assertEqual(path.read_bytes(), data + b"unexpected")
+            path.write_bytes(data)
+            # Simulate failed final gate. Only exact, owned metadata may be removed.
+            run(*check)
+            path.unlink()
+            self.assertEqual(json.loads(run("--available", spec.name)), json.loads(baseline.read_bytes()))
+            self.assertFalse(path.exists())
+            self.assertEqual(spec.read_text(), "original")
+            if os.name != "nt":
+                path.symlink_to(spec)
+                run("--available", spec.name, success=False)
+                run(*check, success=False)
+                self.assertEqual(spec.read_text(), "original")
+
+    def test_follow_up_does_not_grant_edits_or_change_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            data = dict(action="deliver", spec="001-demo", cycle="original",
+                        backlog={key: dict(level=level, round=1, location="src:1",
+                                           impact="retry", reason="safe", revisit="change")
+                                 for key, level in zip("abcd", ("P2", "P3", "P4", "P3"))})
+            path = folder / "decision.json"
+            path.write_text(json.dumps(data))
+            requests = folder / "requests.json"
+            steps = []
+
+            def replay(success=True):
+                requests.write_text(json.dumps(steps))
+                result = subprocess.run([sys.executable, SCRIPTS / "backlog.py", path, "--follow",
+                                         requests, "--spec", "001-demo"], capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                self.assertEqual(json.loads(path.read_text()), data)
+                if success:
+                    return {k: row["status"] for k, row in json.loads(result.stdout).items()}
+
+            def step(key, action, **fields):
+                steps.append(dict(id=key, action=action, spec="001-demo",
+                                  source="owner request", reason="reviewed", **fields))
+
+            step("d", "dismiss")
+            step("c", "promote")
+            step("P3", "select", group=True)
+            self.assertEqual(replay(), dict(a="deferred", b="selected", c="reopened", d="dismissed"))
+            self.assertEqual(replay(), replay())
+            step("d", "reopen")
+            self.assertEqual(replay()["d"], "reopened")
+            step("b", "close")
+            replay(False)
+            delivered = dict(action="deliver", spec="001-demo", cycle="later",
+                             intake=dict(cycle="original", feedback={"b": {}},
+                                         selections={"b": "owner request"}), event=dict(snapshot="corrected",
+                outcome="deliver", decisions={"b": dict(action="resolved", reason="src:1 fix observed",
+                                                        reader="fresh")}, readers=["fresh"]))
+            delivered["confirmations"] = {"b": dict(snapshot="corrected", readers=["fresh"],
+                decision=delivered["event"]["decisions"]["b"])}
+            steps[-1]["confirmation"] = delivered
+            self.assertEqual(replay()["b"], "closed")
+            delivered["event"]["readers"] = ["different"]
+            replay(False)
+            delivered["event"]["readers"] = ["fresh"]
+            delivered["confirmations"]["b"]["readers"] = ["different"]
+            replay(False)
+            delivered["confirmations"]["b"]["readers"] = ["fresh"]
+            steps[-1]["spec"] = "002-demo"
+            replay(False)
+            steps[-1]["spec"] = "001-demo"
+            step("b", "reopen")
+            step("b", "select")
+            step("b", "close", confirmation=delivered)
+            replay(False)
+            steps[-2]["source"] = "fresh selection"
+            replay(False)
+            fresh = json.loads(json.dumps(delivered))
+            fresh["intake"]["selections"]["b"] = "fresh selection"
+            steps[-1]["confirmation"] = fresh
+            replay(False)
+            fresh["cycle"] = "new delivery"
+            fresh["event"]["readers"] = fresh["confirmations"]["b"]["readers"] = ["reader2"]
+            fresh["event"]["decisions"]["b"]["reader"] = "reader2"
+            fresh["confirmations"]["b"]["decision"]["reader"] = "reader2"
+            self.assertEqual(replay()["b"], "closed")

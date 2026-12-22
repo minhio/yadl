@@ -10,6 +10,9 @@ from review_snapshot import confirm, load
 
 PASSES = "intent correctness adversarial integration reliability security assertions architecture rollout challenge".split()
 SPECIALISTS = ["correctness", "reliability", "architecture"]
+MODES = ("standard", "elevated", "thorough", "deep")
+LEVELS = ("P0", "P1", "P2", "P3", "P4")
+POLICY = "risk-v1"
 AREAS = "interfaces callers assertions transitions failures".split()
 
 
@@ -35,15 +38,23 @@ def cited(observation):
             "Expected path:line citation and observation")
 
 
-def consolidate(target, report):
-    mode = report["mode"]
-    require(mode in ("standard", "thorough", "deep"), "Invalid mode")
-    roles = ["generalist"] if mode == "standard" else SPECIALISTS.copy()
-    extras = report.get("extra", [])
+def team(mode, extras):
+    require(mode in MODES, "Invalid mode")
+    roles = ["generalist"] if mode in ("standard", "elevated") else SPECIALISTS.copy()
     require(isinstance(extras, list) and all(map(text, extras))
-            and bool(extras) == (mode == "deep"), "Specify extra roles only for Deep")
+            and bool(extras) == (mode in ("elevated", "deep"))
+            and (mode != "elevated" or len(extras) == 1),
+            "Elevated needs one extra role and Deep needs at least one")
+    require(all(role.casefold() != "generalist" for role in extras), "Expected a specialist")
     roles.extend(extras)
-    require(len(set(roles)) == len(roles), "Repeated role")
+    require(len(set(role.casefold() for role in roles)) == len(roles), "Repeated role")
+    return roles
+
+
+def consolidate(target, report):
+    require(report.get("policy") == POLICY, "Missing or unknown review policy")
+    mode = report["mode"]
+    roles = team(mode, report.get("extra", []))
     require(len(report["readers"]) == len(roles), "Incomplete reader set")
     details(report, ["focus"])
     readers, files, passes, areas = set(), set(), set(), set()
@@ -74,7 +85,10 @@ def consolidate(target, report):
             details(item, ["id", "location", "trigger", "impact", "evidence", "fix"])
             require(re.fullmatch(r"[^\n]+:[1-9][0-9]*", item["location"]), "Invalid location")
             cited(item["evidence"])
-            require(item["severity"] in ("P0", "P1", "P2", "P3"), "Invalid severity")
+            require(item["severity"] in LEVELS, "Invalid severity")
+            require(item.get("confidence") in ("confirmed", "likely", "uncertain"),
+                    "Invalid or missing confidence")
+            details(item, ["exposure", "challenge"])
             key = item["id"]
             # IDs are assigned by the coordinator after comparing root causes.
             pair = (item["location"], item["trigger"])
@@ -95,7 +109,7 @@ def consolidate(target, report):
             group.append({**item, "reader": identity})
     require(files == set(target["files"]), "Incomplete file coverage")
     require(passes == set(PASSES) and areas == set(AREAS), "Incomplete coverage")
-    return {"target": target, "mode": mode, "focus": report["focus"],
+    return {"target": target, "mode": mode, "focus": report["focus"], "policy": POLICY,
             "readers": sorted(readers), "findings": findings}
 
 

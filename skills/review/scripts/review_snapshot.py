@@ -124,7 +124,7 @@ def raw_index_changes(repo=None, *, check_submodule=None):
             yield os.fsdecode(name)
 
 
-def working_snapshot(repo=None):
+def working_snapshot(repo=None, *, inventory=None):
     """Identify a local Git checkout without staging files or writing Git objects."""
     def read(*args):
         return git(*args, repo=repo)
@@ -152,6 +152,9 @@ def working_snapshot(repo=None):
                  "--no-textconv", "--no-renames", "--ignore-submodules=none", "--raw", "--no-abbrev", "-z", "--")
     if staged:
         digest.update(b"staged\0" + hashlib.sha256(staged).digest())
+    if inventory is not None:
+        # A focused recheck needs a comparable index and per-path worktree evidence.
+        inventory.update(layers=digest.hexdigest(), paths={})
     names = read("ls-files", "-z", "--cached", "--others", "--exclude-standard")
     ignore_case = folds_case(repo)
     root = Path(repo or ".")
@@ -168,28 +171,33 @@ def working_snapshot(repo=None):
             mode = path.lstat().st_mode
         except (FileNotFoundError, NotADirectoryError):
             digest.update(b"deleted\0")
+            if inventory is not None:
+                inventory["paths"][os.fsdecode(name)] = "deleted"
             continue
         if stat.S_ISDIR(mode):
             if name not in indexed or os.path.lexists(path / ".git"):
                 raise ValueError(f"Opaque directory requires an external inventory — {path}")
             # Ordinary replacement of an indexed file. Git lists descendants separately.
-            digest.update(b"directory\0")
+            entry = b"directory\0"
         elif stat.S_ISLNK(mode):
-            digest.update(b"link\0" + os.fsencode(os.readlink(path)) + b"\0")
+            entry = b"link\0" + os.fsencode(os.readlink(path)) + b"\0"
         elif stat.S_ISREG(mode):
-            digest.update(b"x" if mode & 0o111 else b"-")
+            entry = b"x" if mode & 0o111 else b"-"
             # Preserve the encoding for ordinary Git modes while distinguishing
             # e.g. loss of owner execute when the group can still execute.
             permissions = stat.S_IMODE(mode)
             if permissions not in (0o644, 0o755):
-                digest.update(f"mode={permissions:o}\0".encode("ascii"))
+                entry += f"mode={permissions:o}\0".encode("ascii")
             content = hashlib.sha256()
             with path.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     content.update(chunk)
-            digest.update(content.digest())
+            entry += content.digest()
         else:
             raise ValueError(f"Use an explicit snapshot covering submodules or special files — {path}")
+        digest.update(entry)
+        if inventory is not None:
+            inventory["paths"][os.fsdecode(name)] = hashlib.sha256(entry).hexdigest()
     return "worktree-" + digest.hexdigest()
 
 
@@ -240,6 +248,11 @@ def staged_paths(repo=None):
             | changed("--cached", "--ita-invisible-in-index", repo=repo))
 
 
+def inventory_digest(inventory):
+    """Pin path-level evidence alongside the existing worktree identity."""
+    return hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def capture(against=None, commits=None, *, from_empty=False):
     if type(from_empty) is not bool or (from_empty and (against is not None or commits is not None)):
         raise ValueError("Expected one comparison base")
@@ -251,7 +264,8 @@ def capture(against=None, commits=None, *, from_empty=False):
         files = changed(base, head)
         return dict(kind="range", refs=commits, base=base, head=head,
                     snapshot=head, files=sorted(files))
-    snapshot = working_snapshot()
+    inventory = {}
+    snapshot = working_snapshot(inventory=inventory)
     if git("ls-files", "-u"):
         raise ValueError("Unresolved index entries")
     if any(row.startswith(b"S ") or row[:1].islower()
@@ -279,6 +293,7 @@ def capture(against=None, commits=None, *, from_empty=False):
     if snapshot != working_snapshot():
         raise ValueError("Checkout changed during inventory")
     target = dict(kind="local", against=against, tip=tip, base=base, head=head,
+                  inventory_sha256=inventory_digest(inventory),
                   snapshot=snapshot, files=sorted(files))
     if from_empty:
         target["from_empty"] = True

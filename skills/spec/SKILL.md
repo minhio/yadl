@@ -26,6 +26,8 @@ Give numbered choices with a recommended default and trade-off, at most five per
 
 ## 3. Write and hand off
 
+Identify supported users and triggers, trust assumptions, expected failure behavior, compatibility and accepted limits where relevant. Record a minimum comprehensive depth on a separate line, e.g. `Review minimum: thorough`, and explain the highest applicable risk. Use standard for prose and bounded internals, elevated for a contained integration or platform concern, thorough for shared contracts, permissions, integrity or recovery across components, deep for irreversible or safety-critical operations. Name relevant specialties for elevated and deep. Use `Review follow-up: standard` unless a higher floor is required. Actual risk can always raise either floor. Keep both lines in compact plans too.
+
 Choose the next unused numeric ID across active and archived specs. Write two files in `specs/<NNN-slug>/`. Use the [narrative template](./references/spec.template.md) for `spec.md` and the [plan template](./references/plan.template.json) for `plan.json`. Preserve project-specific guidance in the narrative. Replace sample criteria and keep the revision, approvals, status and checks only in the plan.
 
 - **Compact** — Omit the full-only section. State outcome and exclusions, changed contracts with [ADD], [MODIFY] or [REMOVE], base, files, test seam, full gate and rollback. Use Bolt 1.
