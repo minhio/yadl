@@ -1,4 +1,5 @@
 """Exercise portable decision and lesson checks without a model or remote."""
+from contextlib import chdir
 import hashlib
 import json
 import os
@@ -8,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills/ship/scripts"
 sys.path.insert(0, str(SCRIPTS))
 try:
+    from backlog import compare as compare_backlog
     from check_decision import decide
     from check_lesson import assess
     from check_review import AREAS, PASSES, SPECIALISTS
@@ -1263,6 +1266,11 @@ class BacklogTest(unittest.TestCase):
             check = ("--check", spec.name, "--baseline", baseline)
             path.write_bytes(data)
             run(*check)
+            # Windows can expand a short name in cwd when resolving the destination.
+            # Exercise two spellings of the same root even without 8.3 support.
+            alias = root / ".." / root.name
+            with chdir(root), patch.object(Path, "cwd", return_value=alias):
+                compare_backlog(Path(spec.name), data, False, baseline)
             run("--available", spec.name, success=False)
             spec.write_text("unrelated")
             run(*check, success=False)

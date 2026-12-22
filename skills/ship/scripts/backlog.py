@@ -59,7 +59,8 @@ def render(rows):
 def compare(spec, expected, available, baseline):
     require(spec.name == "spec.md" and local_destination(Path.cwd(), spec) and spec.is_file(),
             "Unsafe spec path")
-    path = local_destination(Path.cwd(), spec.with_name("review-backlog.md"))
+    relative = spec.with_name("review-backlog.md")
+    path = local_destination(Path.cwd(), relative)
     require(path is not None, "Unsafe backlog path")
     inventory = {}
     working_snapshot(inventory=inventory)
@@ -68,7 +69,8 @@ def compare(spec, expected, available, baseline):
     else:
         require(path.is_file() and not path.stat().st_mode & 0o111 and path.read_bytes() == expected,
                 "Backlog differs from decision")
-        require(inventory["paths"].pop(path.relative_to(Path.cwd()).as_posix(), None),
+        # Git keys are project-relative even if resolving the root expands a short name.
+        require(inventory["paths"].pop(relative.as_posix(), None),
                 "Backlog missing from inventory")
     if available:
         print(json.dumps(inventory))
