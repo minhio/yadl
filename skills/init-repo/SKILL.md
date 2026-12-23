@@ -28,6 +28,10 @@ Normalize a lone lowercase `agents.md` through a unique temporary name when requ
 
 ## 3. Add only useful project guidance
 
+During setup follow the [knowledge guide](./references/knowledge.md). Discover the project index and reuse existing sources. Only explicit setup may seed useful pointers and a matching index. Skip empty scaffolding and preserve custom paths. Inspection and verifier-only refresh never change knowledge.
+
+Use the bundled [read-only index helper](./scripts/knowledge_index.py) from the project root. Pass `--root docs/facts` for a project that designates that directory. For authorized pointers, run `--render`, compare the complete preview against existing content and apply its exact UTF-8 bytes only after the safety and ownership checks. Run `--check` before reporting success. Prefer a short pointer without a body. Keep transient findings out of it.
+
 Locate existing project review lessons for on-demand use. Leave creation to authorized repairs. Preserve any designated knowledge path. The default is `.agents/review/lessons.md`. Do not preload lessons into agent instructions. Default to lean setup. Reuse existing documentation in place, link only files that exist and omit unused template fields. Honor explicit requests for fuller scaffolding.
 
 - Adapt [project instructions](./resources/AGENTS.template.md) with real commands, paths and glossary. Keep new root instructions under 80 lines. Agree major restructuring of existing rules before moving subsystem instructions closer to their code.

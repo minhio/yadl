@@ -31,9 +31,10 @@ def local_destination(root, relative):
     hosts = {".agents", ".claude", ".codex", ".cursor", ".github", ".opencode", ".pi", ".gemini"}
     instructions = {"agents", "rules", "instructions", "prompts", "commands", "profiles"}
     if (path.anchor or ".." in path.parts or path.suffix != ".md"
+            or any(":" in part or "\\" in part or part != part.rstrip(". ") for part in path.parts)
             or any(part in (".git", "skills", "agents") for part in parts)
             or any(a in hosts and b in instructions for a, b in zip(parts, parts[1:]))
-            or path.name.casefold() in ("agents.md", "agents.override.md", "claude.md",
+            or path.name.casefold() in ("agents.md", "agents.local.md", "agents.override.md", "claude.md",
                                         "claude.local.md", "gemini.md", "copilot-instructions.md",
                                         "yadl-verifier.md", "yadl-verifier.agent.md")
             or path.name.casefold().endswith((".instructions.md", ".agent.md"))):
@@ -41,7 +42,8 @@ def local_destination(root, relative):
     current = root.resolve()
     for part in path.parts:
         current /= part
-        if current.is_symlink() or (hasattr(current, "is_junction") and current.is_junction()):
+        if (current.is_symlink() or (hasattr(current, "is_junction") and current.is_junction())
+                or (current.exists() and getattr(current.lstat(), "st_file_attributes", 0) & 0x400)):
             return None
         if current.is_dir() and (current / ".git").exists(follow_symlinks=False):
             return None
@@ -58,6 +60,17 @@ def local_destination(root, relative):
     if ignored.returncode != 1:
         return None
     return current
+
+
+def deleted(root, relative):
+    """Distinguish a new destination from a tracked or staged deletion."""
+    name = "./" + Path(relative).as_posix()
+    for args in (("ls-files", "-z", "--cached"), ("diff", "--cached", "--no-ext-diff",
+                  "--no-textconv", "--no-renames", "--name-only", "-z")):
+        result = git_run(*args, "--", name, repo=root)
+        if result.returncode or result.stdout:
+            return True
+    return False
 
 
 def assess(case, root):
@@ -91,6 +104,8 @@ def assess(case, root):
         if path is None:
             return result
         contents = path.read_bytes() if path.exists() else None
+        if contents is None and deleted(root, path.relative_to(root.resolve())):
+            return result
         fingerprint = hashlib.sha256(contents).hexdigest() if contents is not None else "missing"
         if fingerprint != case.get("before"):
             return result

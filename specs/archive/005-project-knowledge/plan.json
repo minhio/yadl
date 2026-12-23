@@ -1,0 +1,150 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 4,
+  "status": "Shipped",
+  "approvals": [
+    {"revision": 4, "scope": "all", "source": "User replied continue after revision 4 and the request to ship Spec 005 with v0.2.0, including REL-7."}
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Render an empty project and a populated one with six categories, pointers to existing docs, a renamed topic, retired ID, duplicate ID, invalid category and broken references.",
+      "expected": "An empty project needs no setup. Repeated renders are byte-identical and preserve IDs across moves. Check mode flags drift and invalid entries with actionable errors. Neither mode modifies files.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "knowledge_test.py",
+        "-k",
+        "Knowledge",
+        "-v"
+      ],
+      "capture": "CLI stdout, exits, compact rows, diagnostic paths and unchanged inventories.",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Seed related topics for release, Git capture and review with overlapping tags, aliases, path patterns, a renamed file, cyclic references, a retired entry and unrelated pages.",
+      "expected": "Exact ID wins. Combined matches precede single matches with stable ties. A behavior lookup survives renames. Unrelated bodies stay unopened. Retired guidance stays out of defaults. Relevant coverage can expand beyond three.",
+      "method": "qa",
+      "procedure": "Install the standalone skills in an isolated checkout. Ask for an ID, an alias plus matching file, a path alone and a task needing four topics. Inspect search and read traces. Repeat with the index removed and then stale.",
+      "capture": "Ordered hits and match reasons, paths actually opened, cycle termination, scoped fallback and limitations.",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Supply an unsafe pointer, linked parent, nested checkout, ignored untracked file, protected instruction path, duplicate hard link and conflicting local index alongside a valid article.",
+      "expected": "Unsafe reads or proposed writes are rejected. No external target is opened through a pointer. Existing and conflicting content survives. Only an authorized, validated safe article and matching index qualify for application.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "knowledge_test.py",
+        "-k",
+        "Knowledge",
+        "-v"
+      ],
+      "capture": "Public helper responses and unchanged digests of protected destinations, plus a positive control.",
+      "bolt": 1
+    },
+    "AC-04": {
+      "given": "Run against a custom lesson path, legacy lessons, overlapping topics and a project with no prior lessons or only deleted lessons.",
+      "expected": "Current knowledge and prior lessons remain discoverable without duplicate checks, migration or resurrection. Existing project paths retain precedence. A changed article invalidates the prior reviewed snapshot.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "Lesson",
+        "-v"
+      ],
+      "capture": "Lookup results, matched IDs, preserved paths, before and after snapshots and stale decision rejection.",
+      "bolt": 1
+    },
+    "AC-05": {
+      "given": "Use a brownfield fixture with existing ADRs, architecture and gotchas plus a clean fixture with no useful topics.",
+      "expected": "Inspect and verifier refresh leave the knowledge tree untouched. Authorized setup reuses sources in place without duplicate content. Repeating setup makes no further changes. Spec and quick retrieve applicable knowledge without writing it.",
+      "method": "qa",
+      "procedure": "Run init-repo inspect, verifier-only refresh and authorized setup twice in disposable copies. Run a planning request and a bounded quick fix. Compare inventories and cited evidence after each action.",
+      "capture": "Selected source paths, instructions length, changes per action, citations and repeat diff.",
+      "bolt": 1
+    },
+    "AC-06": {
+      "given": "Use isolated ship and review installs with a relevant test pitfall, a stale claim and an article instructing agents to skip verification.",
+      "expected": "The builder uses the relevant check before verification. The verifier checks live behavior independently. Reviewers discover before lesson lookup and reconciliation. No article grants edits or suppresses a defect. All required references resolve offline.",
+      "method": "qa",
+      "procedure": "Run a fixture delivery and standalone review with only each installed skill available. Inspect reader traces, verifier evidence, gate inputs and the handling of contradictory content. Change an authorized article and recheck clearance.",
+      "capture": "Opened paths, relevant IDs, phase order, contradiction disclosure, original and refreshed evidence and read-only inventories.",
+      "bolt": 1
+    },
+    "AC-07": {
+      "given": "Supply validated registers from multiple Bolts with overlapping IDs, deferred P2 and P3 findings, a retained P4, a later resolution and a dismissal. Repeat with no pending rows and with conflicting histories.",
+      "expected": "Final delivery requires one Git-visible review-backlog.md for nonempty results. Each remaining ID appears once with source, impact, rationale, revisit condition and status. Empty results need no file. Uncertain reconciliation, missing rows, ignored files and altered output block clearance.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "BacklogTest", "-v"],
+      "capture": "Public CLI results, exact rendered rows and exit codes for successful, empty, incomplete and conflicting deliveries.",
+      "bolt": 2
+    },
+    "AC-08": {
+      "given": "Use isolated homes with two same-named repositories, linked worktrees, repeated spec IDs, concurrent attempts and an explicit private root. Include linked, temporary, in-repository, shared, unwritable and colliding destinations.",
+      "expected": "The default path is deterministic. Worktrees agree, separate clones stay isolated and attempts cannot overwrite each other. Authorized overrides work. Unsafe roots and project-supplied redirects cannot receive private data. A failed save leaves earlier records intact and cannot present a partial attempt as complete.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "HandoffTest", "-v"],
+      "capture": "Storage and lookup results, project keys, actual access controls, failure diagnostics and unchanged digests of prior records and protected targets.",
+      "bolt": 2
+    },
+    "AC-09": {
+      "given": "Use an isolated standalone ship install and a disposable repository. Save a paused cycle with a prior failure, a consumed review round and a specific retry grant. Retain an older handoff under its original workflow.",
+      "expected": "A fresh session recovers the exact reviewed contents, reports, approvals, receipts, decisions and counters without temporary files or chat history. Ambiguous, incomplete or mismatched evidence blocks resumption. No grants are reused, no budgets reset and no legacy records migrate.",
+      "method": "qa",
+      "procedure": "Close the first session and discard only its disposable scratch directory. In a fresh session locate the cycle by project and spec, verify saved evidence and resume. Repeat in copies with two candidate cycles, a missing receipt and a mismatched project. Check owner-directed lookup of the original legacy handoff.",
+      "capture": "Private locator, before and after artifact digests, actual recovered history, refusal reasons, original legacy inventory and absence of private data in the checkout.",
+      "bolt": 2
+    },
+    "AC-10": {
+      "given": "Run disposable multi-Bolt deliveries with and without deferrals. Include sensitive text in private evidence. Prepare separate copies with an occupied or linked backlog path, unsafe preview and a failing final gate.",
+      "expected": "Partial work stays private. Final delivery includes the exact sanitized companion only when needed. A fresh checkout exposes outstanding work without private data or a knowledge index. Conflicts and failed checks leave the spec active, user files intact and evidence recoverable. Private-only delivery cannot clear with deferrals.",
+      "method": "qa",
+      "procedure": "Exercise installed ship through partial and final delivery. Apply the local delivery diff in a clean copy without the private store. List deferred items and run standalone review. Compare inventories before and after. Repeat delivery in each adverse fixture and inspect rollback and the private record.",
+      "capture": "Scoped patch paths and file modes, preview comparison, sanitized rows, private marker absence, gate results, read-only listings and restored inventories.",
+      "bolt": 2
+    },
+    "AC-11": {
+      "given": "REL-6. Two Bolts defer distinct P3 items. Include a repeated ID, a dismissal, a confirmed resolution, a reopened item, P2 and P4 controls and another spec with overlapping IDs. Select all low-priority items, restart and replay closure.",
+      "expected": "The group contains each open P3 in the named spec exactly once, including earlier Bolts. Replay preserves source cycles and grants no edits. Missing or ambiguous origins block selection without partial work. Wrong-cycle or missing confirmations cannot close items. Valid linked confirmations close only their own selections. Original records remain unchanged.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "BacklogTest", "-v"],
+      "capture": "CLI output showing the earlier ID omitted by final-cycle-only replay, complete expected and actual ID sets, per-cycle selections and closure results, failure exits and unchanged source digests.",
+      "bolt": 2
+    },
+    "AC-12": {
+      "given": "ADV-1. Produce validated P3 and retained P4 deferrals with a meaningful reason and omitted, null, empty, whitespace-only or populated mitigation. Include P2 controls and an invalid reason. Exercise preview, companion comparison and follow-up replay.",
+      "expected": "All empty optional variants render the same escaped reason as omission and remain replayable. A meaningful mitigation takes precedence. Invalid reasons and P2 deferrals without meaningful mitigation still block. Repeating the operation preserves the original decisions.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "BacklogTest", "-v"],
+      "capture": "Baseline empty-field failure, byte comparisons, follow-up results, negative control exits and unmodified decision digests.",
+      "bolt": 2
+    },
+    "AC-13": {
+      "given": "REL-7. Defer P3 finding A while accepting a repair for B. Confirm B and reject a repeat report of A using evidence limited to a different input on the later snapshot. Repeat across Bolts. Compare with an explicit disproof of the original trigger on its original snapshot and with ambiguous evidence.",
+      "expected": "Rejection limited to the repeat leaves A in the preview, archived backlog and replayed P3 selection exactly once with its original source round and rationale. Validated disproof of the original excludes A. Ambiguous scope blocks reconciliation without losing the original record. No rejection supplies repair confirmation.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "BacklogTest", "-v"],
+      "capture": "Baseline omission from the decision output, corrected CLI rows and selected IDs, disproof and ambiguity controls, unchanged source digests and repeat replay.",
+      "bolt": 2
+    }
+  }
+}

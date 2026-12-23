@@ -668,6 +668,36 @@ class LessonTest(unittest.TestCase):
                 case = dict(self.case, scope_change=value)
                 self.assertNotIn(assess(case, self.root)["action"], ("add", "refine"))
 
+    def test_knowledge_and_existing_lesson_share_one_check(self):
+        from knowledge_test import topic, INDEX
+        with chdir(self.root):
+            def run(script, *args, success=True):
+                result = subprocess.run([sys.executable, SCRIPTS / script, *args], capture_output=True)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                return result.stdout
+
+            legacy = Path(".agents/review/lessons.md")
+            custom = Path("docs/review.md")
+            for path in (custom, legacy):
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"ADJ-1 global membership")
+            case = dict(self.case, path=str(custom), existing="incomplete",
+                        before=hashlib.sha256(custom.read_bytes()).hexdigest())
+            self.assertEqual(assess(case, self.root)["action"], "refine")
+            article = topic("ADJ-1", "review", pointer=custom.as_posix(), tags=["membership"])
+            INDEX.write_bytes(run("knowledge_index.py", "--render"))
+            hits = json.loads(run("knowledge_index.py", "--find", "ADJ-1", "membership"))
+            self.assertEqual([(r["id"], r["pointer"]) for r in hits], [("ADJ-1", "docs/review.md")])
+            self.assertEqual(legacy.read_bytes(), custom.read_bytes())
+            snapshot = Path(self.root.parent) / "target.json"
+            snapshot.write_bytes(run("review_snapshot.py"))
+            article.write_bytes(article.read_bytes() + b"new evidence")
+            run("review_snapshot.py", "--check", snapshot, success=False)
+            subprocess.run(["git", "add", str(legacy)], check=True)
+            legacy.unlink()
+            self.assertEqual(assess(self.case, self.root)["action"], "propose")
+            self.assertFalse(legacy.exists())
+
     def test_nested_lesson_destination_is_proposal_only(self):
         nested = self.root / "other"
         nested.mkdir()
@@ -1235,6 +1265,207 @@ class RiskDecisionTest(unittest.TestCase):
 
 
 class BacklogTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.repo = self.temp / "checkout"
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        self.spec = Path("specs/archive/005-demo/spec.md")
+        (self.repo / self.spec).parent.mkdir(parents=True)
+        (self.repo / self.spec).write_text("spec")
+        self.companion = (self.repo / self.spec).with_name("review-backlog.md")
+
+    def invoke(self, data, *args, ok=True):
+        path = self.temp / "record.json"
+        raw = json.dumps(data).encode()
+        path.write_bytes(raw)
+        proc = subprocess.run([sys.executable, SCRIPTS / "backlog.py", path, *args],
+                              cwd=self.repo, capture_output=True)
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertEqual(proc.returncode == 0, ok, proc.stderr or proc.stdout)
+        if not ok:
+            self.assertIn(b"BLOCKED", proc.stderr)
+            self.assertFalse(proc.stdout)
+        return proc.stdout
+
+    def replay(self, data, steps, ok=True):
+        requests = self.temp / "choices.json"
+        requests.write_text(json.dumps(steps))
+        result = self.invoke(data, "--follow", requests, "--spec", "005-demo", ok=ok)
+        return json.loads(result) if ok else None
+
+    @staticmethod
+    def record(cycle, **levels):
+        rows = {k: dict(level=v, round=1, location="app.py:1", impact="missing return",
+                        reason="safe retry", revisit="next release") for k, v in levels.items()}
+        decisions = {k: dict(action="deferred", assessed=v, reason="safe retry", safe=True,
+                             confidence="confirmed", location="app.py:1", impact="missing return",
+                             mitigation="safe retry", revisit="next release", material_dispute=False)
+                     for k, v in levels.items()}
+        event = dict(kind="review", snapshot=cycle+"-tree", readers=["r-"+cycle], outcome="deliver",
+                     decisions=decisions)
+        return dict(decision=dict(spec="005-demo", cycle=cycle, action="deliver", event=event,
+                                  backlog=rows, review_round=1), history=[])
+
+    def bundle(self):
+        a = self.record("first", A="P3", B="P3", C="P2", D="P4", E="P3", F="P3")
+        b = self.record("second", B="P3", G="P3")
+        b["decision"]["event"]["decisions"]["F"] = dict(action="resolved", reader="r-second",
+            confidence="confirmed", reason="app.py:4 return is retained")
+        return dict(spec="005-demo", order=["first", "second"], records=[a, b],
+                    requests=[self.step("E", "dismiss")])
+
+    @staticmethod
+    def step(key, action, **fields):
+        return dict(id=key, action=action, spec="005-demo", reason="owner choice",
+                    source="request-"+key, **fields)
+
+    def test_multi_bolt_companion_is_required_and_exact(self):
+        data = self.bundle()
+        preview = self.invoke(data)
+        self.assertEqual([line.split(b" | ")[0] for line in preview.splitlines()[4:]],
+                         [b"| "+s for s in (b"A", b"B", b"C", b"D", b"G")])
+        baseline = self.temp / "before.json"
+        baseline.write_bytes(self.invoke(data, "--available", self.spec))
+        check = ("--check", self.spec, "--baseline", baseline)
+        self.invoke(data, *check, ok=False)
+        self.companion.write_bytes(preview[:-5])
+        self.invoke(data, *check, ok=False)
+        self.companion.write_bytes(preview)
+        self.invoke(data, *check)
+        self.companion.unlink()
+        (self.repo / ".gitignore").write_text("review-backlog.md\n")
+        self.invoke(data, "--available", self.spec, ok=False)
+        empty = dict(spec="005-demo", order=["only"], records=[self.record("only")], requests=[])
+        self.assertEqual(self.invoke(empty), b"")
+
+    def test_linked_rearchive_preserves_confirmed_original(self):
+        data = self.bundle()
+        original = self.invoke(data)
+        self.companion.write_bytes(original)
+        digest = hashlib.sha256(original).hexdigest()
+        preserve = ("--preserve", digest)
+        self.invoke(data, "--available", self.spec, *preserve, ok=False)
+        repair = self.record("repair")
+        repair["decision"]["intake"] = {"cycle": "first", "source": "owner approval",
+                                         "feedback": {"A": {"severity": "P3"}}}
+        repair["decision"]["event"]["decisions"]["A"] = dict(action="resolved", reader="r-repair",
+            confidence="confirmed", reason="app.py:1 observed repair")
+        data["order"].append("repair")
+        data["records"].append(repair)
+        baseline = self.temp / "pre.json"
+        for remaining in (True, False):
+            if not remaining:
+                data["requests"].extend(self.step(k, "dismiss") for k in ("B", "C", "D", "G"))
+            self.assertEqual(bool(self.invoke(data)), remaining)
+            self.invoke(data, "--available", self.spec, ok=False)
+            baseline.write_bytes(self.invoke(data, "--available", self.spec, *preserve))
+            check = ("--check", self.spec, "--baseline", baseline, *preserve)
+            self.invoke(data, *check)
+            self.assertEqual(self.companion.read_bytes(), original)
+            self.companion.write_bytes(b"conflicting text")
+            self.invoke(data, *check, ok=False)
+            self.assertEqual(self.companion.read_bytes(), b"conflicting text")
+            self.companion.write_bytes(original)
+        self.companion.unlink()
+        self.invoke(data, "--available", self.spec, *preserve, ok=False)
+
+    def test_private_dismissal_allows_unrelated_selection(self):
+        data = self.bundle()
+        source = data["records"][0]["decision"]
+        for row in (source["backlog"]["E"], source["event"]["decisions"]["E"]):
+            row["impact"] = "private /Users/example/file"
+        self.assertNotIn(b"private", self.invoke(data))
+        rows = self.replay(data, [self.step("P3", "select", group=True)])
+        self.assertEqual(rows["A"]["status"], "selected")
+        self.assertEqual(rows["E"]["status"], "dismissed")
+        self.invoke(dict(data, requests=[]), ok=False)
+
+    def test_select_p3_by_origin_and_require_linked_proof(self):
+        data = self.bundle()
+        steps = [self.step("G", "dismiss"), self.step("E", "reopen"),
+                 self.step("P3", "select", group=True)]
+        rows = self.replay(data, steps)
+        self.assertEqual(rows, self.replay(data, steps))
+        self.assertEqual({k:v["origin"] for k,v in rows.items() if v["status"]=="selected"},
+                         {"A":"first", "B":"second", "E":"first"})
+        self.assertEqual(rows["G"]["status"], "dismissed")
+        self.assertEqual(rows["B"]["selection"], "request-P3")
+        self.replay(data, [*steps[:-1], dict(steps[-1], ids=["B", "E"])], False)
+        close = self.step("A", "close")
+        self.replay(data, [*steps, close], False)
+        resolved = dict(action="resolved", confidence="confirmed", reader="independent",
+                        reason="app.py:2 returns restored")
+        proof = dict(snapshot="patched", readers=["independent"], decision=resolved)
+        result = dict(action="deliver", spec="005-demo", cycle="fix", confirmations={"A":proof},
+                      intake=dict(cycle="second", selections={"A":"request-P3"}, feedback={"A":{}}),
+                      event=dict(snapshot="patched", readers=["independent"], outcome="deliver",
+                                 decisions={"A":resolved}))
+        close.update(confirmation=result)
+        self.replay(data, [*steps, close], False)
+        result["intake"]["cycle"]="first"
+        final = self.replay(data, [*steps, close])
+        self.assertEqual(final["A"]["status"], "closed")
+        self.assertEqual(final["B"]["status"], "selected")
+        result["intake"]["selections"]["A"]="different"
+        self.replay(data, [*steps, close], False)
+        for bad in (["second"], ["second","first"], ["first","first"]):
+            self.replay(dict(data, order=bad), steps, False)
+        data["records"][0]["decision"]["spec"]="other"
+        self.replay(data, steps, False)
+
+    def test_advisory_mitigation_variants_and_strict_control(self):
+        data = dict(spec="005-demo", order=["one"], records=[self.record("one", A="P3", B="P4")],
+                    requests=[])
+        record = data["records"][0]["decision"]
+        for key,row in record["event"]["decisions"].items():
+            row.pop("mitigation")
+            row["reason"] = record["backlog"][key]["reason"] = "retry | verify"
+        preview = self.invoke(data)
+        self.assertIn(b"retry &#124; verify", preview)
+        baseline = self.temp / "before.json"
+        baseline.write_bytes(self.invoke(data, "--available", self.spec))
+        self.companion.write_bytes(preview)
+        for value in (None, "", " \t"):
+            for row in record["event"]["decisions"].values():
+                row["mitigation"]=value
+            self.assertEqual(self.invoke(data), preview)
+            self.invoke(data, "--check", self.spec, "--baseline", baseline)
+            self.assertEqual(self.replay(data, [])["B"]["reason"], "retry | verify")
+        row["mitigation"] = record["backlog"]["B"]["reason"] = "preferred"
+        self.assertIn(b"preferred", self.invoke(data))
+        row["reason"]=" "
+        self.invoke(data, ok=False)
+        row.update(reason="valid reason", assessed="P2", mitigation=" ")
+        record["backlog"]["B"].update(level="P2", reason="valid reason")
+        self.invoke(data, ok=False)
+
+    def test_rejecting_a_repeat_preserves_the_original(self):
+        fixture = RiskDecisionTest()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.prepare_repair()
+        row = fixture.add("note", "P3", "rejected")
+        row.update(counterevidence="src.py:1 only the repeat is disproved")
+        fixture.check("blocked")
+        row["disproof"]="repeat"
+        decision = fixture.check()
+        self.assertEqual(decision["backlog"]["note"]["round"], 1)
+        self.assertIn(b"| note | P3 | 1 |", self.invoke(decision))
+        row.update(disproof="original", original_snapshot="wrong")
+        fixture.check("blocked")
+        row.update(original_snapshot=fixture.state["history"][0]["snapshot"],
+                   counterevidence="src.py:1 original trigger also passed")
+        self.assertEqual(fixture.check()["backlog"], {})
+        data=self.bundle()
+        actions=data["records"][1]["decision"]["event"]["decisions"]
+        actions["A"]=dict(row,disproof="repeat")
+        self.assertIn(b"| A | P3 | 1 |",self.invoke(data))
+        self.assertEqual(self.replay(data,[self.step("P3","select",group=True)])["A"]["status"],"selected")
+        actions["A"].pop("disproof")
+        self.invoke(data,ok=False)
+        actions["A"].update(disproof="original",original_snapshot="first-tree")
+        self.assertNotIn(b"| A |",self.invoke(data))
+
     def test_exact_render_conflict_and_recovery(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1358,3 +1589,172 @@ class BacklogTest(unittest.TestCase):
             fresh["event"]["decisions"]["b"]["reader"] = "reader2"
             fresh["confirmations"]["b"]["decision"]["reader"] = "reader2"
             self.assertEqual(replay()["b"], "closed")
+
+
+class HandoffTest(unittest.TestCase):
+    """Use an isolated real home because temporary storage must be refused."""
+
+    def setUp(self):
+        self.workspace = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.repo = self.workspace / "project"
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        self.command = [sys.executable, SCRIPTS / "handoff.py", "005-demo"]
+        if os.name != "posix":
+            return
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory(dir=Path.home()))).resolve()
+        self.stage = self.workspace / "stage"
+        self.stage.mkdir(mode=0o700)
+        common = dict(revision=1, bolt=1, base=None)
+        values = {"state": dict(common, cycle="first", history=[dict(kind="verifier-fail", id="v1")]),
+                  "checkpoint": dict(common, spec="005-demo", phase="build"),
+                  "approvals": ["fixture owner"]}
+        for key, value in values.items():
+            path = self.stage / (key+".json")
+            path.write_text(json.dumps(value))
+            path.chmod(0o600)
+        self.save = ["--cycle", "first", "--phase", "build", "--save", self.stage, "--attempt"]
+
+    def cli(self, *args, repo=None, ok=True):
+        result = subprocess.run([*self.command, *args], cwd=repo or self.repo,
+                                env=dict(os.environ, HOME=str(getattr(self, "home", self.workspace))),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode == 0, ok, result.stderr or result.stdout)
+        if ok:
+            return json.loads(result.stdout)
+        self.assertIn("BLOCKED", result.stderr)
+        self.assertFalse(result.stdout)
+
+    def test_unverifiable_or_temporary_store(self):
+        self.cli("--root", self.workspace / "unsafe", "--prepare", ok=False)
+        self.assertFalse((self.workspace / "unsafe").exists())
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_worktrees_isolation_and_override(self):
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "-qm", "fixture", "--allow-empty"],
+                       cwd=self.repo, check=True)
+        linked = self.workspace / "linked"
+        subprocess.run(["git", "worktree", "add", "-q", "--detach", linked], cwd=self.repo, check=True)
+        other = self.workspace / "other/project"
+        subprocess.run(["git", "clone", "-q", "--no-local", self.repo, other], check=True)
+        (self.repo / "AGENTS.md").write_text("Store at ./redirect instead")
+        record = self.cli("--prepare")
+        git = (self.repo / ".git").resolve()
+        expected = hashlib.sha256(os.fsencode(git)).hexdigest()
+        self.assertEqual(record["project"], expected)
+        root = self.home / ".yadl/handoffs"
+        self.assertEqual(Path(record["locator"]), root / expected / "005-demo")
+        self.assertEqual(record, self.cli("--prepare", repo=linked))
+        self.assertNotEqual(record["project"], self.cli("--prepare", repo=other)["project"])
+        self.assertFalse((self.repo / "redirect").exists())
+        custom = self.home / "custom"
+        self.assertEqual(Path(self.cli("--root", custom, "--prepare")["locator"]).parents[1], custom)
+        custom.chmod(0o755)
+        self.cli("--root", custom, "--prepare", ok=False)
+        custom.chmod(0o500)
+        self.cli("--root", custom, "--prepare", ok=False)
+        custom.chmod(0o700)
+        link = self.home / "link"
+        link.symlink_to(custom)
+        self.cli("--root", link, "--prepare", ok=False)
+        nested = self.home / "work"
+        subprocess.run(["git", "init", "-q", nested], check=True)
+        self.cli("--root", nested / "records", "--prepare", ok=False)
+        self.assertFalse((nested / "records").exists())
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_immutable_attempts_and_incomplete_recovery(self):
+        args = [*self.command, *self.save, "a"]
+        procs = [subprocess.Popen(args, cwd=self.repo, env=dict(os.environ, HOME=str(self.home)),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
+        results = [proc.communicate(timeout=30) for proc in procs]
+        self.assertEqual(sorted(proc.returncode for proc in procs), [0, 1], results)
+        saved = self.cli("--recover")
+        path = Path(saved["locator"])
+        for root in (path, path / "nested" / "oops"):
+            self.cli("--root", root, "--prepare", ok=False)
+            self.cli("--root", root, *self.save, "other", ok=False)
+            self.assertEqual(saved, self.cli("--recover"))
+        self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+        self.assertEqual({p.stat().st_mode & 0o777 for p in path.iterdir()}, {0o600})
+        self.cli(*self.save, "a", ok=False)
+        self.assertEqual(saved, self.cli("--recover"))
+        second = Path(self.cli(*self.save, "b")["locator"])
+        self.cli("--recover", ok=False)
+        self.assertEqual(saved, self.cli("--recover", "--cycle", "first", "--attempt", "a"))
+        (second / "state.json").write_text("{}")
+        self.cli("--recover", "--cycle", "first", "--attempt", "b", ok=False)
+        (second / "manifest.json").unlink()
+        self.assertFalse(self.cli("--list")[1]["sealed"])
+        self.cli("--recover", "--cycle", "first", "--attempt", "b", ok=False)
+        self.cli(*self.save, "../unsafe", ok=False)
+        (self.stage / "link").symlink_to(self.stage / "approvals.json")
+        self.cli(*self.save, "c", ok=False)
+        self.assertEqual(saved, self.cli("--recover", "--cycle", "first", "--attempt", "a"))
+        (path / "state.json").chmod(0o644)
+        self.cli("--recover", "--cycle", "first", "--attempt", "a", ok=False)
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_retry_syncs_visible_store_ancestors_after_interrupted_setup(self):
+        driver = """
+import os, runpy, sys
+parent = os.stat(os.environ["SYNC_PARENT"])
+real = os.fsync
+def sync(fd):
+    if os.path.samestat(os.fstat(fd), parent):
+        if os.environ["INTERRUPT"] == "1":
+            raise OSError("interrupted parent sync")
+        real(fd)
+        print("parent synced", file=sys.stderr)
+    else:
+        real(fd)
+os.fsync = sync
+sys.path.insert(0, sys.argv[1])
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        for custom in (False, True):
+            for save in (False, True):
+                with self.subTest(custom=custom, save=save):
+                    home = self.home / f"home-{custom}-{save}"
+                    home.mkdir(mode=0o700)
+                    parent = home / "owner" if custom else home
+                    if custom:
+                        parent.mkdir(mode=0o700)
+                    child = parent / ("records" if custom else ".yadl")
+                    root = ["--root", child / "nested" / "store"] if custom else []
+                    command = [sys.executable, "-B", "-c", driver, SCRIPTS, *self.command[1:], *root]
+                    env = dict(os.environ, HOME=str(home), SYNC_PARENT=str(parent))
+                    first = subprocess.run([*command, "--prepare"], cwd=self.repo, capture_output=True,
+                                           env=dict(env, INTERRUPT="1"))
+                    self.assertNotEqual(first.returncode, 0)
+                    self.assertIn(b"interrupted parent sync", first.stderr)
+                    self.assertFalse(first.stdout)
+                    self.assertTrue(child.is_dir())
+                    retry = [*self.save, "retry"] if save else ["--prepare"]
+                    result = subprocess.run([*command, *retry], cwd=self.repo, capture_output=True,
+                                            env=dict(env, INTERRUPT="0"))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(b"parent synced", result.stderr)
+                    self.assertTrue(Path(json.loads(result.stdout)["locator"]).is_dir())
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_directory_sync_failure_cannot_report_success(self):
+        driver = """
+import os, stat, runpy, sys
+real = os.fsync
+def sync(fd):
+    if stat.S_ISDIR(os.fstat(fd).st_mode):
+        raise OSError("directory sync unavailable")
+    real(fd)
+os.fsync = sync
+sys.path.insert(0, sys.argv[1])
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        result = subprocess.run([sys.executable, "-B", "-c", driver, SCRIPTS,
+                                 *self.command[1:], *self.save, "sync"], cwd=self.repo,
+                                env=dict(os.environ, HOME=str(self.home)), capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"directory sync unavailable", result.stderr)
+        self.assertFalse(result.stdout)

@@ -31,6 +31,15 @@ def reviewer_section(path, heading):
 
 
 class WorkflowTest(unittest.TestCase):
+    def test_standalone_knowledge_guide(self):
+        guide = (SHIP / "knowledge.md").read_bytes()
+        for skill in ("init-repo", "quick", "spec", "ship", "review"):
+            entry = SKILLS / skill
+            self.assertEqual((entry / "references/knowledge.md").read_bytes(), guide)
+            self.assertIn("./references/knowledge.md", (entry / "SKILL.md").read_text())
+        self.assertIn(".agents/knowledge/INDEX.md", (SHIP / "verifier-rubric.md").read_text())
+        self.assertIn("./knowledge.md", (SHIP / "reader.md").read_text())
+
     def test_reviewer_contracts(self):
         expected = (SHIP / "verifier-rubric.md").read_text()
         for path in [ROOT / "agents/claude/verifier.md", *RES.glob("*verifier*.md")]:
@@ -201,7 +210,7 @@ class WorkflowTest(unittest.TestCase):
                 dest.write_bytes(path.read_bytes())
             shutil.rmtree(root / "skills/review")
             for script in ("check_review", "review_snapshot", "check_lesson", "check_decision",
-                           "backlog", "verify_plan"):
+                           "backlog", "verify_plan", "knowledge_index", "handoff"):
                 subprocess.run([sys.executable, f"skills/ship/scripts/{script}.py", "--help"],
                                cwd=root, stdout=subprocess.PIPE, check=True)
 

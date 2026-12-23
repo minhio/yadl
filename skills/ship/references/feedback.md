@@ -51,6 +51,10 @@ Batch confirmed authorized repairs. Never defer a failed criterion or broken cor
 
 ## Record a cycle
 
+Use [private handoffs](./recovery-protocol.md#private-handoffs) throughout. Preserve original decisions and reports even when a later attempt changes the result. Give deferred P2 a concrete mitigation. For P3 or retained P4, missing, null or blank mitigation uses the validated reason.
+
+When rejecting a later report under a deferred ID, explicitly record `"disproof":"repeat"` if counterevidence covers only that report. Keep the original row. For disproof of the original, verify the original trigger and reviewed contents, cite evidence for both and record `"disproof":"original"` and `original_snapshot` with the exact prior deferral snapshot. Apply this across cycles too. Ambiguity blocks reconciliation. A rejection never supplies independent confirmation.
+
 Send each shipping reader the exact plan identity and requested scope without the verifier verdict. Require confirmation of this scope in each reader entry in review.json, for example `"scope":{"spec_sha256":"<digest from evidence>","revision":1,"bolt":null}`. Use a number for partial review. Confirm actual inspection of the requested scope. Standalone review remains usable without a spec.
 
 One complete team consumes one autonomous round. Start with three rounds per delivery, including the first. Stop immediately when clear. At the third unresolved review pause before further repairs. Three unsuccessful verifier rounds are a separate limit. Manual read-only reviews are unlimited, outside the budget and never authorize edits. A person can explicitly add a named number of automatic rounds. Record the actual source. Never infer a reset from a new session. If the counter is lost, recover the handoff or request a new allowance.
@@ -138,6 +142,8 @@ Keep the full `inspection` from each decision event, including policy, cycle, re
 For external snapshots, native checks or unavailable Python, verify equivalent fields manually and record limitations. Never bypass a failed validation. The helper cannot authenticate a session, human permission, scope, completeness of history or the truth of evidence. No clearance for stale reports, missing readers, pending repairs, unverifiable checks or unresolved material risks.
 
 ## Learn from later findings
+
+Reconcile indexed and legacy lessons by behavior and ID using [project knowledge](./knowledge.md). Preserve designated locations and deleted lessons. Check Git history and prior content before proposing edits. Include any authorized index update before fresh verification and review.
 
 Compare the same trigger against recoverable previous contents and the new snapshot, including human and production reports. Record the missed assumption and a check that distinguishes wrong from correct behavior. Follow the [lesson policy](./lessons.md).
 

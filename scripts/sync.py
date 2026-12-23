@@ -49,8 +49,15 @@ def generated_files():
                 digests.append(digest)
     yield history, encoded(known)
     ship = ROOT / "skills/ship"
+    knowledge = read(ship / "references/knowledge.md")
+    for skill in ("init-repo", "quick", "spec", "review"):
+        yield ROOT / "skills" / skill / "references/knowledge.md", knowledge
     # Ship embeds the same reader contract even when installed on its own.
     review = ROOT / "skills/review"
+    # Setup must reproduce ship's exact index even in a standalone install.
+    for source in (ship / "scripts/knowledge_index.py", ship / "scripts/check_lesson.py",
+                   review / "scripts/check_review.py", review / "scripts/review_snapshot.py"):
+        yield RES.parent / "scripts" / source.name, read(source)
     yield ship / "review.md", read(review / "SKILL.md")
     for asset in ("references/reader.md", "references/report.md", "references/lessons.md",
                   "scripts/review_snapshot.py", "scripts/check_review.py"):
