@@ -31,6 +31,45 @@ def reviewer_section(path, heading):
 
 
 class WorkflowTest(unittest.TestCase):
+    def test_quick_and_review_decisions_are_distinct(self):
+        diagram = (ROOT / "README.md").read_text(encoding="utf-8").split("```mermaid")[1].split("```")[0]
+        self.assertIn('Eligibility{"Meets every quick condition?"}', diagram)
+        self.assertIn("Eligibility -- Yes --> Quick", diagram)
+        self.assertIn("Eligibility -- No --> Stop", diagram)
+        self.assertIn("Review -- PASS --> Team", diagram)
+        self.assertRegex(diagram, r'Team\["[^"]*risk')
+        self.assertIn("Team --> Triage", diagram)
+        self.assertIn("Triage -- Repair within budget --> Repair", diagram)
+        self.assertIn("Triage -- Clear --> Complete", diagram)
+        self.assertNotIn("Three fresh", diagram)
+        ship = (SHIP.parent / "SKILL.md").read_text(encoding="utf-8").split("## 5. Review")[1]
+        for tier in ("Standard", "Elevated", "Thorough", "Deep"):
+            self.assertIn(tier, ship)
+
+    def test_shipping_preflight_distinguishes_installation_and_verification(self):
+        kickoff = (SHIP.parent / "SKILL.md").read_text(encoding="utf-8").split("## 2. Implement")[0]
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for text in (kickoff, readme):
+            for term in ("Python 3.12", "Git", "POSIX", "read-only search", "submodule",
+                         "backlog.py", "check_decision.py", "external", "native"):
+                self.assertIn(term, text)
+        for term in ("review_snapshot.py", "--against", "handoff.py", "--prepare", "run.json"):
+            self.assertIn(term, kickoff)
+        recovery = (SHIP / "recovery-protocol.md").read_text(encoding="utf-8")
+        for term in ("run.json", "verify_plan.py", "check_decision.py", "before discarding staging"):
+            self.assertIn(term, recovery)
+
+    def test_verifier_observation_goes_to_triage(self):
+        rubric = (SHIP / "verifier-rubric.md").read_text(encoding="utf-8")
+        self.assertNotIn("FAIL — Confirmed defect or violated requirement", rubric)
+        self.assertIn("false clearance", rubric)
+        self.assertIn("incidental", rubric)
+        self.assertIn("`review`", rubric)
+        feedback = (SHIP / "feedback.md").read_text(encoding="utf-8")
+        self.assertIn("verifier observation", feedback)
+        self.assertIn("after discovery", feedback)
+        self.assertIn("`feedback`", feedback)
+
     def test_standalone_knowledge_guide(self):
         guide = (SHIP / "knowledge.md").read_bytes()
         for skill in ("init-repo", "quick", "spec", "ship", "review"):
@@ -123,6 +162,9 @@ class WorkflowTest(unittest.TestCase):
 
             result = run(example, "before-fix", "AC-01")
             self.assertEqual(result.returncode, 0, result.stderr)
+            observation = dict(receipt, review=receipt["review"] +
+                               " Optional display waits on restart at display.py:5. Plain mode avoids it.")
+            self.assertEqual(run(json.dumps(observation), "before-fix", "AC-01").returncode, 0)
             self.assertIn("Missing criterion AC-02", run(example, "before-fix", "AC-01", "AC-02").stderr)
             self.assertIn("Snapshot", run(example, "after-fix", "AC-01").stderr)
             row = receipt["criteria"]["AC-01"]

@@ -20,3 +20,5 @@ Supply the reviewer with the following inputs.
 - **Scope** — Separate required and deferred AC lists for a partial review. Include regressions to earlier work. Require all ACs for final delivery.
 
 Save the entire response unchanged as `receipt.json`. Request a replacement for malformed JSON. Check contradictions, missing evidence, unresolved findings and caller citations against the checkout. Inspect tool history when available. Repeat reviews that skipped inspection or lack caller search evidence. If inspection is unavailable, report BLOCKED.
+
+Read the `review` text even on PASS. A violated obligation or unresolved serious risk prevents clearance. Keep incidental observations private through independent discovery, then send them to [triage](./feedback.md#decide-from-evidence). The receipt alone authorizes no edits or delivery.

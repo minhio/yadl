@@ -39,7 +39,9 @@ Use `all` for whole-revision approval or one `bolt N` entry per approved Bolt wi
 
 ## Inspect before implementation
 
-From the project root, set `runner` to the installed `verify_plan.py` path and `spec` to the `spec.md` path. Without Python or file access, independently check the same fields, commands, evidence and receipt using native tools. Record limitations and stop if any check is impossible.
+From the project root, set `runner` to the installed `verify_plan.py` path and `spec` to the `spec.md` path. Complete the [delivery preflight](../SKILL.md#check-the-delivery-path) before implementing. Repeat snapshot and gate checks at verification and delivery.
+
+For standalone inspection, check plan fields, commands, evidence, scope and receipts with available native tools. Report every gap. A clean commit check can inspect initialized submodules. An independently verified external inventory can support manual review. Neither removes the local working inventory requirement for shipping. `check_decision.py` requires a local target and revalidates tests using the original `run.json` without `--native`. Native test validation requires that file to be absent. QA-only plans need no runner log. If Python, complete inspection or the required path through final comparison is unavailable, stop before implementation. Use a compatible checkout and execution environment for a new run. Never switch modes to bypass a failure.
 
 For a preview without approval, execution or evidence, use `--draft` alone. Otherwise pass the independently confirmed `--revision` throughout. Include `--bolt N` only for partial delivery; when shipping the final Bolt that completes all slices, omit `--bolt` for cumulative verification and review.
 

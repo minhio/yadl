@@ -127,7 +127,7 @@ def ratings(summary):
             for key, group in summary["findings"].items()}
 
 
-def assess(row, reported, repairing, selected):
+def assess(row, reported, established, selected):
     """Keep reported risk independent from the builder's decision to act."""
     level, action = row["assessed"], row["action"]
     require(level in LEVELS and row["confidence"] in ("confirmed", "likely", "uncertain"),
@@ -135,20 +135,33 @@ def assess(row, reported, repairing, selected):
     if action == "escalated":
         return level
     require(row.get("material_dispute", False) is False, "Escalate disputed material risk")
-    if repairing:
+    if established is not None:
         require(action in ("resolved", "accepted"), "Pending repair needs independent confirmation")
     # The owner's selection survives confirmation and intervening repairs.
     # A disproved recurrence can still be rejected with cited counterevidence.
     if selected:
         require(action != "deferred", "Cannot defer a recurring selection")
+    if action == "resolved":
+        # A finding first carried from a superseded team can be fixed by the
+        # owner before acceptance. In that case only the report is on record.
+        prior = established if established is not None else reported
+        require(level == prior, "Resolution must preserve the pre-fix severity")
+        # A superseded team can raise a separate, more serious consequence.
+        # Keep the accepted level and require evidence against the new claim.
+        if level > reported:
+            cited(row["counterevidence"])
+            require(row.get("material_dispute") is False, "Clarify the superseded risk")
     if action in ("resolved", "rejected"):
         require(row["confidence"] == "confirmed", "Unresolved evidence")
         return level
-    if level > reported:
+    downgraded = level > reported
+    if downgraded:
         cited(row["counterevidence"])
-    if min(level, reported) <= "P1":
-        require(action == "accepted" and level <= "P1" and row["confidence"] == "confirmed",
-                "Escalate disputed or unconfirmed material risk")
+    if reported <= "P1" and downgraded:
+        require(reported == "P1" and level == "P2" and action == "accepted"
+                and row.get("material_dispute") is False, "Escalate disputed material risk")
+    if level <= "P1":
+        require(action == "accepted", "Cannot defer material risk")
     if action == "accepted":
         # Intake selections outlive a confirming team. Every selected ID is
         # already attempted, so dispositions still requires a fresh retry grant.
@@ -162,6 +175,6 @@ def assess(row, reported, repairing, selected):
         require(row["material_dispute"] is False, "Escalate disputed material risk")
         if min(level, reported) == "P2":
             details(row, ["mitigation"])
-    if min(level, reported) == "P2":
+    if level == "P2" or (downgraded and reported == "P2"):
         details(row, ["tradeoff"])
     return level

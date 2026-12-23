@@ -1,5 +1,6 @@
 """Exercise portable decision and lesson checks without a model or remote."""
 from contextlib import chdir
+import difflib
 import hashlib
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -19,6 +21,7 @@ try:
     from check_decision import decide
     from check_lesson import assess
     from check_review import AREAS, PASSES, SPECIALISTS
+    from review_snapshot import working_snapshot
 finally:
     sys.path.pop(0)
 
@@ -810,31 +813,7 @@ class LessonTest(unittest.TestCase):
         self.assertFalse((self.root.parent / "review").exists())
 
 
-class RiskDecisionTest(unittest.TestCase):
-    """Exercise complete signed-off fixture inputs through the public shipping CLI."""
-
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.out = Path(temp.name)
-        self.repo = self.out / "repo"
-        self.repo.mkdir()
-        subprocess.run(["git", "init", "-qb", "main"], cwd=self.repo, check=True)
-        self.spec = self.repo / "spec.md"
-        self.spec.write_text("Review minimum: standard\nReview follow-up: standard\n")
-        plan = json.loads((ROOT / "skills/spec/references/plan.template.json").read_text())
-        del plan["criteria"]["AC-01"]
-        plan["criteria"]["AC-02"]["bolt"] = 1
-        plan.update(status="Approved", approvals=[dict(revision=1, scope="all", source="fixture")])
-        (self.repo / "plan.json").write_text(json.dumps(plan))
-        self.source = self.repo / "src.py"
-        self.source.write_text("a")
-        self.policy = dict(version="risk-v1", minimum="standard", repeat="standard",
-                           experts=[], source="bounded fixture")
-        self.state = dict(policy=self.policy, cycle="C", automatic=True, base=None, revision=1,
-                          bolt=None, history=[], decisions={}, feedback={})
-        self.refresh(1)
-
+class DecisionFixture:
     def run_cli(self, script, *args, expected=0):
         run = subprocess.run([sys.executable, SCRIPTS / script, *args], cwd=self.repo,
                              capture_output=True, text=True)
@@ -846,7 +825,8 @@ class RiskDecisionTest(unittest.TestCase):
 
     def refresh(self, number):
         self.number = number
-        self.target = self.run_cli("review_snapshot.py")
+        base = self.state["base"]
+        self.target = self.run_cli("review_snapshot.py", *(["--against", base] if base else []))
         self.evidence = self.run_cli("verify_plan.py", self.spec, "--revision", "1")
         self.scope = dict(spec_sha256=self.evidence["spec_sha256"], revision=1, bolt=None)
         self.evidence["gate_exits"] = [0]
@@ -895,6 +875,54 @@ class RiskDecisionTest(unittest.TestCase):
         self.state["decisions"][key] = row
         return row
 
+    def pause_dispute(self):
+        self.team("elevated", ["generalist", "recovery"], ["recovery"])
+        row = self.add("flush", "P1", "escalated")
+        first, second = self.report["readers"]
+        claim = first["findings"][0]
+        claim.update(confidence="uncertain", trigger="restart during flush",
+                     evidence="src.py:1 interrupted before index update")
+        second["findings"].append(dict(claim, severity="P3", confidence="confirmed",
+                                      impact="restart delay", evidence="src.py:1 journal recovered"))
+        row.update(confidence="uncertain", material_dispute=True, reason="Investigate possible loss")
+        return row
+
+    def dispute(self):
+        row = self.pause_dispute()
+        paused = self.check("pause")
+        self.assertEqual((paused["review_round"], paused["escalations"]), (1, ["flush"]))
+        row.update(action="accepted", assessed="P2", confidence="confirmed", material_dispute=False,
+                   reason="Fixture owner decision A approves the confirmed replay delay repair",
+                   counterevidence="src.py:1 journal restores every write after an hour of replay",
+                   tradeoff="Index one offset to avoid an hour of downtime on every restart")
+        return row
+
+
+class RiskDecisionTest(DecisionFixture, unittest.TestCase):
+    """Exercise complete signed-off fixture inputs through the public shipping CLI."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name)
+        self.repo = self.out / "repo"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-qb", "main"], cwd=self.repo, check=True)
+        self.spec = self.repo / "spec.md"
+        self.spec.write_text("Review minimum: standard\nReview follow-up: standard\n")
+        plan = json.loads((ROOT / "skills/spec/references/plan.template.json").read_text())
+        del plan["criteria"]["AC-01"]
+        plan["criteria"]["AC-02"]["bolt"] = 1
+        plan.update(status="Approved", approvals=[dict(revision=1, scope="all", source="fixture")])
+        (self.repo / "plan.json").write_text(json.dumps(plan))
+        self.source = self.repo / "src.py"
+        self.source.write_text("a")
+        self.policy = dict(version="risk-v1", minimum="standard", repeat="standard",
+                           experts=[], source="bounded fixture")
+        self.state = dict(policy=self.policy, cycle="C", automatic=True, base=None, revision=1,
+                          bolt=None, history=[], decisions={}, feedback={})
+        self.refresh(1)
+
     def test_levels_and_disputed_assessments(self):
         self.add("style", "P4", "deferred")
         self.assertEqual(self.check()["backlog"]["style"]["level"], "P4")
@@ -919,6 +947,156 @@ class RiskDecisionTest(unittest.TestCase):
         result = self.check("repair")
         self.assertEqual(result["event"]["accepted"], {"owner": "P1", "fatal": "P0", "edge": "P2"})
         self.assertEqual(result["event"]["feedback"], self.state["feedback"])
+
+    def test_amend_dispute_and_replay_both_reports(self):
+        row = self.dispute()
+        decision = self.check("repair")
+        event = decision["event"]
+        self.assertEqual((decision["review_round"], decision["review_limit"]), (1, 3))
+        self.assertEqual(event["findings"], {"flush": "P1"})
+        self.assertEqual(event["accepted"], {"flush": "P2"})
+        self.assertEqual(event["decisions"]["flush"], row)
+        self.assertEqual(event["inspection"]["report"], self.report)
+        self.state["history"].append(event)
+        self.source.write_text("indexed replay")
+        self.refresh(2)
+        self.state["decisions"]["flush"] = dict(action="resolved", assessed="P2",
+            confidence="confirmed", reader="generalist2", reason="src.py:1 replay skips indexed writes")
+        self.assertEqual(self.check()["review_round"], 2)
+        self.state["decisions"]["flush"]["assessed"] = "P1"
+        self.check("blocked")
+        self.state["decisions"]["flush"]["assessed"] = "P2"
+        del event["decisions"]["flush"]["tradeoff"]
+        self.check("blocked")
+
+    def test_severe_report_cannot_be_waived(self):
+        row = self.dispute()
+        for field in ("counterevidence", "material_dispute", "tradeoff", "in_scope"):
+            with self.subTest(missing=field):
+                old = row.pop(field)
+                self.check("pause" if field == "in_scope" else "blocked")
+                row[field] = old
+        for field, value in (("confidence", "likely"), ("counterevidence", "uncited"),
+                             ("material_dispute", True), ("action", "deferred"), ("assessed", "P3")):
+            with self.subTest(field=field, value=value), patch.dict(row, {field: value}):
+                self.check("blocked")
+        self.report["readers"][0]["findings"][0]["severity"] = "P0"
+        for level in ("P1", "P2"):
+            row["assessed"] = level
+            self.check("blocked")
+
+    def test_resolution_cannot_rerate_or_replace_a_retry(self):
+        self.prepare_repair()
+        row = self.state["decisions"]["fix"]
+        self.assertEqual(self.check()["event"]["decisions"]["fix"]["assessed"], "P1")
+        with patch.dict(row, assessed="P4"):
+            self.check("blocked")
+        with patch.dict(row, reader="generalist1"):
+            self.check("blocked")
+        self.add("fix", "P1", "accepted")
+        self.assertEqual(self.check("pause")["escalations"], ["fix"])
+        self.state["decisions"]["fix"] = row
+        self.check("blocked")
+        self.report["readers"][0]["findings"].clear()
+        event = self.check()["event"]
+        self.state["history"].append(event)
+        self.refresh(3)
+        self.assertEqual(self.check()["review_round"], 3)
+        event["decisions"]["fix"]["assessed"] = "P4"
+        self.check("blocked")
+
+    def test_owner_fix_before_triage(self):
+        self.check_owner_fix(paused=False)
+
+    def test_owner_fix_during_pause(self):
+        self.check_owner_fix(paused=True)
+
+    def prepare_owner_fix(self, paused):
+        self.add("flush", "P1", "escalated")
+        lost = self.check("pause")["event"]
+        lost.update(kind="superseded", phase="paused", source="owner repair during pause",
+                    authorization="owner authorizes reassessment")
+        if not paused:
+            for field in ("outcome", "accepted", "decisions", "authorization"):
+                del lost[field]
+            lost.update(phase="triage", source="owner repair before triage", escalations=[])
+        self.state["history"].append(lost)
+        self.source.write_text("owner correction")
+        self.refresh(2)
+        row = self.state["decisions"]["flush"] = dict(action="resolved", assessed="P1",
+            confidence="confirmed", reader="generalist2", reason="src.py:1 verified owner repair")
+        return row
+
+    def check_owner_fix(self, paused):
+        row = self.prepare_owner_fix(paused)
+        with patch.dict(row, assessed="P4"):
+            self.check("blocked")
+        with patch.dict(row, reader="generalist1"):
+            self.check("blocked")
+        self.add("flush", "P1", "escalated")
+        self.state["decisions"]["flush"] = row
+        self.check("blocked")
+        self.report["readers"][0]["findings"].clear()
+        event = self.check()["event"]
+        self.assertEqual(event["decisions"]["flush"]["assessed"], "P1")
+        self.state["history"].append(event)
+        self.refresh(3)
+        self.assertEqual(self.check()["review_round"], 3)
+        event["decisions"]["flush"]["assessed"] = "P4"
+        self.check("blocked")
+
+    def test_owner_fix_before_triage_returns(self):
+        self.check_owner_retry(paused=False)
+
+    def test_owner_fix_during_pause_returns(self):
+        self.check_owner_retry(paused=True)
+
+    def check_owner_retry(self, paused):
+        self.prepare_owner_fix(paused)
+        self.add("other", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("other repair undoes owner correction")
+        self.refresh(3)
+        self.state["decisions"]["other"] = dict(action="resolved", assessed="P2", confidence="confirmed",
+            reader="generalist3", reason="src.py:1 unrelated repair confirmed")
+        row = self.add("flush", "P1", "accepted")
+        history = self.state["history"]
+        history.append(dict(kind="extension", count=1, source="fixture team extension"))
+        self.assertEqual(self.check("pause")["escalations"], ["flush"])
+        retry = dict(finding="flush", round=3, source="owner explicitly retries flush")
+        row["retry"] = retry
+        self.assertEqual(self.check("pause")["escalations"], ["flush"])
+        history.append(dict(kind="retry-grant", **retry))
+        event = self.check("repair")["event"]
+        self.assertEqual(event["accepted"], {"flush": "P1"})
+        history.append(event)
+        self.source.write_text("owner correction restored")
+        self.refresh(4)
+        self.state["decisions"]["flush"] = dict(action="resolved", assessed="P1", confidence="confirmed",
+            reader="generalist4", reason="src.py:1 correction restored")
+        self.assertEqual(self.check()["review_round"], 4)
+        del history[-2]  # Removing the grant must also invalidate historical acceptance.
+        self.check("blocked")
+
+    def test_superseded_claim_cannot_change_established_severity(self):
+        self.dispute()
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("indexed replay")
+        self.refresh(2)
+        self.add("flush", "P1", "escalated")
+        paused = self.check("pause")["event"]
+        paused.update(kind="superseded", phase="paused", source="changed checkout",
+                      authorization="owner requests independent reassessment")
+        self.state["history"].append(paused)
+        (self.repo / "other.txt").write_text("drift")
+        self.refresh(3)
+        row = self.state["decisions"]["flush"] = dict(action="resolved", assessed="P1",
+            confidence="confirmed", reader="generalist3", reason="src.py:1 indexed replay checked")
+        self.check("blocked")
+        row["assessed"] = "P2"
+        self.check("blocked")
+        row.update(counterevidence="src.py:1 both snapshots restore all writes", material_dispute=False)
+        self.assertEqual(self.check()["review_round"], 3)
 
     def test_depth_roles_scope_and_explicit_requests(self):
         self.check()
@@ -1591,7 +1769,7 @@ class BacklogTest(unittest.TestCase):
             self.assertEqual(replay()["b"], "closed")
 
 
-class HandoffTest(unittest.TestCase):
+class HandoffTest(DecisionFixture, unittest.TestCase):
     """Use an isolated real home because temporary storage must be refused."""
 
     def setUp(self):
@@ -1623,6 +1801,194 @@ class HandoffTest(unittest.TestCase):
             return json.loads(result.stdout)
         self.assertIn("BLOCKED", result.stderr)
         self.assertFalse(result.stdout)
+
+    def start_review(self, runner=True):
+        self.out = self.stage
+        self.spec = self.repo / "specs/005-demo/spec.md"
+        self.spec.parent.mkdir(parents=True)
+        self.spec.write_text("Preserve all writes across restart.\nReview minimum: standard\n")
+        self.source = self.repo / "src.py"
+        self.source.write_text("writes = 1\n")
+        subprocess.run(["git", "add", "src.py"], cwd=self.repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                        "-c", "commit.gpgsign=false", "commit", "-qm", "base"], cwd=self.repo, check=True)
+        base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip()
+        self.source.write_text("writes = 2\n")
+        subprocess.run(["git", "add", "src.py"], cwd=self.repo, check=True)
+        self.source.write_text("journal = [1, 1]\nwrites = sum(journal)\n")
+        self.gate = [sys.executable, "-B", "-c",
+                     "from src import writes; print(writes); raise SystemExit(writes != 2)"]
+        ac = dict(given="Restart with two journal entries", expected="Both writes survive",
+                  capture="Restored write count", bolt=1, method="test" if runner else "qa",
+                  procedure=self.gate if runner else "Inspect restored writes in src.py")
+        approvals = [dict(revision=1, scope="all", source="fixture owner")]
+        self.plan = dict(schema="yadl.plan.v1", status="Approved", revision=1,
+                         approvals=approvals, criteria={"AC-02": ac})
+        self.spec.with_name("plan.json").write_text(json.dumps(self.plan, indent=2) + "\n")
+        (self.stage / "approvals.json").write_text(json.dumps(approvals))
+        policy = dict(version="risk-v1", minimum="standard", repeat="standard",
+                      experts=[], source="fixture owner")
+        history = [dict(kind="verifier-fail", id=f"old{i}") for i in range(3)]
+        history.append(dict(kind="verifier-extension", count=2, source="fixture grant"))
+        self.state = dict(policy=policy, cycle="first", automatic=True, base=base, revision=1,
+                          bolt=None, history=history, decisions={}, feedback={})
+        self.run_round(1, runner)
+
+    def run_round(self, number, runner=True):
+        self.refresh(number)
+        self.state["history"].append(dict(kind="verifier-start", id=self.state["verifier"],
+                                          source="fixture grant"))
+        gate = subprocess.check_output(self.gate, cwd=self.repo)
+        self.assertEqual(gate.strip(), b"2")
+        (self.stage / "gate.log").write_bytes(gate)
+        if runner:
+            run = subprocess.run([sys.executable, SCRIPTS / "verify_plan.py", self.spec,
+                                  "--revision", "1", "--run", json.dumps(self.gate)],
+                                 cwd=self.repo, check=True, capture_output=True)
+            (self.stage / "run.json").write_bytes(run.stdout)
+            (self.stage / "tests.log").write_bytes(run.stderr)
+            self.assertEqual(json.loads(run.stdout)["checks"]["AC-02"]["exit"], 0)
+            self.evidence["checks"]["AC-02"]["exit"] = 0
+        else:
+            (self.stage / "qa.log").write_text(self.source.read_text())
+        self.evidence["checks"]["AC-02"].update(detail="Two writes retained",
+                                                artifact="tests.log" if runner else "qa.log")
+        self.receipt["criteria"]["AC-02"].update(implementation="src.py:1 preserves both writes",
+                                                 evidence="Restored count is 2")
+
+    def save_review(self, name, decision, phase="review"):
+        checkpoint = dict(spec="005-demo", phase=phase, snapshot=self.target["snapshot"],
+                          revision=1, bolt=None, base=self.state["base"])
+        for key, data in (("decision", decision), ("raw", self.report["readers"]),
+                          ("checkpoint", checkpoint)):
+            (self.stage / f"{key}.json").write_text(json.dumps(data))
+        for path in self.stage.iterdir():
+            path.chmod(0o600)
+        select = ["--cycle", "first", "--attempt", name]
+        saved = self.cli(*select, "--phase", phase, "--save", self.stage)
+        self.assertEqual(saved, self.cli(*select, "--recover"))
+        return Path(saved["locator"])
+
+    def check_saved_review(self, saved, action):
+        # Reconfirm the checkout before using its ordinary files as the byte oracle.
+        target = json.loads((saved / "target.json").read_text())
+        self.assertEqual(target, self.run_cli("review_snapshot.py", "--against", target["base"]))
+        decision = json.loads((saved / "decision.json").read_text())
+        inventory = {}
+        self.assertEqual(working_snapshot(self.repo, inventory=inventory), target["snapshot"])
+        self.assertEqual(inventory, decision["event"]["inspection"]["inventory"])
+        with tarfile.open(saved / "contents.tar", "r:") as archive:
+            self.assertCountEqual(archive.getnames(), list(inventory["paths"]))
+            for member in archive:
+                self.assertTrue(member.isfile())
+                path = self.repo / member.name
+                self.assertFalse(path.is_symlink())
+                self.assertEqual(member.mode, path.stat().st_mode & 0o7777)
+                self.assertEqual(archive.extractfile(member).read(), path.read_bytes())
+        self.run_cli("check_review.py", saved / "target.json", saved / "review.json")
+        replay = self.run_cli("check_decision.py", self.spec, saved, expected=int(action != "deliver"))
+        if action == "blocked":
+            self.assertIn("run.json", replay)
+        else:
+            self.assertEqual(replay, decision)
+            self.assertEqual(replay["action"], action)
+        return replay
+
+    def capture_review(self, action):
+        decision = self.check(action)
+        with tarfile.open(self.stage / "contents.tar", "w") as archive:
+            for name in decision["event"]["inspection"]["inventory"]["paths"]:
+                archive.add(self.repo / name, arcname=name, recursive=False)
+        staged = subprocess.check_output(["git", "show", ":src.py"], cwd=self.repo)
+        self.assertNotEqual(staged, self.source.read_bytes())
+        (self.stage / "index.txt").write_bytes(staged)
+        return decision
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_paused_review_survives_loss_of_staging(self):
+        self.start_review()
+        self.pause_dispute()
+        paused = self.capture_review("pause")
+        saved = self.save_review("original", paused)
+        original = (saved / "manifest.json").read_bytes()
+        self.check_saved_review(saved, "pause")
+        shutil.rmtree(self.stage)
+
+        # Resume only from the recovered attempt. Each CLI call is a new process.
+        record = self.cli("--recover", "--cycle", "first", "--attempt", "original")
+        shutil.copytree(record["locator"], self.stage, ignore=shutil.ignore_patterns("manifest.json"))
+        self.state = json.loads((self.stage / "state.json").read_text())
+        self.assertEqual(self.state["history"][-1]["id"], "v1")
+        self.assertEqual((self.stage / "index.txt").read_bytes(),
+                         subprocess.check_output(["git", "show", ":src.py"], cwd=self.repo))
+        self.state["decisions"]["flush"] = dict(action="accepted", assessed="P2",
+            confidence="confirmed", material_dispute=False, in_scope=True,
+            reason="Fixture owner decision A approves indexing after confirming delay",
+            counterevidence="src.py:1 both writes restored after replay", tradeoff="Index to save an hour")
+        (self.stage / "state.json").write_text(json.dumps(self.state))
+        amended = self.run_cli("check_decision.py", self.spec, self.stage, expected=1)
+        self.assertEqual((amended["action"], amended["review_round"], amended["verifier_attempts_left"]),
+                         ("repair", 1, 1))
+        self.save_review("amended", amended)
+        self.state["history"].append(amended["event"])
+        self.source.write_text("checkpoint, tail = 1, [1]\nwrites = checkpoint + sum(tail)\n")
+        self.run_round(2)
+        self.state["decisions"]["flush"] = dict(action="resolved", assessed="P2", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 indexed replay restores both writes")
+        clear = self.capture_review("deliver")
+        self.assertEqual((clear["review_round"], clear["verifier_failures"],
+                          clear["verifier_attempts_left"]), (2, 3, 0))
+        self.check_saved_review(self.save_review("confirmed", clear), "deliver")
+        self.check_delivery(clear)
+        self.assertEqual(self.cli("--recover", "--cycle", "first", "--attempt", "original"), record)
+        self.assertEqual((saved / "manifest.json").read_bytes(), original)
+
+    def check_delivery(self, clear):
+        bundle = self.stage / "bundle.json"
+        bundle.write_text(json.dumps(dict(spec="005-demo", order=["first"], requests=[],
+            records=[dict(history=self.state["history"], decision=clear)])))
+        old = self.spec.with_name("plan.json").read_text()
+        archive = self.repo / "specs/archive/005-demo"
+        archive.parent.mkdir()
+        self.spec.parent.rename(archive)
+        self.plan["status"] = "Shipped"
+        new = json.dumps(self.plan, indent=2) + "\n"
+        (archive / "plan.json").write_text(new)
+        delta = difflib.unified_diff(old.splitlines(True), new.splitlines(True), "specs/005-demo/plan.json",
+                                     "specs/archive/005-demo/plan.json")
+        (self.stage / "metadata.diff").write_text("".join(delta))
+        spec = "specs/archive/005-demo/spec.md"
+        inventory = self.run_cli("backlog.py", bundle, "--available", spec)
+        (self.stage / "inventory.json").write_text(json.dumps(inventory))
+        gate = subprocess.check_output(self.gate, cwd=self.repo)
+        (self.stage / "final.log").write_bytes(gate)
+        saved = self.save_review("delivery", clear, "delivery")
+        self.assertEqual(json.loads((saved / "decision.json").read_text()), clear)
+        self.assertEqual((saved / "final.log").read_bytes().strip(), b"2")
+        subprocess.run([sys.executable, SCRIPTS / "backlog.py", saved / "bundle.json", "--check",
+                        spec, "--baseline", saved / "inventory.json"], cwd=self.repo, check=True)
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_structural_seal_does_not_clear_incomplete_evidence(self):
+        self.start_review()
+        decision = self.capture_review("deliver")
+        run = self.stage / "run.json"
+        original = run.read_bytes()
+        run.unlink()
+        self.check_saved_review(self.save_review("missing", decision), "blocked")
+        self.assertTrue((self.stage / "contents.tar").is_file())
+        run.write_bytes(original)
+        (self.stage / "contents.tar").write_bytes(b"not a tar archive")
+        with self.assertRaises(tarfile.ReadError):
+            self.check_saved_review(self.save_review("unreadable", decision), "deliver")
+        self.assertEqual(run.read_bytes(), original)
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_qa_only_saved_review_has_no_run_record(self):
+        self.start_review(runner=False)
+        saved = self.save_review("qa", self.capture_review("deliver"))
+        self.assertFalse((saved / "run.json").exists())
+        self.check_saved_review(saved, "deliver")
 
     def test_unverifiable_or_temporary_store(self):
         self.cli("--root", self.workspace / "unsafe", "--prepare", ok=False)
