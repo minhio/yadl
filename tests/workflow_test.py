@@ -250,9 +250,13 @@ class WorkflowTest(unittest.TestCase):
                 self.assertNotEqual(mismatch.returncode, 0)
                 self.assertIn(dest.name, mismatch.stderr)
                 dest.write_bytes(path.read_bytes())
-            shutil.rmtree(root / "skills/review")
+            isolated = root / "standalone"
+            shutil.move(root / "skills/review", isolated)
+            self.assertIn("Establish what happened", (isolated / "references/lessons.md").read_text())
+            self.assertIn("./references/lessons.md", (isolated / "SKILL.md").read_text())
+            shutil.rmtree(isolated)
             for script in ("check_review", "review_snapshot", "check_lesson", "check_decision",
-                           "backlog", "verify_plan", "knowledge_index", "handoff"):
+                           "backlog", "verify_plan", "knowledge_index", "handoff", "review_summary"):
                 subprocess.run([sys.executable, f"skills/ship/scripts/{script}.py", "--help"],
                                cwd=root, stdout=subprocess.PIPE, check=True)
 

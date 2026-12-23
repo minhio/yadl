@@ -278,13 +278,17 @@ Reviewers challenge each claim and separate severity from confidence. Confirmed 
 
 Ask “Review again” even after finalization. Read-only rounds are unlimited. “Address the findings” authorizes repairs within approved scope. “Extend the repair budget by two rounds” explicitly enlarges the current allowance. Use the [feedback guide](./skills/ship/references/feedback.md) for decisions and [recovery](./skills/ship/references/recovery-protocol.md) for archived work.
 
-Reviewers first inspect the code independently, then apply project lessons and finally reconcile prior findings. A confirmed later defect can yield a regression test and a reusable lesson. The builder records justified lessons only in an authorized repair, using existing project guidance or `.agents/review/lessons.md`. Keep a private handoff with retrievable prior contents to distinguish a missed defect from a new regression. No automatic global edits or telemetry.
+Reviewers record independent discovery before applying project lessons and reconciling prior findings. A later report might reveal a miss, a failed repair or a new defect. [Compare the same trigger and a safe control](./skills/review/references/lessons.md) on recoverable contents before attributing cause. A local regression test may be enough. Only an authorized builder can refine reusable guidance during repair. No automatic global edits or telemetry.
+
+Where supported, use High reasoning effort for routine work. Consider Extra High for consequential ambiguity, contested severe impact or recurring material failures. Keep the chosen review depth and budgets.
 
 ## Verification and project memory
 
 New shipping cycles keep private attempts under `~/.yadl/handoffs/<project-key>/<spec-id>/<cycle-id>/<attempt-id>/`. The [recovery guide](./skills/ship/references/recovery-protocol.md#private-handoffs) covers owner-supplied durable storage, permission checks, listing and resume. The helper requires verifiable private POSIX access. Keep private data out of project knowledge. Finish older cycles with their original workflow and owner-provided records. No automatic migration or cleanup.
 
 At final delivery, outstanding deferrals require a sanitized `review-backlog.md` beside the archived spec. Read it in any checkout. The [delivery checklist](./skills/ship/references/delivery-checklist.md) explains reconciliation across Bolts. Later linked decisions stay private. Selecting a group or reaching a revisit date gives no permission to edit.
+
+To see when findings first appeared, which repairs were confirmed and how many teams and verifier attempts were involved, run `python3 skills/ship/scripts/review_summary.py /private/path/bundle.json` with one already validated delivery bundle. This [optional private retrospective](./skills/ship/references/delivery-checklist.md#optional-private-retrospective) covers only supplied cycles. “Repaired” reflects the recorded outcome. Recover the original evidence to verify a decision. Keep later reviews separate. Existing deliveries need no conversion.
 
 Project knowledge is optional. Start with the project's topic index or `.agents/knowledge/INDEX.md`. Use tags, aliases and file patterns to find relevant guides, decisions and review lessons. Verify claims against current evidence. Missing or stale indexes fall back to scoped search. Existing documentation and custom lesson paths stay in place.
 

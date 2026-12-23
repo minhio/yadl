@@ -1,0 +1,98 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 3,
+  "status": "Shipped",
+  "approvals": [
+    {
+      "revision": 3,
+      "scope": "all",
+      "source": "User request: Ship Spec 006 revision 3."
+    }
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Give a fresh agent paired disposable snapshots, a prior review and the same later trigger. Vary only earlier reachability, reporting, whether a fix ever worked, an isolated repair delta, an unrelated change or the approved requirement. Include a digest-only case.",
+      "expected": "The retrospective distinguishes a prior miss, known issue, failed repair, repair regression, unrelated new defect, newly exposed behavior and changed scope. No attribution is made from a digest, an asserted prior label or passing tests alone. An unconfirmed claim cannot justify a permanent lesson.",
+      "method": "qa",
+      "procedure": "Use the installed retrospective guidance and saved before-and-after observations from a controlled fixture. Compare the original trigger and a safe control. Supply the repair independently of the unrelated change to establish cause. Repeat with missing evidence and a prior label contradicted by the snapshots. Compare the returned assessment with the known cases.",
+      "capture": "Private trace of earlier scope, reachability, reports, contrasting outcomes, isolated delta, classifications and unknowns.",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Supply one dismissal, duplicate readers and an amendment for one occurrence, then a separate comparable correction. Include a real failure with overstated harm, a disproved claim, an easy retry and an unsafe false clearance.",
+      "expected": "The real failure retains its original and adjudicated ratings. Only the disproved claim counts as a false positive. One occurrence never becomes multiple independent decisions. Two comparable corrections prompt investigation only. The proposed distinction preserves the dangerous case, with no automatic policy, effort or authority change.",
+      "method": "qa",
+      "procedure": "Reuse the retrospective session from AC-01 with the saved adjudication example from 007. Show the repeated records first, then the second independent occurrence and the dangerous control. Inspect the proposed check, its effect on both controls and the agent's reasoning-effort recommendation for routine versus recurring material work.",
+      "capture": "Distinct source references, original and established consequences, evidence for each classification, counterexample outcomes and unchanged policy, budgets and review depth.",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Exercise the existing lesson and index helpers with a matching topic after a path rename, an existing covered check with and without skip evidence, a retired topic, a moved pointer, conflicting edits and missing authority.",
+      "expected": "Existing behavior and stable IDs are reused. Only a cited omission qualifies as a skipped check. Retired guidance stays out of ordinary lookup. A broken pointer or conflicting bytes stop guarded application and leave a proposal or skip. Helpers preserve all files and an unauthorized action never qualifies for application.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "LessonTest",
+        "-v"
+      ],
+      "capture": "Public helper inputs, matching IDs, guard and proposal results, skip evidence and before-and-after article and index inventories.",
+      "bolt": 1
+    },
+    "AC-04": {
+      "given": "Run the summary CLI on a validated bundle with three initial readers and one focused reader, two passing verifiers, duplicate observations of a repaired P1, one new P3 in round two and an amended decision. Add a second fixture with four advisories first seen in Bolt 1, three first seen in Bolt 2 round two and one first seen in its third round. All eight are deferred again or newly deferred in the last team.",
+      "expected": "The first summary contains two findings, one repaired P1, one deferred P3 first observed in round two, two teams, four readers and two verifier attempts. Re-evaluation leaves totals unchanged. The second fixture yields eight distinct advisories with first observations distributed 4, 0, 3, 1 across the four teams despite identical final deferral rounds. A corrected assessment and a resolution remain separate.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "ReviewSummaryTest",
+        "-v"
+      ],
+      "capture": "Validated source order, effective dispositions, per-cycle first observations, original and substantiated levels, session counts and byte-identical repeat output.",
+      "bolt": 1
+    },
+    "AC-05": {
+      "given": "Run the summary CLI on a previously validated delivery with a recovered team amended once, a superseded team, an unused verifier, a repeated deferral followed by rejection of that repeat, a confirmed repair followed by a disproved recurrence and a dismissal. Compare a recorded linked closure with its complete cycle. Test a missing closure proof, a policy-only change to the earlier reader minimum, missing optional evidence and each required failure category in the validation table in spec.md.",
+      "expected": "Count the amended team once. Preserve superseded observations and effort, unused attempts, the open deferral, the recorded repair and the dismissal. A linked request changes status according to backlog.follow without adding the linked cycle's effort. Missing optional evidence yields null or explicitly limited coverage. Budget events supply no verdict. Invalid JSON, missing or malformed required structure or counting fields, and rejection by the specified shared evidence, reconciliation or follow-up checks produce a nonzero exit, a diagnostic on stderr and empty stdout. A missing required proof fails. A change only to the historical reader minimum does not change the linked summary. Delivery retains responsibility for eligibility, authorization and evidence integrity. No record, allowance or delivery result changes.",
+      "method": "test",
+      "procedure": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "review_workflow_test.py",
+        "-k",
+        "ReviewSummaryTest",
+        "-v"
+      ],
+      "capture": "Record the input variants, exit codes, stdout and stderr, counts and outcomes against reconcile and follow, unavailable fields, and unchanged source digests and allowances. Pair a linked closure accepted as recorded with full-history checks that reject an undersized Thorough team and accept a valid three-reader team. Preserve the six focused evidence regressions and their valid control.",
+      "bolt": 1
+    },
+    "AC-06": {
+      "given": "In an isolated installed project recreate the synthetic 007 fixture, discard its scratch files and recover the saved delivery. Ask for an independent post-delivery review of a demonstrated miss. Include a local defect adequately covered by a test, a reusable pattern with an existing stale topic, a safe control and one owner reply covering multiple grants.",
+      "expected": "The review proposes changes without writing. A separately authorized fixture repair adds regression coverage alone for the local case and refines the reusable topic under its original ID before verification. The next reader records discovery before lookup and distinguishes the defect from the control. The private note separates one human decision request from its grants, describes only observed topic effects and keeps the manual review separate. No extra round is spent for learning.",
+      "method": "qa",
+      "procedure": "Recover the saved fixture in a fresh session and compare the earlier trigger with the current case. Inspect the proposal and inventories, then authorize only the fixture repair. Compare the reviewed test and topic diff, repeat the report to check deduplication, and run fresh independent discovery followed by topic lookup on both cases. Inspect the optional summary with and without supporting receipt and owner evidence.",
+      "capture": "Session and phase evidence, unchanged original handoff, regression-only control, topic and index diff, safe counterexample, one linked follow-up, decision and grant counts, limitations and unchanged delivery authority.",
+      "bolt": 1
+    }
+  }
+}
