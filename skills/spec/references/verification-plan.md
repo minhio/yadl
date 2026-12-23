@@ -11,6 +11,12 @@ Use unique IDs beginning with `AC-` and a positive integer Bolt (1 for a single 
 - For `qa`, write `procedure` as one text string with prerequisites and reproducible steps for a browser, device or other observation. Split independently required automated and live outcomes into separate ACs. Keep environment provisioning, full gates and shared browser checks in the verification and rollout section.
 - Before handoff, check each requirement has a criterion, each criterion has an owner, and each observation could distinguish correct from broken behavior. If a required check cannot yet be specified, mark the decision [TBD] and keep the draft unapproved. Never replace a specific observation with “suite passes”.
 
+## Checks on previously validated data
+
+Name the producer, the guarantees the consumer inherits and the failures the consumer must detect. Pair a required failure with a nearby input the consumer must accept or report with a limitation.
+
+For example, delivery verifies reviewer eligibility against the complete history. A retrospective that receives a linked closure must reject a missing confirmation. When the proof is present but the first team is absent, changing only its historical minimum from Standard to Thorough must leave the recorded result unchanged. Test the floor at delivery with the full history. Require rejection of one reader and acceptance of a valid three-reader team under Thorough.
+
 ## Revision and approval
 
 Start at revision 1, status `Draft` with empty `approvals`. Show the user both files. After explicit approval, set `status` to `Approved` and add the revision, scope and actual approval source to `approvals`. For example, this entry covers only Bolt 1 of revision 2.

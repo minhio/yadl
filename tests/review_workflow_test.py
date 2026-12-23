@@ -701,6 +701,59 @@ class LessonTest(unittest.TestCase):
             self.assertEqual(assess(self.case, self.root)["action"], "propose")
             self.assertFalse(legacy.exists())
 
+    def test_renamed_behavior_and_guarded_refinement(self):
+        from knowledge_test import topic, INDEX, inventory
+        case_path = self.root.parent / "case.json"
+        with chdir(self.root):
+            def run(script, *args, ok=True):
+                before = inventory()
+                result = subprocess.run([sys.executable, SCRIPTS / script, *args], capture_output=True)
+                self.assertEqual(inventory(), before)
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+                if not ok:
+                    self.assertFalse(result.stdout)
+                return result.stdout
+
+            def lookup(*args, ok=True):
+                return run("knowledge_index.py", *args, ok=ok)
+
+            def proposal(**fields):
+                case_path.write_text(json.dumps(dict(case, **fields)))
+                return json.loads(run("check_lesson.py", case_path))
+
+            def digest(path):
+                return hashlib.sha256(path.read_bytes()).hexdigest()
+
+            guide = Path("guide.md")
+            guide.write_text("ADJ-1 compare adjacent transitions")
+            article = topic("ADJ-1", "review", pointer="guide.md", tags=["membership"],
+                            paths=["old/log.py"])
+            topic("OLD", "review", tags=["membership"], status="retired")
+            INDEX.write_bytes(lookup("--render"))
+            hits = json.loads(lookup("--find", "membership", "--path", "new/events.py"))
+            self.assertEqual([(r["id"], r["reason"]) for r in hits], [("ADJ-1", "topic")])
+            self.assertEqual(json.loads(lookup("--find", "OLD"))[0]["status"], "retired")
+            case = dict(self.case, existing="incomplete", path="guide.md", before=digest(guide))
+            guard = ["--guard", "review/ADJ-1.md", digest(article), digest(INDEX)]
+            lookup(*guard)
+            self.assertEqual(proposal()["action"], "refine")
+            self.assertEqual(proposal(authorized=False)["action"], "propose")
+            self.assertEqual(proposal(existing="covered", check_skipped=True)["action"], "skip")
+            proof = "trace.md:7 omitted return transition check"
+            self.assertEqual(proposal(existing="covered", check_skipped=True, skip_evidence=proof),
+                             dict(classification="missed", action="recurrence", skip_evidence=proof))
+            guide.rename("moved.md")
+            lookup(*guard, ok=False)
+            self.assertEqual(proposal()["action"], "propose")
+            Path("moved.md").rename(guide)
+            article.write_bytes(article.read_bytes() + b"owner annotation")
+            lookup(*guard, ok=False)
+            self.assertEqual(proposal(conflict=True)["action"], "propose")
+            guide.write_text("ADJ-1 owner changed source")
+            self.assertEqual(proposal()["action"], "propose")
+            INDEX.write_bytes(INDEX.read_bytes() + b"local edit")
+            lookup("--guard", guard[1], digest(article), guard[3], ok=False)
+
     def test_nested_lesson_destination_is_proposal_only(self):
         nested = self.root / "other"
         nested.mkdir()
@@ -827,8 +880,10 @@ class DecisionFixture:
         self.number = number
         base = self.state["base"]
         self.target = self.run_cli("review_snapshot.py", *(["--against", base] if base else []))
-        self.evidence = self.run_cli("verify_plan.py", self.spec, "--revision", "1")
-        self.scope = dict(spec_sha256=self.evidence["spec_sha256"], revision=1, bolt=None)
+        bolt = self.state["bolt"]
+        selector = ["--bolt", str(bolt)] if bolt is not None else []
+        self.evidence = self.run_cli("verify_plan.py", self.spec, "--revision", "1", *selector)
+        self.scope = dict(spec_sha256=self.evidence["spec_sha256"], revision=1, bolt=bolt)
         self.evidence["gate_exits"] = [0]
         for row in self.evidence["checks"].values():
             row.update(result="PASS", detail="fixture observation")
@@ -897,8 +952,40 @@ class DecisionFixture:
                    tradeoff="Index one offset to avoid an hour of downtime on every restart")
         return row
 
+    def prepare_owner_fix(self, paused):
+        self.add("flush", "P1", "escalated")
+        lost = self.check("pause")["event"]
+        lost.update(kind="superseded", phase="paused", source="owner repair during pause",
+                    authorization="owner authorizes reassessment")
+        if not paused:
+            for field in ("outcome", "accepted", "decisions", "authorization"):
+                del lost[field]
+            lost.update(phase="triage", source="owner repair before triage", escalations=[])
+        self.state["history"].append(lost)
+        self.source.write_text("owner correction")
+        self.refresh(2)
+        row = self.state["decisions"]["flush"] = dict(action="resolved", assessed="P1",
+            confidence="confirmed", reader="generalist2", reason="src.py:1 verified owner repair")
+        return row
 
-class RiskDecisionTest(DecisionFixture, unittest.TestCase):
+    def superseded_after_repair(self):
+        self.dispute()
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("indexed replay")
+        self.refresh(2)
+        self.add("flush", "P1", "escalated")
+        paused = self.check("pause")["event"]
+        paused.update(kind="superseded", phase="paused", source="changed checkout",
+                      authorization="owner requests independent reassessment")
+        self.state["history"].append(paused)
+        (self.repo / "other.txt").write_text("drift")
+        self.refresh(3)
+        row = self.state["decisions"]["flush"] = dict(action="resolved", assessed="P1",
+            confidence="confirmed", reader="generalist3", reason="src.py:1 indexed replay checked")
+        return row
+
+
+class ProjectFixture(DecisionFixture):
     """Exercise complete signed-off fixture inputs through the public shipping CLI."""
 
     def setUp(self):
@@ -922,6 +1009,30 @@ class RiskDecisionTest(DecisionFixture, unittest.TestCase):
         self.state = dict(policy=self.policy, cycle="C", automatic=True, base=None, revision=1,
                           bolt=None, history=[], decisions={}, feedback={})
         self.refresh(1)
+
+
+class RiskDecisionTest(ProjectFixture, unittest.TestCase):
+    def test_delivery_checks_owner_resolution_and_citations(self):
+        row = self.prepare_owner_fix(paused=False)
+        self.check()
+        for change in (dict(assessed="P4"), dict(reason="unsupported"), dict(confidence="uncertain")):
+            with self.subTest(change=change), patch.dict(row, change):
+                self.check("blocked")
+        del row["reason"]
+        self.check("blocked")
+
+    def test_delivery_checks_carried_claim_and_continuation(self):
+        row = self.superseded_after_repair()
+        row.update(assessed="P2", material_dispute=False,
+                   counterevidence="src.py:1 both snapshots restore all writes")
+        self.check()
+        discarded = self.state["history"][-1]
+        for field in ("decisions", "authorization", "escalations"):
+            with self.subTest(missing=field), patch.dict(discarded):
+                del discarded[field]
+                self.check("blocked")
+        del row["counterevidence"]
+        self.check("blocked")
 
     def test_levels_and_disputed_assessments(self):
         self.add("style", "P4", "deferred")
@@ -1011,22 +1122,6 @@ class RiskDecisionTest(DecisionFixture, unittest.TestCase):
     def test_owner_fix_during_pause(self):
         self.check_owner_fix(paused=True)
 
-    def prepare_owner_fix(self, paused):
-        self.add("flush", "P1", "escalated")
-        lost = self.check("pause")["event"]
-        lost.update(kind="superseded", phase="paused", source="owner repair during pause",
-                    authorization="owner authorizes reassessment")
-        if not paused:
-            for field in ("outcome", "accepted", "decisions", "authorization"):
-                del lost[field]
-            lost.update(phase="triage", source="owner repair before triage", escalations=[])
-        self.state["history"].append(lost)
-        self.source.write_text("owner correction")
-        self.refresh(2)
-        row = self.state["decisions"]["flush"] = dict(action="resolved", assessed="P1",
-            confidence="confirmed", reader="generalist2", reason="src.py:1 verified owner repair")
-        return row
-
     def check_owner_fix(self, paused):
         row = self.prepare_owner_fix(paused)
         with patch.dict(row, assessed="P4"):
@@ -1079,19 +1174,7 @@ class RiskDecisionTest(DecisionFixture, unittest.TestCase):
         self.check("blocked")
 
     def test_superseded_claim_cannot_change_established_severity(self):
-        self.dispute()
-        self.state["history"].append(self.check("repair")["event"])
-        self.source.write_text("indexed replay")
-        self.refresh(2)
-        self.add("flush", "P1", "escalated")
-        paused = self.check("pause")["event"]
-        paused.update(kind="superseded", phase="paused", source="changed checkout",
-                      authorization="owner requests independent reassessment")
-        self.state["history"].append(paused)
-        (self.repo / "other.txt").write_text("drift")
-        self.refresh(3)
-        row = self.state["decisions"]["flush"] = dict(action="resolved", assessed="P1",
-            confidence="confirmed", reader="generalist3", reason="src.py:1 indexed replay checked")
+        row = self.superseded_after_repair()
         self.check("blocked")
         row["assessed"] = "P2"
         self.check("blocked")
@@ -1440,6 +1523,483 @@ class RiskDecisionTest(DecisionFixture, unittest.TestCase):
         delivery = self.check()
         self.assertEqual(delivery["confirmations"]["F2"]["decision"]["reader"], "generalist4")
         self.close_linked(delivery)
+
+
+class ReviewSummaryTest(ProjectFixture, unittest.TestCase):
+    def record(self):
+        return dict(history=list(self.state["history"]), decision=self.check())
+
+    def bundle(self, *records, requests=None):
+        return dict(spec="repo", order=[r["decision"]["cycle"] for r in records],
+                    records=records, requests=requests or [])
+
+    def summary(self, bundle, ok=True):
+        path = self.out / "bundle.json"
+        source = bundle if isinstance(bundle, bytes) else json.dumps(bundle).encode()
+        path.write_bytes(source)
+        # Run outside the checkout, without Git or any of the referenced evidence.
+        command = [sys.executable, SCRIPTS / "review_summary.py", path]
+        before = set(self.out.iterdir())
+        result = subprocess.run(command, cwd=self.out, capture_output=True, env=dict(os.environ, PATH=""))
+        self.assertEqual(result.returncode == 0, ok, result.stderr)
+        if ok:
+            self.assertEqual(result.stdout, subprocess.check_output(command, cwd=self.out))
+            self.assertNotIn(b"src.py", result.stdout)
+        else:
+            self.assertIn(b"unavailable", result.stderr)
+            self.assertFalse(result.stdout)
+        self.assertEqual(path.read_bytes(), source)
+        self.assertEqual(set(self.out.iterdir()), before)
+        return json.loads(result.stdout) if ok else None
+
+    def test_duplicate_reports_amended_once_and_focused_confirmation(self):
+        self.team("thorough", SPECIALISTS)
+        row = self.add("loss", "P1", "escalated")
+        first, second, _ = self.report["readers"]
+        second["findings"].append(dict(first["findings"][0]))
+        self.check("pause")
+        row.update(action="accepted")
+        event = self.check("repair")["event"]
+        self.state["history"].append(event)
+        self.source.write_text("corrected")
+        self.refresh(2)
+        self.add("hint", "P3", "deferred")
+        self.state["decisions"]["loss"] = dict(action="resolved", assessed="P1", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 preserves all writes")
+        repair = dict.fromkeys(("unchanged", "callers", "behavior", "tests", "regressions"),
+                               "src.py:1 verified affected path")
+        self.report.update(focus="repair", repair=dict(repair, ids=["loss"], anchor=event["snapshot"],
+            bounded=True, drift=False, scope_changed=False, paths={"src.py": "src.py:1 corrected writes"}))
+        report = self.summary(self.bundle(self.record()))
+        self.assertEqual(report["totals"], dict(findings=2, teams=2, readers=4, verifier_attempts=2,
+                                            repair_attempts=1, confirmations=1, repeats=0))
+        self.assertEqual([(r["mode"], r["focus"], r["new_material"]) for r in report["teams"]],
+                         [("thorough", "full", 1), ("standard", "repair", 0)])
+        loss, hint = (report["findings"][key] for key in ("loss", "hint"))
+        self.assertEqual((loss["reported"], loss["assessed"], loss["status"]), (["P1"], "P1", "repaired"))
+        self.assertEqual((hint["first"], hint["status"]), (dict(cycle="C", round=2), "deferred"))
+
+    def test_first_observations_across_bolts_survive_redeferral(self):
+        self.state.update(cycle="bolt-1", bolt=1)
+        self.refresh(1)
+        for key in "ABCD":
+            self.add(key, "P3", "deferred")
+        first = self.record()
+        self.state.update(cycle="bolt-2", bolt=None, history=[])
+        for number, keys in enumerate(("", "EFG", "ABCDEFGH"), 1):
+            self.refresh(number + 1)
+            for key in keys:
+                self.add(key, "P3", "deferred")
+            if number < 3:
+                self.state["history"].append(self.check()["event"])
+        second = self.record()
+        self.assertEqual({row["round"] for row in second["decision"]["backlog"].values()}, {3})
+        report = self.summary(self.bundle(first, second))
+        self.assertEqual([t["new"] for t in report["teams"]], [4, 0, 3, 1])
+        self.assertEqual(report["totals"]["findings"], 8)
+        self.assertEqual(report["totals"]["repeats"], 7)
+        self.assertEqual(report["findings"]["A"]["first"], dict(cycle="bolt-1", round=1))
+        self.assertEqual(report["findings"]["A"]["deferred"], dict(cycle="bolt-2", round=3))
+        self.assertEqual({v["status"] for v in report["findings"].values()}, {"deferred"})
+        self.state.update(cycle="later", history=[])
+        self.refresh(5)
+        self.add("A", "P3", "rejected").update(disproof="repeat",
+            counterevidence="src.py:1 disproved later report only")
+        follow_up = self.summary(self.bundle(first, second, self.record()))
+        self.assertEqual(follow_up["findings"]["A"]["status"], "deferred")
+        self.assertEqual(follow_up["findings"]["A"]["deferred"], report["findings"]["A"]["deferred"])
+
+    def test_supersession_unused_verifier_disproof_and_dismissal(self):
+        self.state["history"].append(dict(kind="verifier-unused", id="abandoned", reason="changed"))
+        self.add("hint", "P3", "deferred")
+        paused = self.add("other", "P1", "escalated")
+        paused["confidence"] = "uncertain"
+        discarded = self.check("pause")["event"]
+        discarded.update(kind="superseded", phase="paused", source="old", authorization="proceed")
+        self.state["history"].append(discarded)
+        self.source.write_text("updated")
+        self.refresh(2)
+        self.add("hint", "P3", "deferred")
+        self.add("other", "P1", "rejected")["counterevidence"] = "src.py:1 both copies safe"
+        self.add("mute", "P3", "deferred")
+        self.state["history"].append(self.check()["event"])
+        self.refresh(3)
+        self.add("hint", "P3", "rejected").update(disproof="repeat",
+            counterevidence="src.py:1 disproved only repeat")
+        request = dict(spec="repo", id="mute", action="dismiss", source="owner", reason="obsolete")
+        record = self.record()
+        report = self.summary(self.bundle(record, requests=[request]))
+        self.assertEqual(report["totals"]["verifier_attempts"], 4)
+        self.assertEqual(report["verifiers"]["unused"], 1)
+        self.assertIsNone(report["verifiers"]["verdicts"])
+        self.assertEqual([t["superseded"] for t in report["teams"]], [True, False, False])
+        self.assertEqual(report["findings"]["hint"]["first"]["round"], 1)
+        self.assertEqual(report["findings"]["hint"]["deferred"]["round"], 2)
+        self.assertEqual({k: v["status"] for k, v in report["findings"].items()},
+                         dict(hint="deferred", mute="dismissed", other="rejected"))
+        self.assertIsNone(report["findings"]["other"]["assessed"])
+        self.assertEqual(self.summary(self.bundle(record))["findings"]["mute"]["status"], "deferred")
+
+        with patch.dict(discarded, decisions={}):
+            self.assertEqual(self.summary(self.bundle(record, requests=[request])), report)
+
+    def test_linked_resolution_survives_disproved_recurrence(self):
+        self.add("F", "P3", "deferred")
+        first = self.record()
+        self.state.update(cycle="link", history=[dict(kind="intake", cycle="C", snapshot="previous",
+            source="signed request", selections={"F": "selected"},
+            feedback={"F": dict(severity="P3", evidence="confirmed", source="owner")})])
+        self.refresh(2)
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P3", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 confirmed change")
+        select = dict(spec="repo", id="F", action="select", source="selected", reason="repair")
+        direct = self.record()["decision"]
+        self.assertEqual(direct["review_round"], 1)
+        single = self.bundle(first, requests=[select, dict(select, action="close", confirmation=direct)])
+        self.assertEqual(self.summary(single)["findings"]["F"]["status"], "repaired")
+        with patch.dict(direct, review_limit=1, verifier_attempts_left=1):
+            self.assertEqual(self.summary(single)["totals"]["teams"], 1)
+        self.add("G", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("new value")
+        self.refresh(3)
+        self.state["decisions"]["G"] = dict(action="resolved", assessed="P2", confidence="confirmed",
+            reader="generalist3", reason="src.py:1 confirmed new value")
+        unrelated = self.record()
+        follow = self.bundle(first, requests=[select, dict(select, action="close",
+                                                          confirmation=unrelated["decision"])])
+        self.assertEqual(self.summary(follow)["findings"]["F"]["status"], "repaired")
+        self.add("F", "P3", "rejected")["counterevidence"] = "src.py:1 still corrected"
+        second = self.record()
+        report = self.summary(self.bundle(first, second))
+        with self.subTest(order="linked cycle before its source"):
+            self.summary(self.bundle(second, first), ok=False)
+        self.assertEqual(report["findings"]["F"]["status"], "repaired")
+        self.assertEqual(report["totals"]["confirmations"], 2)
+        self.assertEqual(report["totals"]["repair_attempts"], 2)
+        self.assertEqual(self.summary(self.bundle(first, requests=[select]))["findings"]["F"]["status"],
+                         "unresolved")
+        closure = self.bundle(first, requests=[select, dict(select, action="close",
+                                                           confirmation=second["decision"])])
+        closed = self.summary(closure)
+        self.assertEqual(closed["findings"]["F"]["status"], "repaired")
+        self.assertEqual(closed["totals"]["teams"], 1)
+        self.summary(self.bundle(first, requests=closure["requests"][1:]), ok=False)
+        with patch.dict(second["decision"]["confirmations"], clear=True):
+            self.summary(closure, ok=False)
+        self.summary(self.bundle(first, second, requests=closure["requests"]), ok=False)
+        second["decision"]["confirmations"].clear()
+        self.summary(self.bundle(first, second), ok=False)
+
+    def linked_repair(self, minimum="standard"):
+        self.add("F", "P3", "deferred")
+        first = self.record()
+        intake = dict(kind="intake", cycle="C", snapshot="before", source="signed request",
+                      selections={"F": "selected"},
+                      feedback={"F": dict(severity="P3", evidence="confirmed", source="owner")})
+        self.state.update(cycle="link", history=[intake])
+        self.policy.update(minimum=minimum)
+        self.refresh(2)
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P3", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 confirmed change")
+        self.add("G", "P2", "accepted")
+        if minimum == "thorough":
+            self.assertIn("Insufficient review depth", self.check("blocked"))
+            self.team("thorough", SPECIALISTS)
+            self.state["decisions"]["F"]["reader"] = self.report["readers"][0]["id"]
+            self.add("G", "P2", "accepted")
+        anchor = self.check("repair")["event"]
+        self.state["history"].append(anchor)
+        self.source.write_text("new value")
+        self.refresh(3)
+        self.state["decisions"]["G"] = dict(action="resolved", assessed="P2", confidence="confirmed",
+            reader="generalist3", reason="src.py:1 confirmed new value")
+        citations = ("unchanged", "callers", "behavior", "tests", "regressions")
+        repair = dict.fromkeys(citations, "src.py:1 verified affected path")
+        repair.update(ids=["G"], anchor=anchor["snapshot"], bounded=True, drift=False,
+                      scope_changed=False, paths={"src.py": "src.py:1 corrected writes"})
+        self.report.update(focus="repair", repair=repair)
+        focused = self.record()
+        select = dict(spec="repo", id="F", action="select", source="selected", reason="repair")
+        linked = self.bundle(first, requests=[select, dict(select, action="close", confirmation=focused["decision"])])
+        return linked, self.bundle(first, focused)
+
+    def test_linked_closure_does_not_reconstruct_the_first_team(self):
+        linked, complete = self.linked_repair()
+        delivery = linked["requests"][-1]["confirmation"]
+        expected = self.summary(linked)
+        self.assertEqual(expected["findings"]["F"]["status"], "repaired")
+        self.assertEqual(expected["totals"]["teams"], 1)
+        self.assertEqual(self.summary(complete)["totals"]["teams"], 3)
+        policy = delivery["event"]["inspection"]["policy"]
+        self.assertEqual((policy["minimum"], policy["repeat"]), ("standard", "standard"))
+        with patch.dict(policy, minimum="thorough"):
+            self.assertEqual(self.summary(linked), expected)
+            with patch.dict(delivery["confirmations"], clear=True):
+                self.summary(linked, ok=False)
+
+    def test_thorough_minimum_with_complete_history(self):
+        linked, complete = self.linked_repair("thorough")
+        self.assertEqual(self.summary(linked)["findings"]["F"]["status"], "repaired")
+        self.assertEqual([r["readers"] for r in self.summary(complete)["teams"]], [1, 3, 1])
+
+    def test_linked_focused_review_requires_the_same_evidence_as_delivery(self):
+        linked, complete = self.linked_repair()
+        repair = self.report["repair"]
+        saved = complete["records"][1]["decision"]["event"]["inspection"]["report"]["repair"]
+        self.assertEqual(self.summary(linked)["findings"]["F"]["status"], "repaired")
+        self.assertEqual(self.summary(complete)["findings"]["G"]["status"], "repaired")
+        for change in (dict(ids=["F"]), dict(anchor="wrong")):
+            with self.subTest(history=change), patch.dict(repair, change):
+                self.check("blocked")
+        citations = ("unchanged", "callers", "behavior", "tests", "regressions")
+        changes = [dict(ids=[]), dict(ids=["G", "G"]), dict(drift=True), dict(scope_changed=True),
+                   dict(bounded=False), dict(paths={}), dict(paths={"src.py": "uncited"}),
+                   *({name: "uncited"} for name in citations)]
+        for change in changes:
+            with self.subTest(repair=change), patch.dict(repair, change), patch.dict(saved, change):
+                self.check("blocked")
+                self.summary(linked, ok=False)
+                self.summary(complete, ok=False)
+
+    def test_source_backlog_must_agree_with_the_available_decisions(self):
+        self.add("F", "P3", "deferred")
+        first = self.record()
+        intake = dict(kind="intake", cycle="C", snapshot="before", source="signed request",
+                      selections={"F": "selected"},
+                      feedback={"F": dict(severity="P3", evidence="confirmed", source="owner")})
+        self.state.update(cycle="link", history=[intake])
+        self.refresh(2)
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P3", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 confirmed change")
+
+        def compare(delivery, invalid):
+            record = dict(history=list(self.state["history"]), decision=delivery)
+            bundle = self.bundle(first, record)
+            self.assertEqual(self.summary(bundle)["findings"]["F"]["status"], "repaired")
+            for rows in invalid:
+                with self.subTest(round=delivery["review_round"], backlog=rows), patch.dict(delivery, backlog=rows):
+                    self.summary(bundle, ok=False)
+
+        row = first["decision"]["backlog"]["F"]
+        compare(self.check(), [[], "", {"extra": row}])
+        self.add("H", "P3", "deferred")
+        compare(self.check(), [{}, {"H": dict(row, round=0)}, {"H": dict(row, impact="different")}])
+        self.add("G", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("fixed")
+        self.refresh(3)
+        self.state["decisions"]["G"] = dict(action="resolved", assessed="P2", confidence="confirmed",
+            reader="generalist3", reason="src.py:1 confirmed change")
+        last = self.check()
+        self.assertEqual(last["backlog"], {"H": row})
+        compare(last, [[], {"H": {}}, {"H": dict(row, round=2)}, {"H": dict(row, level="P1")},
+                       {"H": dict(row, reason="")}, {"H": row, "G": row}, {"H": row, "F": row}])
+        self.add("H", "P3", "rejected").update(disproof="repeat", counterevidence="src.py:1 disproved repeat")
+        repeat = self.check()
+        compare(repeat, [{"H": dict(row, round=3)}, {"H": dict(row, round=0)}])
+        with patch.dict(repeat["event"]["decisions"]["H"], disproof="original", original_snapshot="before"):
+            self.summary(self.bundle(first, dict(history=self.state["history"], decision=repeat)), ok=False)
+
+    def test_linked_clearance_can_repeat_unchanged_after_gate_failure(self):
+        self.add("F", "P3", "deferred")
+        first = self.record()
+        intake = dict(kind="intake", cycle="C", snapshot="before", source="signed request",
+                      selections={"F": "selected"},
+                      feedback={"F": dict(severity="P3", evidence="confirmed", source="owner")})
+        self.state.update(cycle="link", history=[intake])
+        self.refresh(2)
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P3", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 confirmed change")
+        clearance = self.check()["event"]
+        self.state["history"].append(clearance)
+        self.refresh(3)
+        self.add("F", "P3", "rejected")["counterevidence"] = "src.py:1 still corrected"
+        linked = self.record()["decision"]
+        final = linked["event"]
+        self.assertEqual(clearance["snapshot"], final["snapshot"])
+        select = dict(spec="repo", id="F", action="select", source="selected", reason="repair")
+        bundle = self.bundle(first, requests=[select, dict(select, action="close", confirmation=linked)])
+        self.assertEqual(self.summary(bundle)["findings"]["F"]["status"], "repaired")
+        self.report["readers"][0]["findings"].clear()
+        self.check("blocked")
+        self.state["feedback"] = intake["feedback"]
+        self.check("blocked")
+        self.state["feedback"] = {"F": dict(intake["feedback"]["F"], source="new report")}
+        self.check()
+
+    def test_linked_confirmation_after_retry_preserves_new_assessment(self):
+        self.add("F", "P3", "deferred")
+        first = self.record()
+        intake = dict(kind="intake", cycle="C", snapshot="before", source="signed request",
+                      selections={"F": "selected"},
+                      feedback={"F": dict(severity="P3", evidence="confirmed", source="owner")})
+        retry = dict(round=1, finding="F", source="retry after reproducing data loss")
+        self.state.update(cycle="link", history=[intake, dict(kind="retry-grant", **retry)])
+        self.refresh(2)
+        self.add("F", "P2", "accepted")["retry"] = retry
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("first fix")
+        self.refresh(3)
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P2", confidence="confirmed",
+            reader="generalist3", reason="src.py:1 confirmed retry")
+        select = dict(spec="repo", id="F", action="select", source="selected", reason="repair")
+
+        def check_retry(record):
+            decision = record["decision"]
+            follow = self.bundle(first, requests=[select, dict(select, action="close", confirmation=decision)])
+            self.assertEqual(self.summary(follow)["findings"]["F"]["status"], "repaired")
+            self.assertEqual(self.summary(self.bundle(first, record))["findings"]["F"]["assessed"], "P2")
+            row = (self.state["decisions"] if decision["review_round"] == 2
+                   else self.state["history"][-1]["decisions"])["F"]
+            with patch.dict(row, assessed="P4"):
+                self.check("blocked")
+
+        check_retry(self.record())
+        self.add("G", "P2", "accepted")
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("second fix")
+        self.refresh(4)
+        self.state["decisions"]["G"] = dict(action="resolved", assessed="P2", confidence="confirmed",
+            reader="generalist4", reason="src.py:1 confirmed fix")
+        check_retry(self.record())
+
+    def test_later_selection_can_resolve_a_new_advisory_after_confirmation(self):
+        self.add("F", "P3", "deferred")
+        first = self.record()
+        intake = dict(kind="intake", cycle="C", snapshot="before", source="signed request",
+                      selections={"F": "selected"},
+                      feedback={"F": dict(severity="P3", evidence="confirmed", source="owner")})
+        self.state.update(cycle="link", history=[intake])
+        self.refresh(2)
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P3", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 confirmed change")
+        self.state["history"].append(self.check()["event"])
+        retry = dict(round=2, finding="F", source="owner retries recurrence")
+        self.state["history"].append(dict(kind="retry-grant", **retry))
+        self.refresh(3)
+        self.add("F", "P4", "accepted")["retry"] = retry
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("retry")
+        self.refresh(4)
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P4", confidence="confirmed",
+            reader="generalist4", reason="src.py:1 confirmed new advisory")
+        last = self.record()
+        select = dict(spec="repo", id="F", action="select", source="selected", reason="repair")
+        follow = self.bundle(first, requests=[select, dict(select, action="close", confirmation=last["decision"])])
+        self.assertEqual(self.summary(follow)["findings"]["F"]["status"], "repaired")
+        self.assertEqual(self.summary(self.bundle(first, last))["findings"]["F"]["assessed"], "P4")
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_recovered_amendment_with_spent_reservations(self):
+        fixture = HandoffTest()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        fixture.recover_dispute()
+        saved = Path(fixture.cli("--recover", "--cycle", "first", "--attempt", "delivery")["locator"])
+        source = json.loads((saved / "bundle.json").read_text())
+        report = self.summary(source)
+        self.assertEqual(report["totals"], dict(findings=1, teams=2, readers=3, verifier_attempts=5,
+                                               repair_attempts=1, confirmations=1, repeats=0))
+        self.assertEqual(report["verifiers"], dict(unsuccessful=3, unused=0, verdicts=None))
+        item = report["findings"]["flush"]
+        self.assertEqual((item["reported"], item["assessed"], item["status"]),
+                         (["P1", "P3"], "P2", "repaired"))
+        self.assertEqual(source["records"][0]["decision"]["verifier_attempts_left"], 0)
+        fixture.cli("--recover", "--cycle", "first", "--attempt", "delivery")
+        record = source["records"][0]
+        history = record["history"]
+        start = next(i for i, event in enumerate(history) if event["kind"] == "verifier-start")
+        # Authorization is validated by delivery. Reservations add no effort or verdict.
+        with patch.dict(record, history=history[:start] + history[start+1:]):
+            self.assertEqual(self.summary(source), report)
+        with patch.dict(record["decision"], verifier_attempts_left=1):
+            self.assertEqual(self.summary(source), report)
+        # The sealed bundle and its allowance remain unchanged.
+        self.assertEqual(source, json.loads((saved / "bundle.json").read_text()))
+
+    def test_owner_resolution_keeps_original_rating(self):
+        self.prepare_owner_fix(paused=False)
+        record = self.record()
+        report = self.summary(self.bundle(record))
+        self.assertEqual(report["findings"]["flush"]["assessed"], "P1")
+        self.assertEqual(report["teams"][0]["new_material"], 1)
+
+    def test_carried_report_does_not_replace_accepted_severity(self):
+        row = self.superseded_after_repair()
+        row.update(assessed="P2", material_dispute=False,
+                   counterevidence="src.py:1 both snapshots restore all writes")
+        record = self.record()
+        item = self.summary(self.bundle(record))["findings"]["flush"]
+        self.assertEqual((item["reported"], item["assessed"], item["status"]),
+                         (["P1", "P3"], "P2", "repaired"))
+
+    def test_retained_feedback_is_provenance(self):
+        self.state["feedback"] = {"owner": dict(source="private", severity="P1", evidence="report")}
+        self.state["decisions"]["owner"] = dict(action="accepted", confidence="confirmed",
+            assessed="P1", reason="confirmed loss", in_scope=True)
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("repaired")
+        self.refresh(2)
+        self.state["decisions"]["owner"] = dict(action="resolved", assessed="P1", confidence="confirmed",
+            reader="generalist2", reason="src.py:1 corrected output")
+        record = self.record()
+        report = self.summary(self.bundle(record))
+        self.assertEqual(report["findings"]["owner"]["observations"], 1)
+        self.assertEqual(report["totals"]["repeats"], 0)
+        with patch.dict(self.state["decisions"]["owner"], assessed="P3"):
+            self.check("blocked")
+
+    def test_invalid_counting_fields(self):
+        self.add("F", "P3", "deferred")
+        record = self.record()
+        bundle = self.bundle(record)
+        event = record["decision"]["event"]
+        report = event["inspection"]["report"]
+        reader = report["readers"][0]
+        for target, changes in (
+            (record, [dict(history={}), dict(history=[dict(kind="verifier-unused", id="")])]),
+            (event, [dict(verifier=False), dict(readers=[]), dict(feedback=[]), dict(decisions={}),
+                     dict(feedback={"F": {}}), dict(findings={"F": "P4"})]),
+            (report, [dict(mode="invalid"), dict(focus=None), dict(readers=[reader, reader])]),
+            (reader, [dict(id="different"), dict(status="blocked"), dict(findings={}), dict(findings=[])]),
+            (reader["findings"][0], [dict(id=""), dict(severity="P5")]),
+            (event["decisions"]["F"], [dict(action="other"), dict(assessed="P6")]),
+        ):
+            for change in changes:
+                with self.subTest(change=change), patch.dict(target, change):
+                    self.summary(bundle, ok=False)
+        for data in (b"{", b'{"spec":"repo",'+json.dumps(bundle).encode()[1:],
+                     b'{"extra":NaN,'+json.dumps(bundle).encode()[1:]):
+            self.summary(data, ok=False)
+
+    def test_invalid_sources_have_no_totals(self):
+        record = self.record()
+        bundle = self.bundle(record)
+        report = self.summary(bundle)
+        self.assertEqual(report["coverage"], "supplied cycles only")
+        for key in ("human_requests", "topic_effects", "later_reviews"):
+            self.assertIsNone(report[key])
+        decision = record["decision"]
+        event = decision["event"]
+        self.summary(decision, ok=False)
+        self.summary(dict(bundle, order=["wrong"]), ok=False)
+        self.summary(self.bundle(dict(decision=decision)), ok=False)
+        self.summary(self.bundle(dict(record, history=[event])), ok=False)
+        self.summary(self.bundle(dict(record, history=[dict(kind="invalid")])), ok=False)
+        for key in ("spec", "requests", "order", "records"):
+            with patch.dict(bundle):
+                del bundle[key]
+                self.summary(bundle, ok=False)
+        legacy = dict(event)
+        del legacy["inspection"]
+        duplicate = dict(record, history=[event], decision=dict(decision, review_round=2))
+        self.summary(self.bundle(duplicate), ok=False)
+        for change in (dict(review_round=True), dict(review_round=3), dict(verifier_failures=False), dict(verifier_failures=2),
+                       dict(action="pause"), dict(event=legacy),
+                       dict(event=dict(event, readers=["different"])), dict(event=dict(event, findings={"F": "P1"}))):
+            with self.subTest(fields=list(change)):
+                self.summary(self.bundle(dict(record, decision=dict(decision, **change))), ok=False)
 
 
 class BacklogTest(unittest.TestCase):
@@ -1906,6 +2466,9 @@ class HandoffTest(DecisionFixture, unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
     def test_paused_review_survives_loss_of_staging(self):
+        self.recover_dispute()
+
+    def recover_dispute(self):
         self.start_review()
         self.pause_dispute()
         paused = self.capture_review("pause")

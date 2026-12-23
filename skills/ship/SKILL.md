@@ -64,3 +64,5 @@ For incoming findings or a later authorized repair, start with [recovery](./refe
 Reconcile every Bolt. Final delivery with outstanding deferrals requires a sanitized, Git-visible `review-backlog.md` beside the archived spec. Save the private locator, final inventory and exact metadata diff separately.
 
 Follow the [delivery checklist](./references/delivery-checklist.md) for every slice. Keep partial epics active. Archive only after cumulative verification and review of all Bolts. Hand off a local diff. Commit only when explicitly requested. Publication is outside this workflow. Leave merge and production actions to the owner unless expressly requested.
+
+After delivery, optionally [summarize the validated bundle](./references/delivery-checklist.md#optional-private-retrospective). For later reports use the [attribution and lesson guidance](./references/lessons.md). Neither step grants edits, adds a gate or starts another round.

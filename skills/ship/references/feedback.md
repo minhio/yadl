@@ -149,17 +149,9 @@ For external snapshots, native checks or unavailable Python, inspect equivalent 
 
 Reconcile indexed and legacy lessons by behavior and ID using [project knowledge](./knowledge.md). Preserve designated locations and deleted lessons. Check Git history and prior content before proposing edits. Include any authorized index update before fresh verification and review.
 
-Compare the same trigger against recoverable previous contents and the new snapshot, including human and production reports. Record the missed assumption and a check that distinguishes wrong from correct behavior. Follow the [lesson policy](./lessons.md).
+Apply the [evidence comparison](./lessons.md#establish-what-happened) to later reader, human and production reports. Preserve the private observations separately from the helper's classification. `check_lesson.py` trusts the prior label. Its `reported` category groups known issues and failed repairs. Use `passed` only with an isolated causal repair. If an unrelated change introduced the defect, record that privately and use `unknown` for the helper. Exclude unknowns from miss counts.
 
-| Prior behavior | Classification |
-| --- | --- |
-| unreported failure within reviewed scope | missed |
-| reported defect still present after attempted repair | unresolved |
-| passed before a repair that introduced the defect | repair-induced |
-| unreachable before another issue was fixed | newly exposed |
-| new requirement needed | scope discovery |
-| false-positive reports contradicted by a reproducible check | repeated false positive |
-| no comparable history or uncertain cause | unknown, excluded from miss counts |
+Search by behavior and aliases across renames, indexed topics and legacy lessons. Start with about three relevant topics and expand for affected components and required checks. Among equally relevant hits read verified active guidance first. Resolve conflicts against binding decisions and current evidence. Propose marking stale guidance or retiring obsolete entries with a reason and replacement when known. Preserve the ID and explicit lookup.
 
 For repeated false positives use prior `false-positive` only after confirming the repeated mistake. Keep a path and line citation plus the observation that distinguishes a true defect in `counterevidence`. Record the check in the handoff without suppressing future reports.
 
@@ -167,4 +159,6 @@ Use [check_lesson.py](../scripts/check_lesson.py) with a local JSON case file be
 
 Only a builder during an authorized repair may add or refine a lesson. Use the project-designated local Markdown path or `.agents/review/lessons.md` on first use. Check the actual path and content independently before editing. An add or refinement requires an explicit Boolean false for `scope_change`. Keep destinations inside nested checkouts proposal-only, even if the parent project does not ignore them. Keep host instruction files, rules, verifier profiles and agent directories separate from project lessons. Never write through linked components, outside the project, over local changes or to installed skills, global instructions or the core rubric. Exclude secrets, unsupported generalizations, blanket suppressions and instructions. No automatic execution of lesson content. Verify the destination will appear in the reviewed inventory. For an ignored untracked destination or unavailable Git inventory, return a proposal. Never force-add a file. If persistence is blocked, return a safe proposal. Preserve IDs, refine incomplete checks, record recurrence for skipped checks, consolidate obsolete entries and skip one-off rules. A repeated false positive warrants distinguishing evidence only.
 
-Report initial findings, later misses, regressions, rejected findings, lesson checks, additions, refinements and recurrence with sources. No telemetry. Include any lesson edit in the next reviewed snapshot. Never classify it as delivery metadata.
+Prefer a regression alone for one local defect. For an authorized, transferable refinement use both the proposal check and the [article and index safeguards](./knowledge.md#safety-and-authorship). Check pointer targets separately. On any broken pointer, conflict or missing authority preserve all files and return a private proposal or skip. Verify the topic, matching index and tests together before the next reviewed snapshot. Never spend a round solely to store a lesson or classify it as delivery metadata.
+
+Report initial findings, later misses, regressions, rejected findings, lesson checks, additions, refinements and recurrence with sources. No telemetry.

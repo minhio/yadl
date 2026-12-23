@@ -54,6 +54,22 @@ def changed_paths(before, after):
     return {path for path in a.keys() | b.keys() if a.get(path) != b.get(path)}
 
 
+def check_repair_evidence(repair):
+    """Check the report itself. Coverage also compares it with the actual history."""
+    details(repair, ["anchor"])
+    require(repair["bounded"] is True and repair["scope_changed"] is False
+            and repair["drift"] is False, "Renew comprehensive review")
+    ids = repair["ids"]
+    require(isinstance(ids, list) and ids and all(map(text, ids)) and len(set(ids)) == len(ids),
+            "Missing or repeated cumulative repair IDs")
+    for key in ("unchanged", "callers", "behavior", "tests", "regressions"):
+        cited(repair[key])
+    paths = repair["paths"]
+    require(isinstance(paths, dict) and paths, "Missing cumulative repair paths")
+    for observation in paths.values():
+        cited(observation)
+
+
 class Coverage:
     """Recheck prior reports rather than trusting a cached 'covered' flag."""
 
@@ -96,19 +112,11 @@ class Coverage:
         anchor = self.anchor
         repair = inspection["report"]["repair"]
         require(repair["anchor"] == anchor["target"]["snapshot"], "Wrong full review")
-        require(repair["bounded"] is True and repair["scope_changed"] is False
-                and repair["drift"] is False, "Renew comprehensive review")
-        require(isinstance(repair["ids"], list) and sorted(repair["ids"]) == sorted(self.repairs),
-                "Missing cumulative repair IDs")
-        for key in ("unchanged", "callers", "behavior", "tests", "regressions"):
-            cited(repair[key])
+        check_repair_evidence(repair)
+        require(set(repair["ids"]) == self.repairs, "Missing cumulative repair IDs")
         delta = changed_paths(anchor["inventory"], inspection["inventory"])
         self.paths.update(delta)
-        paths = repair["paths"]
-        require(self.paths and isinstance(paths, dict) and paths.keys() == self.paths,
-                "Unaccounted cumulative repair paths")
-        for observation in paths.values():
-            cited(observation)
+        require(repair["paths"].keys() == self.paths, "Unaccounted cumulative repair paths")
 
     def replay(self, event):
         inspection = event["inspection"]
