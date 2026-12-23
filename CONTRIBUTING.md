@@ -29,7 +29,9 @@ python3 scripts/sync.py --check
 python3 -m unittest discover -s tests -p '*_test.py' -v
 ```
 
-CI runs these checks on Linux, macOS and Windows without a model or provider account. Python discovery includes the standalone verification plan and receipt tests. On Windows use `python` in place of `python3`. To check the version locally after committing, use `python3 scripts/check_version.py origin/main`.
+Pull requests to `main` run these checks on Ubuntu without a model or provider account. The required `verify (ubuntu-latest)` job also checks the package version against the PR base. To check the version locally after committing, use `python3 scripts/check_version.py origin/main`. On Windows use `python` in place of `python3`.
+
+For changes to paths, permissions, installation or other platform-specific behavior, use **Actions → CI → Run workflow** and select the branch to test. This optional run checks generated files and runs the Python suite on Ubuntu, macOS and Windows. It exercises native behavior such as Windows directory junctions and macOS handoff permissions. Manual runs skip the PR version comparison.
 
 ## Release checklist
 
