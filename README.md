@@ -337,11 +337,12 @@ The [contributor guide](./CONTRIBUTING.md) covers generated files, version polic
 
 ## Testing and releases
 
-[GitHub Actions](./.github/workflows/ci.yml) runs on pull requests to `main`, pushes to `main`, merge groups and manual dispatch. CI needs no model, provider account or LLM API key.
+[GitHub Actions](./.github/workflows/ci.yml) runs automatically only on pull requests to `main`. Merging a PR does not start a second run. CI needs no model, provider account or LLM API key.
 
 | Where | What runs |
 | --- | --- |
-| Linux, macOS and Windows | Python 3.12 checks generated files and runs the package, workflow, verification plan and release tests. Pull requests and merge groups also check the package version against the base commit. |
+| Pull request | Ubuntu checks the package version against the PR base, verifies generated files and runs the Python 3.12 test suite. |
+| [Optional cross-platform run](./CONTRIBUTING.md#checks) | Ubuntu, macOS and Windows verify generated files and run the same test suite on the selected branch. |
 | Local release checks | [`./scripts/verify-release.sh`](./scripts/verify-release.sh) runs the offline suites, checks the diff and validates the plugin with Antigravity and Claude Code. |
 
 Before a release, follow the [release checklist](./CONTRIBUTING.md#release-checklist) to confirm client discovery and run [six live smoke tests](./tests/workflow_scenarios.md). Prefer the current session’s harness and model unless the user specifies another pair. Use fresh sessions and disposable Git checkouts. Explicitly load each skill, inspect tool history and file changes, and run the verifier read-only on two contrasting requirements. Record the commit, actual harness and model, any fallback reason, results and untested hosts. Broader model comparisons are optional.
