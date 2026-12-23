@@ -37,7 +37,7 @@ Confirm effective read-only permissions and real search in each session. Check t
 ## 3. Review in order
 
 1. Supply each reader only the brief, target, checkout, applicable instructions, requirements and focus. Withhold prior findings, lesson prompts, peers' work, builder conversation and verifier verdict. Preserve initial observations before releasing further material. Note unavoidable exposure. Explicitly targeted checks may name the supplied issue.
-2. Apply [project lessons](./references/lessons.md). Record checks and limits.
+2. Look up relevant [project knowledge](./references/knowledge.md) and apply [project lessons](./references/lessons.md). Record checks and limits.
 3. Reconcile prior findings and dispositions independently. Inspect fixes, regressions and disputed conclusions. Keep evidence of disagreement. In a single-turn isolated reader, require the reader to record discovery in its trace before opening separate lesson and prior report files.
 
 ## 4. Hand off

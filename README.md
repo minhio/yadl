@@ -270,6 +270,14 @@ Reviewers first inspect the code independently, then apply project lessons and f
 
 ## Verification and project memory
 
+New shipping cycles keep private attempts under `~/.yadl/handoffs/<project-key>/<spec-id>/<cycle-id>/<attempt-id>/`. The [recovery guide](./skills/ship/references/recovery-protocol.md#private-handoffs) covers owner-supplied durable storage, permission checks, listing and resume. The helper requires verifiable private POSIX access. Keep private data out of project knowledge. Finish older cycles with their original workflow and owner-provided records. No automatic migration or cleanup.
+
+At final delivery, outstanding deferrals require a sanitized `review-backlog.md` beside the archived spec. Read it in any checkout. The [delivery checklist](./skills/ship/references/delivery-checklist.md) explains reconciliation across Bolts. Later linked decisions stay private. Selecting a group or reaching a revisit date gives no permission to edit.
+
+Project knowledge is optional. Start with the project's topic index or `.agents/knowledge/INDEX.md`. Use tags, aliases and file patterns to find relevant guides, decisions and review lessons. Verify claims against current evidence. Missing or stale indexes fall back to scoped search. Existing documentation and custom lesson paths stay in place.
+
+For example, run `python3 skills/ship/scripts/knowledge_index.py --find release --path scripts/sync.py` from the project root. Use `--check` to detect drift and `--render` to preview an updated index. All modes are read-only. The [knowledge guide](./skills/ship/references/knowledge.md) explains safe authoring and standalone lookup.
+
 Before review, `ship` [runs the approved plan](./skills/ship/references/run-plan.md). The runner matches each `--run` argument array, such as `["python3", "-m", "unittest"]`, against the plan and executes it directly. Perform manual QA separately.
 
 | File | What to keep for a plan with automated tests |

@@ -9,6 +9,8 @@ description: >-
 
 ## 1. Check scope before editing and after every discovery
 
+Check applicable patterns and gotchas using [project knowledge](./references/knowledge.md) within the existing scope limits. Keep lookup read-only.
+
 Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. Use `quick` only if **all** conditions hold.
 
 1. Default to at most two source, test or configuration files including tests. Exempt incidental README and `.env.example` sync. Beyond two files allow only a single uniform, behavior-preserving change to prose, ordinary comments or formatting. Check every location first. Exclude directives, generated files, snapshots, semantic whitespace, renames and edits requiring per-file judgment.

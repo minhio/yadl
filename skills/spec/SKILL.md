@@ -13,6 +13,8 @@ When a draft is requested, write only the specification. Default to a one-page c
 
 ## 1. Ground the request
 
+Look up architecture, decisions and pitfalls using [project knowledge](./references/knowledge.md). Cite applicable evidence and conflicts in the draft. Leave knowledge untouched.
+
 - Read project instructions, local planning templates (`specs/_template.md` and `specs/_plan.template.json`) or the [bundled template](./references/spec.template.md), architecture, gotchas and the ADR index if present. Open relevant decisions. Use live code over archived specs.
 - Inspect affected entry points, callers, schemas and tests. Offer `quick` only for a small reversible fix in up to two source, test or configuration files (incidental README and `.env.example` sync exempt) or a uniform mechanical prose, ordinary comment or formatting edit with no per-file judgment, with zero contract, schema, auth, tenancy, permissions, billing, infrastructure, dependency, lockfile or manual rollout changes. Preserve any partial work from escalation. Wait for agreement before switching to implementation.
 - For external dependencies check installed types, lockfiles and official documentation. Record the exact version and a file location or official link beside each proposed interface. Identify unverified contracts as unresolved.

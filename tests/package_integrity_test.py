@@ -278,6 +278,7 @@ class PackageIntegrityTest(unittest.TestCase):
     def test_review_install_closure(self):
         review = ROOT / "skills/review"
         required = {"SKILL.md", "references/reader.md", "references/report.md",
+                    "references/knowledge.md",
                     "references/lessons.md", "scripts/check_review.py", "scripts/review_snapshot.py"}
         files = {path.relative_to(review).as_posix() for path in packaged_files()
                  if review in path.parents}

@@ -8,6 +8,7 @@
 {{DIRECTORY_MAP}}
 
 ## Repo Memory Map (Progressive Disclosure)
+- **Topic lookup when present:** `.agents/knowledge/INDEX.md` for relevant terms and paths. Verify against live sources.
 - **System Topology & Boundaries:** `docs/architecture.md`
 - **Settled Architectural Decisions (ADRs):** `docs/decisions/README.md` (read index first; open `docs/decisions/NNN-*.md` on demand)
 - **Non-Obvious Runtime / 3P Landmines:** `docs/gotchas.md`

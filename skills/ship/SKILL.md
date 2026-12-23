@@ -19,7 +19,11 @@ After confirming approval, run the [read-only verifier check](./scripts/check_ve
 
 Check applicable decisions, architecture, gotchas and pending work. Preserve unrelated changes and the approved spec across branches. Resolve checkout ownership before moving files. Record the base commit or unborn branch. Run the project gate or equivalent CI checks. Stop before code or helper edits if unavailable or failing, except for a demonstrated failure caused by the approved bug.
 
+For new cycles after approval, preflight [private handoff storage](./references/recovery-protocol.md#private-handoffs) before work. Save each attempt and checkpoint in that durable owner-only store. Keep existing cycles on their original tools and records.
+
 ## 2. Implement
+
+Consult [project knowledge](./references/knowledge.md) before implementation and test design. Check applicable guidance against live evidence. Use the [index helper](./scripts/knowledge_index.py) for local lookup and validation. During authorized work include any validated in-scope topic and index updates before verification.
 
 Follow the [intent playbook](./references/execution-playbooks.md). Use the project branch convention. For a multi-Bolt plan implement one approved slice at a time. Default to `<intent>/<NNN-slug>-bolt-<K>` starting with `-bolt-1`. Check the previous receipt and target the integrated base or verified local predecessor. Preserve the original base for cumulative review. Use the [worktree protocol](./references/worktree-protocol.md) only for authorized, safely isolated parallel work.
 
@@ -48,5 +52,7 @@ Follow the [feedback protocol](./references/feedback.md) for decisions and human
 For incoming findings or a later authorized repair, start with [recovery](./references/recovery-protocol.md). A request for review alone only invokes the read-only review protocol. No implementation, learning writes or automatic budget extension.
 
 ## 6. Deliver
+
+Reconcile every Bolt. Final delivery with outstanding deferrals requires a sanitized, Git-visible `review-backlog.md` beside the archived spec. Save the private locator, final inventory and exact metadata diff separately.
 
 Follow the [delivery checklist](./references/delivery-checklist.md) for every slice. Keep partial epics active. Archive only after cumulative verification and review of all Bolts. Hand off a local diff. Commit only when explicitly requested. Publication is outside this workflow. Leave merge and production actions to the owner unless expressly requested.

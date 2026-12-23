@@ -1,0 +1,12 @@
+# Deferred review findings
+
+| ID | Level | Round | Location | Impact | Reason or mitigation | Revisit | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ARCH-1 | P3 | 3 | skills/ship/scripts/knowledge&#95;index.py:108 | Comma-space filenames are ambiguous in manual path lists. | Check the original header or use the helper for paths containing commas. | Next index format update | Deferred |
+| ARCH-2 | P3 | 3 | skills/ship/scripts/backlog.py:260 | An open legacy entry with an endpoint can prevent private follow-up selection. | Use the original validated tool version for private legacy replay. Keep public filtering enabled. | When updating legacy replay or separating selection from publication. | Deferred |
+| COR-1 | P3 | 3 | skills/ship/scripts/knowledge&#95;index.py:172 | Related results from separate parents use parent order. | All direct tiers sort by ID. Expand both parents and sort their related matches together when choosing among them. | Next change to related topic ordering | Deferred |
+| COR-2 | P3 | 3 | skills/ship/scripts/knowledge&#95;index.py:59 | An active pointer can name the file of a retired topic. | No body is opened by the helper. Check topic status before reading. Use related IDs for indexed entries. | Next pointer or retirement policy change | Deferred |
+| COR-5 | P3 | 3 | skills/ship/scripts/handoff.py:92 | An unrelated ancestor manifest can block access to a valid store. | Choose a private root outside the affected ancestor for new records. Preserve any existing store. | When refining store ancestry checks or a real collision is reported. | Deferred |
+| COR-6 | P3 | 3 | skills/ship/scripts/handoff.py:167 | On case-insensitive filesystems two cycle names differing only by case can share one listing and make a listed lookup fail. | Use distinct lowercase cycle names. Existing records recover with the exact original spelling. | When updating cycle naming or recovery listing. | Deferred |
+| REL-1 | P3 | 3 | skills/ship/scripts/knowledge&#95;index.py:191 | A moved source can block the guard for correcting an old pointer. | Use the safe proposal fallback and scoped lookup. Preserve the existing file for owner reconciliation. | Next change to corrective index edits | Deferred |
+| REL-11 | P3 | 3 | skills/ship/scripts/backlog.py:125 | An ignore rule can block delivery even when the backlog is empty. | A narrow owner-approved ignore exception permits the availability check. | When revising empty backlog validation or encountering a matching rule. | Deferred |
