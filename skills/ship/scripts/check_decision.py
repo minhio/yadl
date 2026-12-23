@@ -57,7 +57,7 @@ def dispositions(pending, findings, decisions, readers, number, retry_grants, at
         action = row["action"]
         severity = min(findings.get(key, "P4"), pending.get(key, "P4"))
         if repairing is not None:
-            severity = assess(row, severity, key in repairing, key in selected)
+            severity = assess(row, severity, repairing.get(key), key in selected)
         else:
             require(severity != "P4", "P4 requires the new policy")
         if action == "resolved":
@@ -102,7 +102,8 @@ def decide(state, summary, inspection=None, scope=None):
                 "Shipping requires comprehensive specialist review")
     else:
         coverage = Coverage(state, scope)
-        repairing = set()
+        # Carried reports can raise pending risk without changing an accepted repair.
+        repairing = {}
     target = summary["target"]
     require(state["base"] == target["base"], "Wrong comparison base")
     require(isinstance(state["history"], list), "Missing history")
@@ -230,7 +231,11 @@ def decide(state, summary, inspection=None, scope=None):
             attempted.update(checked)
             pending = checked
             if coverage:
-                repairing = set(checked)
+                # An owner correction can be confirmed without prior acceptance.
+                # Its recurrence still needs a retry grant.
+                attempted.update(key for key, row in event["decisions"].items()
+                                 if row["action"] == "resolved")
+                repairing = checked.copy()
         else:
             raise ValueError("Unknown history event")
     require(rounds < limit, "No remaining automatic review rounds")

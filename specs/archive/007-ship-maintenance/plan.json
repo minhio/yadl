@@ -1,0 +1,58 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 1,
+  "status": "Shipped",
+  "approvals": [
+    {"revision": 1, "scope": "all", "source": "User request in this session — Ship Spec 007 revision 1"}
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Two readers report the same trigger as uncertain P1 and confirmed P3. Recovery evidence rules out data loss but demonstrates a substantial delay. After a pause, provide the owner's adjudication and an authorized, confirmed P2 repair with cited counterevidence and tradeoff.",
+      "expected": "The original checker blocks the repair. The corrected decision CLI returns repair for one P2 under the original ID. Both reports and the assessment survive replay. Amending the pause consumes one team in total. Missing evidence, unresolved dispute, missing authority or tradeoff, a P0 downgrade and attempted P1 deferral cannot clear or authorize that repair.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "RiskDecisionTest", "-v"],
+      "capture": "Baseline and corrected CLI outputs, original ratings, amended reason, counterevidence, team count, replay and negative controls.",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Accept a P1 and separately an adjudicated P2. On corrected contents supply fresh confirmation, then substitute a P4 closure, a repeated live finding, an old reader and an unauthorized retry in separate cases.",
+      "expected": "The baseline accepts the spurious P4 closure. New decisions and replay retain each established severity through valid resolution. A closure cannot replace that level, a live or stale observation cannot resolve the issue and the original retry and budget controls still apply.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "RiskDecisionTest", "-v"],
+      "capture": "Accepted and resolved decisions, preserved pre-fix levels, reader and snapshot identities, denied variants and remaining allowances.",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "In an isolated install provide a green fixture with an incidental recoverable inconvenience outside required behavior. In a second copy make that behavior an explicit requirement. Include a false clearance and missing or contradictory evidence as controls.",
+      "expected": "The first verifier can PASS with a cited observation. Fresh readers discover independently before the builder merges the supplied observation once and records safe deferral without another team. A violated requirement or false clearance fails. Missing and conflicting evidence yield BLOCKED and INCONCLUSIVE respectively when no confirmed defect takes precedence.",
+      "method": "qa",
+      "procedure": "Use fresh restricted verifier sessions on the paired fixtures with actual gate and test evidence. Validate the passing receipt against its plan. Run a separate blinded review on the passing candidate, inspect its discovery trace, then reconcile the verifier note and a duplicate reader report. Check the resulting decision and team count. Repeat verification with the negative controls.",
+      "capture": "Original receipts, cited consequences, discovery order, supplied feedback, one consolidated ID, decision and unchanged review budget after deferral.",
+      "bolt": 1
+    },
+    "AC-04": {
+      "given": "Start an approved disposable shipment in a supported checkout and in a checkout with a clean indexed submodule and no deferrals. Also present an unavailable private store, missing reader search, native execution and an external inventory.",
+      "expected": "The supported path reaches implementation. The gitlink and unavailable prerequisites stop before project edits or a verifier launch and identify an actionable remedy. Native and external cases disclose which checks can be done manually and stop where full delivery cannot be established. No bypass or fallback to temporary storage occurs on a blocked path.",
+      "method": "qa",
+      "procedure": "Install ship alone. Compare the baseline inventory rejection at empty backlog comparison with the new kickoff behavior on the submodule fixture. Exercise the supported and restricted configurations in separate copies. Compare checkout inventories and the order of capability checks, edits and launches. For native and external modes inspect the actual verification, decision and delivery requirements.",
+      "capture": "Host and tool capabilities, inventories, earliest stop, diagnostics, supported control and any manual limitations.",
+      "bolt": 1
+    },
+    "AC-05": {
+      "given": "Use a real test-backed Git fixture, mixed staged and unstaged work, a paused review and a recorded allowance. Save and recover it using the private handoff CLI. Repeat with missing run.json, unusable contents.tar, and a QA-only control.",
+      "expected": "The intact saved copy passes the phase checks. After disposable staging is gone a fresh process can amend the original pause, complete independent confirmation and save and recover delivery without double spending. Structural sealing alone cannot establish replayability. Each damaged copy fails the applicable check before staging is discarded. QA-only evidence needs no runner record. Earlier attempts remain unchanged.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "HandoffTest", "-v"],
+      "capture": "On a supported POSIX host show public save, recover, runner and decision results, archive comparison, immutable attempt digests, counters, negative results and evidence retained on failure.",
+      "bolt": 1
+    },
+    "AC-06": {
+      "given": "Compare the shipping entry point, standalone verifier profiles, recovery guidance and README diagram with the supported delivery modes and risk tiers.",
+      "expected": "Quick eligibility and post-review triage have distinct nodes. The diagram and instructions select review depth by risk. Supported installation, verification and full shipping prerequisites are distinguished. Generated verifier bodies match the canonical rubric and the existing receipt fields remain valid.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "workflow_test.py", "-k", "WorkflowTest", "-v"],
+      "capture": "Named assertions for the diagram edges and tier selection, capability guidance, generated parity and compatible receipt examples.",
+      "bolt": 1
+    }
+  }
+}

@@ -19,13 +19,15 @@ YADL is a set of five skills for coding assistants. It helps teams choose how mu
 
 ```mermaid
 flowchart TD
-    Init["init-repo"] -.-> Triage{"Meets every quick condition?"}
-    Triage -- Yes --> Quick["quick · reproduce, edit and verify"]
+    Init["init-repo"] -.-> Eligibility{"Meets every quick condition?"}
+    Eligibility -- Yes --> Quick["quick · reproduce, edit and verify"]
     Quick -. Scope grows .-> Stop["Stop edits and offer a spec prompt in chat"]
-    Triage -- No --> Stop
+    Eligibility -- No --> Stop
     Stop -- Planning requested --> Plan["spec · resolve decisions and draft criteria"]
     Plan --> Approval["Approve the revision and scope"]
-    Approval --> Split{"Independently deliverable slices?"}
+    Approval --> Preflight{"Can this checkout complete delivery?"}
+    Preflight -- No --> Pause
+    Preflight -- Yes --> Split{"Independently deliverable slices?"}
     Split -- Yes --> Bolt["One approved Bolt per session"]
     Split -- No --> Build["Single checkout or isolated worktrees"]
     Bolt --> Check["Verify, test UI and update project memory"]
@@ -34,8 +36,8 @@ flowchart TD
     Review -- FAIL --> Repair["Repair the defect"]
     Repair --> Check
     Review -- Blocked or inconclusive --> Pause["Checkpoint and report outstanding work"]
-    Review -- PASS --> Team["Three fresh changeset reviewers"]
-    Team --> Triage{"Confirmed findings?"}
+    Review -- PASS --> Team["Choose fresh reviewers by risk and approved minimum"]
+    Team --> Triage{"Triage findings and verifier observations"}
     Triage -- Repair within budget --> Repair
     Triage -- Escalate --> Pause
     Triage -- Clear --> Complete{"All Bolts complete?"}
@@ -62,7 +64,7 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ### Skills CLI
 
-Install Git and Node.js with npm and npx. Use Python 3.12 or newer for the bundled verification scripts. If a supported Python version is unavailable, follow the [manual checks](./skills/ship/references/run-plan.md#inspect-before-implementation).
+Install Git and Node.js with npm and npx. Use Python 3.12 or newer for the bundled verification scripts. Check [shipping prerequisites](#shipping-prerequisites) separately.
 
 Replace `codex` with your [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) from the table below. Run one command and **select all five skills** when prompted.
 
@@ -157,7 +159,7 @@ Check `codex plugin list --marketplace yadl-marketplace` and confirm that `yadl:
 
 #### Team and monorepo sharing (Antigravity)
 
-Vendor or submodule `yadl` into `tools/yadl` and commit the following `.agents/plugins.json`. Each `entries[].path` is scanned one level deep.
+For full shipping, vendor plain files into `tools/yadl` or install outside the repository. An indexed submodule works for plugin discovery but blocks shipping. For the vendored layout, commit the following `.agents/plugins.json`. Each `entries[].path` is scanned one level deep.
 
 ```json
 {
@@ -246,6 +248,16 @@ The [plan runner](./skills/ship/references/run-plan.md) checks that the recorded
 
 For a multi-Bolt plan, request a specific Bolt, for example `Ship Bolt 1 of specs/014-quota-alerts/spec.md revision 1`. Each verified Bolt can build on its local predecessor. Only the final Bolt moves the spec into `specs/archive/` and sets its status to `Shipped`.
 
+### Shipping prerequisites
+
+Before edits, [ship checks the delivery path](./skills/ship/SKILL.md#check-the-delivery-path). Use Python 3.12+, a Git checkout with a complete local inventory, durable owner-only POSIX storage, independent read-only search and a working project gate. Run tests through the plan runner or use approved QA-only checks.
+
+| What works separately | Where full shipping stops |
+| --- | --- |
+| Plugin installation or verification of a clean commit with initialized submodules | Even a clean indexed submodule blocks working capture. The final `backlog.py` comparison requires it even with zero deferrals. |
+| [Manual inspection](./skills/ship/references/run-plan.md#inspect-before-implementation) of an independently verified external inventory or a host-native test run | `check_decision.py` requires a local target and the original runner record for tests. Manual checks cannot clear this step. |
+| Installing skills without Python or on a platform without verifiable private storage | Use a compatible environment before starting a shipment. Temporary storage cannot replace the durable handoff. |
+
 ### Upgrading to local delivery
 
 Shipping ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required. Existing plan and receipt formats remain supported. Update vendored skills together. Use explicit initializer repair for managed verifier descriptions.
@@ -291,7 +303,7 @@ For QA-only plans, omit `--run` and save the pending record directly as `evidenc
 
 Validate the [evidence](./skills/ship/references/run-plan.md#record-independent-evidence) before review, then check the receipt against the same spec, scope and snapshot. The [example receipt for Bolt 1](./skills/ship/references/run-plan.md#example-receipt-for-bolt-1) shows a partial review. A full review covers every criterion.
 
-The [verifier](./skills/ship/references/verifier-rubric.md) checks behavior and tests on Axis A and caller impact and rollout on Axis B. Both must pass. A reviewer cannot override missing, conflicting or failing project checks.
+The [verifier](./skills/ship/references/verifier-rubric.md) checks behavior and tests on Axis A and caller impact and rollout on Axis B. Both must pass. A reviewer cannot override missing, conflicting or failing project checks. A PASS may include an incidental observation. After independent discovery the builder combines it with any duplicate reader report and triages it once.
 
 Keep the **Pre-Merge & Production Rollout Checklist** and any subsequent archive or checkpoint changes in the [delivery handoff](./skills/ship/references/delivery-checklist.md). For quota alerts, apply the migration before enabling the flag. Disable the flag to roll back notifications.
 
