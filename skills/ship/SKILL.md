@@ -7,6 +7,8 @@ description: >-
 
 # Ship a specification
 
+Resuming between independent readers? Start with [the interrupted team](./references/recovery-protocol.md#resume-between-independent-readers). Keep the original approval and stop rules.
+
 ## 1. Check approval before running project code
 
 Start with read-only inspection of project instructions, `spec.md` and its sibling `plan.json`. In the plan, compare the current revision and scope with the approval record and the user's actual request.
@@ -53,7 +55,7 @@ On FAIL repair and repeat steps 3–4 including affected live QA. Stop after thr
 
 ## 5. Review the changeset
 
-At kickoff record the [review policy](./references/feedback.md#choose-the-team). After verifier PASS, assess actual risk and launch fresh read-only readers on that snapshot. Start with comprehensive coverage. Use Standard for bounded changes, Elevated for a contained integration, [Thorough review](./review.md) with three independent fresh readers for high risk, and Deep for critical work. Honor higher requested coverage. Keep readers separate from the verifier. Supply the approved intent and local base. Withhold the verdict, prior feedback and lessons during discovery. Check access, search, coverage and original citations.
+At kickoff record the [review policy](./references/feedback.md#choose-the-team). After verifier PASS, assess actual risk and launch fresh read-only readers on that snapshot. Start with comprehensive coverage. Use Standard for bounded changes, Elevated for a contained integration, [Thorough review](./review.md) with three independent fresh readers for high risk, and Deep for critical work. Honor higher requested coverage. Keep readers separate from the verifier. Supply the approved intent and local base. Use the [assignment template](./references/reader.md#initial-thorough-assignment) for the first full Thorough team. Withhold the verdict, prior feedback and lessons during discovery. Check access, search, coverage and original citations.
 
 Withhold incidental verifier observations until independent discovery is recorded. Include them in supplied feedback and follow the [feedback protocol](./references/feedback.md) for decisions and human escalation. Reverify repairs before any fresh review. Use focused review only for a proven bounded cumulative repair. Count each complete team once. Stop when verified and clear, including with safe deferrals. Keep the [backlog](./references/recovery-protocol.md#deferred-work) available for later selection.
 
