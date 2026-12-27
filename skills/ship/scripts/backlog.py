@@ -26,6 +26,17 @@ def advisory(decision, number):
                 reason=reason, revisit=decision["revisit"])
 
 
+def disproves_original(key, decision, snapshot):
+    """Validate a rejection against the open deferral without applying it."""
+    require(decision["confidence"] == "confirmed", "Unconfirmed rejection")
+    cited(decision["counterevidence"])
+    if decision.get("disproof") == "repeat":
+        return False
+    require(decision.get("disproof") == "original" and decision.get("original_snapshot") == snapshot,
+            f"Clarify whether rejection disproves the original {key}")
+    return True
+
+
 def fold(events, rows, origins, cycle):
     """Apply one cycle. A rejection speaks only to the evidence it addresses."""
     number = 0
@@ -34,6 +45,12 @@ def fold(events, rows, origins, cycle):
             continue
         number += 1
         if event["kind"] == "superseded":
+            # Check the pause against the deferrals then in force. Even a valid
+            # rejection from a discarded team cannot close the original.
+            if event["phase"] == "paused":
+                for key, decision in event["decisions"].items():
+                    if key in rows and decision["action"] == "rejected":
+                        disproves_original(key, decision, origins[key][1])
             continue
         for key, decision in event["decisions"].items():
             action = decision["action"]
@@ -44,13 +61,8 @@ def fold(events, rows, origins, cycle):
             if key not in rows:
                 continue
             if action == "rejected":
-                require(decision["confidence"] == "confirmed", "Unconfirmed rejection")
-                cited(decision["counterevidence"])
-                if decision.get("disproof") == "repeat":
+                if not disproves_original(key, decision, origins[key][1]):
                     continue
-                require(decision.get("disproof") == "original"
-                        and decision.get("original_snapshot") == origins[key][1],
-                        f"Clarify whether rejection disproves the original {key}")
             elif action == "resolved":
                 require(decision["confidence"] == "confirmed" and decision["reader"] in event["readers"],
                         "Resolution requires independent confirmation")

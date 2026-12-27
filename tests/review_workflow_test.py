@@ -1775,6 +1775,235 @@ class ReviewSummaryTest(ProjectFixture, unittest.TestCase):
         return dict(spec="repo", order=[r["decision"]["cycle"] for r in records],
                     records=records, requests=requests or [])
 
+    # A4. Compare a live rejection, the same saved rejection and cross-cycle replay.
+    ambiguous = "Clarify whether rejection disproves the original G"
+    missing_proof = "Missing counterevidence"
+
+    def a4_run(self, script, *args, **inputs):
+        if script == "backlog.py":
+            inputs["before"] = args[0].read_bytes().decode()
+        result = subprocess.run([sys.executable, SCRIPTS / script, *args], cwd=self.repo,
+                                capture_output=True, text=True)
+        if script == "backlog.py":
+            inputs["after"] = args[0].read_bytes().decode()
+        # Keep the regular suite quiet. The acceptance run can retain the raw observations.
+        if os.environ.get("YADL_A4_TRACE") == "1":
+            print("A4 " + json.dumps(dict(test=self._testMethodName, script=script, inputs=inputs,
+                                           exit=result.returncode, stdout=result.stdout, stderr=result.stderr)),
+                  flush=True)
+        return result
+
+    def a4_rejection(self, variant):
+        row = dict(self.rejection)
+        if variant != "uncited":
+            row["counterevidence"] = "src.py:1 repeated report disproved on this checkout"
+        if variant in ("repeat", "uncited"):
+            row["disproof"] = "repeat"
+        elif variant == "unknown":
+            row["disproof"] = "unspecified"
+        elif variant in ("original", "wrong", "unbound"):
+            row.update(disproof="original", counterevidence="src.py:1 original trigger disproved")
+            if variant != "unbound":
+                row["original_snapshot"] = self.origin if variant == "original" else self.pause
+        else:
+            self.assertEqual(variant, "missing")
+        return row
+
+    def a4_start(self, defer=True):
+        self.add("F", "P1", "accepted")
+        if defer:
+            self.add("G", "P3", "deferred")
+        first = self.check("repair")
+        self.original = first["backlog"]
+        self.origin = first["event"]["snapshot"]
+        if defer:
+            self.assertEqual(self.original["G"]["round"], 1)
+        self.state["history"].extend([first["event"], dict(kind="verifier-unused", id="lost",
+                                                          reason="lost checkout")])
+        self.source.write_text("corrected writes")
+        self.refresh(2)
+        self.pause = self.target["snapshot"]
+        self.assertNotEqual(self.origin, self.pause)
+        self.state["feedback"] = {"F": dict(source="interrupted reader", severity="P1",
+                                            evidence="src.py:1 interrupted write loses data")}
+        self.state["decisions"]["F"] = dict(action="escalated", assessed="P1", confidence="uncertain",
+                                             reason="owner checks writes")
+        self.rejection = self.add("G", "P3", "rejected")
+
+    def a4_decide(self, variant):
+        self.state["decisions"]["G"] = self.a4_rejection(variant)
+        self.write_records()
+        return self.a4_run("check_decision.py", self.spec, self.out, snapshot=self.target["snapshot"],
+                           history=self.state["history"], rejection=self.state["decisions"]["G"])
+
+    def a4_blocked(self, result, reason):
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("BLOCKED: " + reason, result.stderr)
+
+    def a4_live(self, variant, block=None, defer=True):
+        self.a4_start(defer)
+        result = self.a4_decide(variant)
+        if block:
+            return self.a4_blocked(result, block)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual((data["action"], data["review_round"], data["review_limit"],
+                          data["escalations"]), ("pause", 2, 3, ["F"]))
+        self.assertEqual(data["backlog"], self.original if variant == "repeat" else {})
+
+    def a4_resume(self, saved, triage=False):
+        # Only vary a real pause, never the output of a blocked live attempt.
+        self.state["decisions"]["G"] = self.a4_rejection("repeat")
+        event = self.check("pause")["event"]
+        event.update(kind="superseded", source="checkout changed", phase="paused",
+                     authorization="owner requests reassessment after drift")
+        event["decisions"]["G"] = self.a4_rejection(saved)
+        if triage:
+            event.update(phase="triage", escalations=[])
+            for field in ("outcome", "accepted", "authorization"):
+                del event[field]
+        self.state["history"].append(event)
+        self.source.write_text("all writes present")
+        self.refresh(3)
+        self.assertNotIn(self.target["snapshot"], (self.origin, self.pause))
+        self.state["decisions"]["F"] = dict(action="resolved", assessed="P1", confidence="confirmed",
+                                             reader="generalist3", reason="src.py:1 verified repaired writes")
+        self.add("G", "P3", "rejected")
+        return event
+
+    def a4_delivered(self, result, expected):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual((data["action"], data["review_round"], data["review_limit"]), ("deliver", 3, 3))
+        self.assertEqual(data["backlog"], expected)
+        return data
+
+    def a4_replay(self, saved, block=None, fresh="repeat", defer=True):
+        self.a4_start(defer)
+        self.a4_resume(saved)
+        result = self.a4_decide(fresh)
+        if block:
+            return self.a4_blocked(result, block)
+        self.a4_delivered(result, {} if fresh == "original" else self.original)
+
+    def a4_bundle(self, saved, block=False):
+        self.state["cycle"] = "earlier"
+        self.add("G", "P3", "deferred")
+        first = self.record()
+        row = first["decision"]["backlog"]["G"]
+        self.state.update(cycle="later", history=[])
+        self.source.write_text("new cycle")
+        self.refresh(4)  # Distinct verifier and reader from the earlier cycle.
+        self.a4_start(defer=False)
+        earlier = first["decision"]["event"]["snapshot"]
+        self.assertNotIn(earlier, (self.origin, self.pause))
+        self.origin = earlier
+        self.a4_resume(saved)
+        local = self.a4_delivered(self.a4_decide("repeat"), {})
+        bundle = self.bundle(first, dict(history=self.state["history"], decision=local))
+        path = self.out / "bundle.json"
+        before = json.dumps(bundle).encode()
+        path.write_bytes(before)
+        preview = self.a4_run("backlog.py", path)
+        after = path.read_bytes()
+        if not block:
+            requests = self.out / "requests.json"
+            requests.write_text("[]")
+            follow = self.a4_run("backlog.py", path, "--follow", requests, "--spec", bundle["spec"],
+                                 requests=[])
+        self.assertEqual(before, after)
+        self.assertEqual(before, path.read_bytes())
+        if block:
+            return self.a4_blocked(preview, self.ambiguous)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(preview.stdout.splitlines()[4:],
+                         ["| G | P3 | 1 | src.py:1 | lost update | retry manually | remove retry | Deferred |"])
+        self.assertEqual(follow.returncode, 0, follow.stderr)
+        self.assertEqual(json.loads(follow.stdout), {"G": dict(row, origin="earlier", status="deferred")})
+
+    def test_a4_ac01_01_repeat(self):
+        self.a4_live("repeat")
+
+    def test_a4_ac01_02_original(self):
+        self.a4_live("original")
+
+    def test_a4_ac01_03_missing_scope(self):
+        self.a4_live("missing", self.ambiguous)
+
+    def test_a4_ac01_04_unknown_scope(self):
+        self.a4_live("unknown", self.ambiguous)
+
+    def test_a4_ac01_05_missing_snapshot(self):
+        self.a4_live("unbound", self.ambiguous)
+
+    def test_a4_ac01_06_pause_snapshot(self):
+        self.a4_live("wrong", self.ambiguous)
+
+    def test_a4_ac01_07_missing_counterevidence(self):
+        self.a4_live("uncited", self.missing_proof)
+
+    def test_a4_ac01_19_first_report(self):
+        self.a4_live("missing", defer=False)
+
+    def test_a4_ac02_08_repeat(self):
+        self.a4_replay("repeat")
+
+    def test_a4_ac02_09_original_still_deferred(self):
+        self.a4_replay("original")
+
+    def test_a4_ac02_10_missing_scope(self):
+        self.a4_start()
+        self.a4_resume("missing")
+        repeat = self.a4_decide("repeat")
+        original = self.a4_decide("original")
+        self.a4_blocked(repeat, self.ambiguous)
+        self.a4_blocked(original, self.ambiguous)
+
+    def test_a4_ac02_11_unknown_scope(self):
+        self.a4_replay("unknown", self.ambiguous)
+
+    def test_a4_ac02_12_missing_snapshot(self):
+        self.a4_replay("unbound", self.ambiguous)
+
+    def test_a4_ac02_13_pause_snapshot(self):
+        self.a4_replay("wrong", self.ambiguous)
+
+    def test_a4_ac02_14_missing_counterevidence(self):
+        self.a4_replay("uncited", self.missing_proof)
+
+    def test_a4_ac02_15_fresh_original(self):
+        self.a4_replay("repeat", fresh="original")
+
+    def test_a4_ac02_16_fresh_missing_scope(self):
+        self.a4_replay("repeat", self.ambiguous, fresh="missing")
+
+    def test_a4_ac02_17_before_triage(self):
+        self.a4_start()
+        event = self.a4_resume("repeat", triage=True)
+        del event["decisions"]
+        self.a4_delivered(self.a4_decide("repeat"), self.original)
+
+    def test_a4_ac02_18_decisions_before_triage(self):
+        self.a4_start()
+        self.a4_resume("repeat", triage=True)
+        self.a4_blocked(self.a4_decide("repeat"), "Use the paused record for prior decisions or grants")
+
+    def test_a4_ac02_20_first_report(self):
+        self.a4_replay("missing", defer=False)
+
+    def test_a4_ac03_21_repeat(self):
+        self.a4_bundle("repeat")
+
+    def test_a4_ac03_22_original_still_deferred(self):
+        self.a4_bundle("original")
+
+    def test_a4_ac03_23_missing_scope(self):
+        self.a4_bundle("missing", block=True)
+
+    def test_a4_ac03_24_pause_snapshot(self):
+        self.a4_bundle("wrong", block=True)
+
     def summary(self, bundle, ok=True):
         path = self.out / "bundle.json"
         source = bundle if isinstance(bundle, bytes) else json.dumps(bundle).encode()
