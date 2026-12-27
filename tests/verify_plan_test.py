@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 PYTHON = "python" if os.name == "nt" else "python3"
@@ -14,9 +15,58 @@ TEMPLATE = (SKILLS / "spec/references/plan.template.json").read_text()
 EXAMPLE = "# Quota alerts\nSee plan.json for the acceptance checks.\n"
 APPROVED = {"revision": 1, "scope": "all", "source": "user request"}
 
+# A real child process for each distinct argument array. Keep observations outside Git.
+BATCH_STEP = """\
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+step = sys.argv[1]
+with Path("../starts").open("a") as trace:
+    trace.write(step)
+feature = Path("feature")
+generated = Path("generated")
+if step in ("A", "F"):
+    feature.write_text("on")
+    sys.exit(7 if step == "F" else 0)
+elif step in ("B", "L"):
+    value = feature.read_text()
+    if step == "B":
+        feature.write_text("off")
+    sys.exit(value != "on")
+elif step in ("C", "D"):
+    sys.exit(feature.read_text() != "off")
+elif step == "U":
+    generated.write_text("on")
+elif step == "V":
+    value = generated.read_text()
+    generated.unlink()
+    sys.exit(value != "on")
+elif step == "I":
+    feature.write_text("on")
+    subprocess.run(["git", "add", "feature"], check=True)
+    feature.write_text("off")
+elif step == "J":
+    value = subprocess.check_output(["git", "show", ":feature"])
+    subprocess.run(["git", "restore", "--staged", "feature"], check=True)
+    sys.exit(value != b"on")
+elif step == "T":
+    if "--stable" not in sys.argv:
+        feature.write_text("on")
+    Path("../deadline").write_text(str(time.monotonic() + 3))
+    time.sleep(3)
+    Path("../awake").touch()
+else:
+    raise ValueError(step)
+"""
+
 
 class VerifyPlanTest(unittest.TestCase):
     def setUp(self):
+        self.new_fixture()
+
+    def new_fixture(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -49,11 +99,14 @@ class VerifyPlanTest(unittest.TestCase):
         self.git("commit", "-qm", "Approved plan")
         return self.git("rev-parse", "HEAD")
 
-    def invoke(self, *args, snapshot="external-working-1", success=True):
+    def run_cli(self, *args, snapshot):
         identifier = [] if snapshot is None else [snapshot]
         cli = [json.dumps(arg) if isinstance(arg, list) else arg for arg in args]
-        run = subprocess.run([sys.executable, self.runner, self.spec, *identifier, *cli],
+        return subprocess.run([sys.executable, self.runner, self.spec, *identifier, *cli],
                               cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=30)
+
+    def invoke(self, *args, snapshot="external-working-1", success=True):
+        run = self.run_cli(*args, snapshot=snapshot)
         self.assertEqual(run.returncode == 0, success, run.stderr)
         # An intentionally failing child test can print its own traceback.
         self.assertNotIn(f'File "{self.runner}"', run.stderr)
@@ -415,3 +468,160 @@ class VerifyPlanTest(unittest.TestCase):
                 self.assertIn(message, run.stderr)
                 self.assertFalse(run.stdout)
                 (self.repo / "result.txt").unlink()
+
+    def check_batch_record(self, run, actual, logged, criteria, approved, snapshot, initial):
+        data = json.loads(run.stdout)
+        self.assertEqual(data["snapshot"], snapshot or initial)
+        by_command = dict(zip(actual, logged, strict=True))
+        for ac, key in zip(criteria, approved, strict=True):
+            entry = data["checks"][ac]
+            self.assertEqual(entry["exit"], by_command[key])
+            if by_command[key]:
+                self.assertEqual(entry["result"], "FAIL")
+        self.complete(run)
+        validation = self.run_cli("--evidence", self.evidence, snapshot=snapshot)
+        self.assertEqual(validation.returncode, int(any(logged)), validation.stderr)
+        if any(logged):
+            self.assertIn("test exited", validation.stderr)
+        return validation.returncode
+
+    def assert_batch(self, approved, starts, exits, *, requested=None, selector=None, blocked=None,
+                     modified=False, layers=False, stable_timeout=False):
+        # Each variant gets a newly committed project and its own external records.
+        root = self.repo.parent
+        feature = self.repo / "feature"
+        notes = self.repo / "notes"
+        feature.write_text("base" if modified else "off")
+        notes.write_text("base")
+        (self.repo / "step.py").write_text(BATCH_STEP)
+        commands = {key: [PYTHON, "step.py", key] for key in approved}
+        if stable_timeout:
+            commands["T"].append("--stable")
+        criteria = {f"AC-{i:02d}": dict(given="Selected checkout", expected="Success", bolt=1,
+                                          method="test", procedure=commands[key], capture="Child exit")
+                    for i, key in enumerate(approved, 1)}
+        self.save_plan(criteria=criteria)
+        head = self.init_repo()
+        if modified:
+            feature.write_text("off")
+        if layers:
+            notes.write_text("staged")
+            self.git("add", "notes")
+            notes.write_text("pending")
+            (self.repo / "extra").write_text("untracked")
+
+        before = self.git("status", "--porcelain")
+        initial = json.loads(self.invoke(snapshot=None).stdout)["snapshot"]
+        snapshot = {"HEAD": head, "pinned": initial, None: None}[selector]
+        args = ["--timeout", "2"] if "T" in approved else []
+        for key in requested or approved:
+            args.extend(["--run", commands[key]])
+        run = self.run_cli(*args, snapshot=snapshot)
+        trace = root / "starts"
+        actual = trace.read_text() if trace.exists() else ""
+        logged = [int(line[5:]) for line in run.stderr.splitlines() if line.startswith("Exit ")]
+        after = self.git("status", "--porcelain")
+        observed = dict(requested=requested or approved, starts=actual, exits=logged, runner=run.returncode,
+                        feature=feature.read_text(), index=self.git("show", ":feature"), status=after,
+                        json=bool(run.stdout), diagnostic=run.stderr.splitlines())
+        # Inspect even a false pass on the old runner before asserting the corrected stop point.
+        if run.stdout:
+            observed["validation"] = self.check_batch_record(
+                run, actual, logged, criteria, approved, snapshot, initial)
+
+        self.assertEqual(actual, starts, observed)
+        self.assertEqual(logged, exits, observed)
+        self.assertEqual(run.returncode, int(bool(blocked) or any(exits)), observed)
+        if blocked:
+            self.assertEqual(run.stdout, "")
+            self.assertIn("BLOCKED", run.stderr)
+            self.assertIn(blocked, run.stderr)
+        else:
+            self.assertTrue(run.stdout, observed)
+        if modified:
+            self.assertIn("M feature", before)
+            self.assertEqual(after, before)
+        if stable_timeout:
+            self.assertEqual(after, before)
+        if layers:
+            self.assertEqual(after, before)
+            self.assertEqual(self.git("show", ":notes"), "staged")
+            self.assertEqual(notes.read_text(), "pending")
+            self.assertEqual((self.repo / "extra").read_text(), "untracked")
+        if "T" in approved:
+            self.assertIn("Test timed out", run.stderr)
+            deadline = float((root / "deadline").read_text())
+            time.sleep(max(0, deadline + 0.2 - time.monotonic()))
+            self.assertFalse((root / "awake").exists())
+        return observed
+
+    def test_ac01_m01_tracked(self):
+        for modified in (False, True):
+            with self.subTest(modified=modified):
+                if modified:
+                    self.new_fixture()
+                result = self.assert_batch("AB", "A", [0], modified=modified, blocked="Checkout changed")
+                self.assertEqual(result["feature"], "on")
+
+    def test_ac01_m02_pinned(self):
+        result = self.assert_batch("AB", "A", [0], selector="pinned", blocked="Working snapshot does not match")
+        self.assertEqual(result["feature"], "on")
+
+    def test_ac01_m03_commit(self):
+        result = self.assert_batch("AB", "A", [0], selector="HEAD", blocked="requires a clean checkout")
+        self.assertEqual(result["feature"], "on")
+
+    def test_ac01_m04_untracked(self):
+        self.assert_batch("UV", "U", [0], blocked="Checkout changed")
+        self.assertEqual((self.repo / "generated").read_text(), "on")
+
+    def test_ac01_m05_index_only(self):
+        result = self.assert_batch("IJ", "I", [0], blocked="Checkout changed")
+        self.assertEqual((result["index"], result["feature"]), ("on", "off"))
+
+    def test_ac01_m06_later_writer(self):
+        result = self.assert_batch("CAB", "CA", [0, 0], blocked="Checkout changed")
+        self.assertEqual(result["feature"], "on")
+
+    def test_ac02_m07_failed_writer(self):
+        result = self.assert_batch("FB", "F", [7], blocked="Checkout changed")
+        self.assertEqual(result["feature"], "on")
+
+    def test_ac02_m08_late_block(self):
+        result = self.assert_batch("AL", "A", [0], blocked="Checkout changed")
+        self.assertEqual(result["feature"], "on")
+
+    def test_ac03_m09_final_writer(self):
+        for commands in ("A", "CA"):
+            with self.subTest(commands=commands):
+                if commands == "CA":
+                    self.new_fixture()
+                result = self.assert_batch(commands, commands, [0] * len(commands), blocked="Checkout changed")
+                self.assertEqual(result["feature"], "on")
+
+    def test_ac03_m10_reader_alone(self):
+        self.assert_batch("B", "B", [1])
+
+    def test_ac03_m11_stable_worktree(self):
+        self.assert_batch("CD", "CD", [0, 0])
+        self.new_fixture()
+        self.assert_batch("CD", "CD", [0, 0], selector="pinned")
+
+    def test_ac03_m12_reverse_commit_order(self):
+        self.assert_batch("CD", "DC", [0, 0], requested="DC", selector="HEAD")
+
+    def test_ac03_m13_shared_dirty(self):
+        self.assert_batch("CDC", "CD", [0, 0], requested="CCDC", layers=True)
+
+    def test_ac03_m14_incomplete(self):
+        self.assert_batch("CD", "", [], requested="C", blocked="Supply each distinct")
+
+    def test_ac03_m15_timeout(self):
+        result = self.assert_batch("TC", "T", [], blocked="Checkout changed")
+        self.assertEqual(result["feature"], "on")
+        self.new_fixture()
+        result = self.assert_batch("TC", "T", [], stable_timeout=True, blocked="timed out")
+        self.assertEqual(result["feature"], "off")
+
+    def test_ac03_m16_stable_failure(self):
+        self.assert_batch("BC", "BC", [1, 0])

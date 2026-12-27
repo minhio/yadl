@@ -148,15 +148,20 @@ def test_commands(plan):
     return {tuple(step["procedure"]) for step in plan.values() if step["method"] == "test"}
 
 
-def execute(plan, commands, timeout):
+def execute(plan, commands, timeout, *, selector, snapshot):
     # Compare the complete set before launching any caller-supplied command.
     if set(commands) != test_commands(plan):
         raise ValueError("Supply each distinct in-scope test command with --run, and no others")
     exits = {}
     for command in dict.fromkeys(commands):
         print(f"Running {json.dumps(command)}", file=sys.stderr, flush=True)
-        exits[command] = run_test(command, timeout)
-        print(f"Exit {exits[command]}", file=sys.stderr)
+        try:
+            exits[command] = run_test(command, timeout)
+            print(f"Exit {exits[command]}", file=sys.stderr)
+        finally:
+            # A later test could consume the change and restore the original checkout.
+            if resolve_snapshot(selector) != snapshot:
+                raise ValueError("Checkout changed during the planned tests")
     return exits
 
 
@@ -242,11 +247,7 @@ def main():
         snapshot = resolve_snapshot(args.snapshot)
         exits = {}
         if args.run:
-            try:
-                exits = execute(plan, args.run, args.timeout)
-            finally:
-                if resolve_snapshot(args.snapshot) != snapshot:
-                    raise ValueError("Checkout changed during the planned tests")
+            exits = execute(plan, args.run, args.timeout, selector=args.snapshot, snapshot=snapshot)
         template = prepare(spec_sha256, snapshot, args.bolt, plan, exits)
         if not args.evidence:
             print(json.dumps(template, indent=2))
