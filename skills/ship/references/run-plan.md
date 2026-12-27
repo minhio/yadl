@@ -49,6 +49,10 @@ For a preview without approval, execution or evidence, use `--draft` alone. Othe
 python3 "$runner" "$spec" --revision 2 --bolt 1
 ```
 
+The approved preview reports the written review levels on stderr, for example `Review floors: minimum=thorough follow-up=standard`. Compare both with the original narrative. An `unset` value means the runner found no declaration for that field. Stop if the text states a level the preview missed or the two disagree. For a genuinely absent field, use the [kickoff assessment](./feedback.md#choose-the-team).
+
+Use separate lines such as `Review minimum: thorough` and `Review follow-up: standard` with the explanation below. The runner also reads a bold label including the colon, a `- ` list prefix or one nonempty parenthesized reason after the level. The strongest declaration for each field applies. An invalid value blocks even after a valid declaration. Preserve approved text and resolve discrepancies before work.
+
 Compare the pending criteria with the approved scope. Confirm tooling is available. Add planned tests during implementation as needed. For bugs, reproduce the failure before fixing it.
 
 ## Run on the review snapshot

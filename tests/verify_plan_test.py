@@ -1,4 +1,5 @@
 """Check the standalone ship CLI against the published spec format."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -129,6 +130,81 @@ class VerifyPlanTest(unittest.TestCase):
     def set_command(self, cmd):
         self.document["criteria"]["AC-01"]["procedure"] = cmd
         self.save_plan()
+
+    def b2_run(self, case, *args):
+        run = self.run_cli("--revision", "1", *args, snapshot=None)
+        if os.environ.get("YADL_B2_TRACE") == "1":
+            marker = self.repo.parent / "started"
+            print("B2 " + json.dumps(dict(case=case, narrative=self.spec.read_text(),
+                                          argv=list(map(str, run.args)), exit=run.returncode, stdout=run.stdout,
+                                          stderr=run.stderr, started=marker.exists())), flush=True)
+        return run
+
+    def test_b2_ac01_preview(self):
+        self.init_repo()
+        plain = "Review minimum: thorough"
+        repeat = "Review follow-up: standard"
+        standard = "Review minimum: standard"
+        for case, lines, minimum, follow_up in [
+            ("P", [plain, repeat], "thorough", "standard"),
+            ("B", ["**Review minimum:** thorough", repeat], "thorough", "standard"),
+            ("L", ["- Review minimum: thorough", repeat], "thorough", "standard"),
+            ("I", [plain + " (owner preference)", repeat], "thorough", "standard"),
+            ("N", [], "unset", "unset"),
+            ("W", [standard, repeat], "standard", "standard"),
+            ("R", [standard, "**Review follow-up:** thorough"], "standard", "thorough"),
+            ("C", [standard, "Review follow-up: thorough"], "standard", "thorough"),
+            ("A", [plain, repeat, "Reason for Thorough is owner preference."], "thorough", "standard"),
+            ("minimum-only", [plain], "thorough", "unset"),
+            ("follow-up-only", ["- Review follow-up: Deep (payments)"], "unset", "deep"),
+            ("mixed", ["REVIEW minimum:\tEleVated ", "Review FOLLOW-UP: DEep"], "elevated", "deep"),
+            ("descending", [plain, standard], "thorough", "unset"),
+            ("ascending", [standard, plain], "thorough", "unset"),
+        ]:
+            with self.subTest(case=case):
+                text = EXAMPLE + "\n\n".join(lines)
+                self.spec.write_text(text)
+                run = self.b2_run(case)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                body = json.loads(run.stdout)
+                self.assertEqual(set(body), {"snapshot", "spec_sha256", "bolt", "gate_exits", "checks"})
+                original = json.dumps([text, self.document], sort_keys=True, ensure_ascii=False)
+                self.assertEqual(body["spec_sha256"], hashlib.sha256(original.encode()).hexdigest())
+                self.assertEqual(run.stderr.count("Review floors:"), 1)
+                self.assertIn(f"Review floors: minimum={minimum} follow-up={follow_up}", run.stderr.splitlines())
+
+    def test_b2_ac01_before_execution(self):
+        command = [sys.executable, "-c", "from pathlib import Path; Path('../started').touch()"]
+        self.set_command(command)
+        self.init_repo()
+        marker = self.repo.parent / "started"
+        for case, declaration, field in [
+            ("empty", "Review minimum:", "minimum"),
+            ("unknown", "**Review follow-up:** custom", "follow-up"),
+            ("suffix", "Review minimum: standard\nReview minimum: standard (owner requests thorough", "minimum"),
+            ("blank", "Review minimum: thorough ( )", "minimum"),
+            ("nested", "Review minimum: standard (one (two))", "minimum"),
+            ("trailing", "- Review follow-up: thorough (reason) extra", "follow-up"),
+        ]:
+            self.spec.write_text(EXAMPLE + declaration)
+            for args in [(), ("--run", command)]:
+                with self.subTest(case=case, args=args):
+                    marker.unlink(missing_ok=True)
+                    run = self.b2_run(case, *args)
+                    self.assertFalse(marker.exists())
+                    self.assertEqual((run.returncode, run.stdout), (1, ""))
+                    self.assertIn("BLOCKED", run.stderr)
+                    self.assertIn(f"Invalid review {field}", run.stderr)
+        marker.unlink(missing_ok=True)
+        self.spec.write_text(EXAMPLE + "Review minimum: thorough (owner preference)")
+        run = self.b2_run("valid-run", "--run", command)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertTrue(marker.exists())
+        self.complete(run)
+        validated = self.b2_run("round-trip", "--evidence", self.evidence)
+        self.assertEqual(validated.returncode, 0, validated.stderr)
+        for result in (run, validated, self.invoke("--draft")):
+            self.assertNotIn("Review floors:", result.stderr)
 
     def test_regression_and_receipt(self):
         cmd = [PYTHON, "-m", "unittest", "test_quota"]

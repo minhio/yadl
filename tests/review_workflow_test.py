@@ -1184,6 +1184,77 @@ class RiskDecisionTest(ProjectFixture, unittest.TestCase):
         row.update(counterevidence="src.py:1 both snapshots restore all writes", material_dispute=False)
         self.assertEqual(self.check()["review_round"], 3)
 
+    def b2_decision(self, case, depths, error):
+        # The triple is the recorded minimum, recorded repeat and actual team.
+        level = {"S": "standard", "T": "thorough"}
+        minimum, repeat, mode = (level[key] for key in depths)
+        self.policy.update(minimum=minimum, repeat=repeat)
+        self.team(mode, SPECIALISTS if mode == "thorough" else ["generalist"])
+        self.report["risk"] = "standard"
+        self.write_records()
+        original = {p: p.read_bytes() for p in self.out.glob("*.json")}
+        run = subprocess.run([sys.executable, SCRIPTS / "check_decision.py", self.spec, self.out],
+                             cwd=self.repo, capture_output=True, text=True)
+        if os.environ.get("YADL_B2_TRACE") == "1":
+            print("B2 " + json.dumps(dict(case=case, narrative=self.spec.read_text(),
+                                          policy=self.policy, team=mode, risk=self.report["risk"],
+                                          argv=list(map(str, run.args)), exit=run.returncode, stdout=run.stdout,
+                                          stderr=run.stderr)), flush=True)
+        for path, content in original.items():
+            self.assertEqual(path.read_bytes(), content)
+        if error:
+            self.assertEqual((run.returncode, run.stdout), (1, ""))
+            self.assertIn("BLOCKED", run.stderr)
+            self.assertIn(error, run.stderr)
+        else:
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout)["action"], "deliver")
+
+    def test_b2_ac02_decisions(self):
+        plain = "Review minimum: thorough\nReview follow-up: standard"
+        standard = "Review minimum: standard\n"
+        floor = "Review below approved depth"
+        for text, probes in [
+            (plain, [("01", "SSS", floor), ("02", "TST", None), ("03", "TSS", "Insufficient review depth")]),
+            ("**Review minimum:** thorough\nReview follow-up: standard",
+             [("04", "SSS", floor), ("05", "TST", None)]),
+            ("- " + plain, [("06", "SSS", floor), ("07", "TST", None)]),
+            ("Review minimum: thorough (owner preference)\nReview follow-up: standard",
+             [("08", "SSS", floor), ("09", "TST", None)]),
+            ("Legacy design", [("10", "SSS", None), ("11", "TST", None)]),
+            # The CLI cannot see the owner's separate request for Thorough in W12.
+            (standard + "Review follow-up: standard", [("12", "SSS", None), ("13", "TST", None)]),
+            (standard + "**Review follow-up:** thorough",
+             [("14", "SSS", floor), ("15", "TST", floor), ("16", "STS", None)]),
+            (standard + "Review follow-up: thorough",
+             [("17", "SSS", floor), ("18", "TST", floor), ("19", "STS", None)]),
+            (plain + "\n\nReason for Thorough is owner preference.",
+             [("20", "SSS", floor), ("21", "TST", None)]),
+        ]:
+            self.spec.write_text(text)
+            self.refresh(1)
+            for case, depths, error in probes:
+                with self.subTest(case=case):
+                    self.b2_decision(case, depths, error)
+
+    def test_b2_ac02_invalid_declarations(self):
+        # The approved preview would stop here. Bind the existing QA-only fixture
+        # directly to each modified narrative so the decision CLI must check it too.
+        plan = json.loads((self.repo / "plan.json").read_text())
+        for case, text, field in [
+            ("empty", "Review minimum:", "minimum"),
+            ("unknown", "**Review follow-up:** custom", "follow-up"),
+            ("suffix", "Review minimum: standard\nReview minimum: standard (owner requests thorough", "minimum"),
+        ]:
+            with self.subTest(case=case):
+                self.spec.write_text(text)
+                self.target = self.run_cli("review_snapshot.py")
+                content = json.dumps([text, plan], sort_keys=True, ensure_ascii=False)
+                self.scope["spec_sha256"] = hashlib.sha256(content.encode()).hexdigest()
+                for record in (self.evidence, self.receipt):
+                    record.update(snapshot=self.target["snapshot"], spec_sha256=self.scope["spec_sha256"])
+                self.b2_decision(case, "SSS", f"Invalid review {field}")
+
     def test_depth_roles_scope_and_explicit_requests(self):
         self.check()
         for invalid in ("generalist", "Generalist", "GENERALIST", "Architecture"):
