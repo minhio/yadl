@@ -15,6 +15,7 @@ if __name__ == "__main__":
 
 from check_receipt import (CONDITIONAL, REQUIRED, Once, check, check_evidence, has_observation,
                            load_record, positive)
+from review_policy import review_floors
 from review_snapshot import check_replacements, git, raw_index_changes, staged_paths, working_snapshot
 
 
@@ -89,7 +90,7 @@ def read_plan(spec):
             raise ValueError(f"{ac}: expected written QA steps")
     # Include all Bolts and approvals even for partial or external reviews.
     content = json.dumps([narrative, data], sort_keys=True, ensure_ascii=False, allow_nan=False)
-    return data, content
+    return data, narrative, content
 
 
 def approval_scopes(data):
@@ -229,7 +230,7 @@ def main():
     if (args.snapshot is not None and not args.snapshot.strip()) or args.timeout <= 0:
         parser.error("Expected a snapshot and positive timeout")
     try:
-        document, spec = read_plan(args.spec)
+        document, narrative, spec = read_plan(args.spec)
         spec_sha256 = hashlib.sha256(spec.encode("utf-8")).hexdigest()
         plan = {ac: step for ac, step in document["criteria"].items()
                 if args.bolt is None or step["bolt"] == args.bolt}
@@ -245,6 +246,11 @@ def main():
             raise ValueError("Resolve [TBD] decisions before approval")
         check_approval(document, plan, args.revision, scopes)
         snapshot = resolve_snapshot(args.snapshot)
+        if not args.evidence:
+            floors = review_floors(narrative)
+            if not args.run:
+                print(f"Review floors: minimum={floors.get('minimum', 'unset')} "
+                      f"follow-up={floors.get('follow-up', 'unset')}", file=sys.stderr)
         exits = {}
         if args.run:
             exits = execute(plan, args.run, args.timeout, selector=args.snapshot, snapshot=snapshot)

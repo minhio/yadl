@@ -6,6 +6,21 @@ from check_review import LEVELS, MODES, POLICY, cited, consolidate, details, req
 from review_snapshot import inventory_digest
 
 
+def review_floors(narrative):
+    """Read explicit levels only. An older narrative may omit either field."""
+    floors = {}
+    for name in ("minimum", "follow-up"):
+        label = f"Review {name}:"
+        pattern = rf"^(?:{label}|- {label}|\*\*{label}\*\*)(.*)$"
+        for value in re.findall(pattern, narrative, re.M | re.I):
+            match = re.fullmatch(r"([a-z]+)(?:[ \t]+\(([^()]*)\))?", value.strip().lower())
+            require(match and match[1] in MODES and (match[2] is None or match[2].strip()),
+                    f"Invalid review {name}: expected a depth with an optional parenthesized reason")
+            if name not in floors or MODES.index(match[1]) > MODES.index(floors[name]):
+                floors[name] = match[1]
+    return floors
+
+
 def check_policy(spec, policy):
     require(policy.get("version") == POLICY, "Missing or unknown shipping policy")
     details(policy, ["source"])
@@ -16,13 +31,11 @@ def check_policy(spec, policy):
         if floor in ("deep", "elevated"):
             team(floor, experts)
         require(all(role.casefold() != "generalist" for role in experts), "Invalid expert")
-    # Older narratives have no machine-readable minimum. Their documented
-    # kickoff assessment is still required and pinned across the cycle.
+    floors = review_floors(spec)
     for name, key in (("minimum", "minimum"), ("follow-up", "repeat")):
-        for floor in re.findall(rf"^Review {name}:[ \t]*(.*)$", spec, re.M | re.I):
-            require(floor.strip().lower() in MODES and
-                    MODES.index(policy[key]) >= MODES.index(floor.strip().lower()),
-                    "Review below approved depth")
+        if name in floors:
+            require(MODES.index(policy[key]) >= MODES.index(floors[name]),
+                    f"Review below approved depth: {name} requires {floors[name]}")
 
 
 def check_team(policy, report, follow_up):

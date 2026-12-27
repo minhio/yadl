@@ -10,7 +10,9 @@ Use [the embedded review workflow](../review.md). Preserve raw replies, the vali
 
 ## Choose the team
 
-Read the narrative, actual request and diff. Record the approved minimum, any explicit follow-up floor, named required experts and the source in state at kickoff. List required full-review specialties in `experts` and follow-up specialties in `repeat_experts`. Supply one for each elevated floor and at least one for each deep floor. A renewed full team must cover both lists. For older specs document the kickoff assessment. Use the highest relevant risk and honor requests for more coverage. File count alone is insufficient. Use Thorough if the boundary is unclear. Stop for missing expertise.
+At kickoff compare the [approved preview](./run-plan.md#inspect-before-implementation) with both fields in the narrative. Check the actual owner request separately. The scripts cannot see a higher request made outside the spec. Record the effective `minimum` and `repeat` floors, named experts and their sources in state. Stop before dispatch on any unexplained mismatch. A higher repeat floor applies to subsequent reviews, including renewed full reviews. It alone does not raise the initial team.
+
+Read the diff. List required full-review specialties in `experts` and follow-up specialties in `repeat_experts`. Supply one for each elevated floor and at least one for each deep floor. A renewed full team must cover both lists. For older specs document the kickoff assessment. Use the highest relevant risk and honor requests for more coverage. File count alone is insufficient. Use Thorough if the boundary is unclear. Stop for missing expertise.
 
 | Risk | Mode and roles |
 | --- | --- |
