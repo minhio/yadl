@@ -1,0 +1,34 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 3,
+  "status": "Shipped",
+  "approvals": [
+    {"revision": 3, "scope": "bolt 1", "source": "Explicit owner request in Codex to approve Spec 010 revision 3 and ship Bolt 1 locally"}
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "A writes on and exits 0. B succeeds only if it reads on and always restores off. Request AB with the selector omitted (M01), an explicit starting worktree ID (M02) or the clean full HEAD SHA (M03). Also run M01 from an already modified feature. Commit the value 'base', edit it to 'off' before capture and confirm both 'off' and 'on' appear modified at the same path. In M04 U creates a non-ignored file and V reads and removes it. In M05 I stages on and restores only the working bytes to off, then J would require on in the index and unstage it. In M06 request CAB, where C first checks off.",
+      "expected": "Block for snapshot drift after precisely A, A, A, U, I and CA respectively. Both M01 variants must block even though the second variant’s Git status is unchanged. Require the pinned mismatch in M02 and clean-commit rejection in M03. The consumer must never start. Check the change remains, including staged on with working bytes off in M05. Verify the matching unchanged selectors in M11 and M12.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "verify_plan_test.py", "-k", "VerifyPlanTest.test_ac01_", "-v"],
+      "capture": "Six named results. On v0.5.0 the full sequences AB, AB, AB, UV, IJ and CAB run with all exits 0, restore the starting checkout and pass structural evidence validation. Show each false pass before correction and each shorter child trace, exit, empty stdout and diagnostic after it.",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "In M07 request FB. F writes on like A but exits 7. B would consume on and restore off. In M08 request AL. L would read on, exit 0 and leave the change in place.",
+      "expected": "Block on the changed snapshot with only F started in M07 and only A started in M08. Preserve the first child exit in stderr, 7 and 0 respectively. The feature stays on in both. Compare the unchanged failure path in M16.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "verify_plan_test.py", "-k", "VerifyPlanTest.test_ac02_", "-v"],
+      "capture": "Two named results with actual starts, child exit log, runner exit, stdout, diagnostic and final file. On v0.5.0 M07 launches both, returns test-failure JSON with exits 7 and 0 and fails evidence validation. M08 already blocks with empty stdout but launches L first. Assert the launch trace independently of final status.",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Use A and B as above. C and D independently check off. M09 runs A alone and also after C as the final command. M10 runs B alone. M11 runs CD with omitted and explicit worktree selectors. M12 approves CD and requests DC on clean HEAD. M13 approves CDC across three criteria and requests CCDC on a working tree with staged, unstaged and non-ignored untracked content. M14 approves CD but requests only C. M15 requests TC. T writes on, sleeps past --timeout, then writes an external marker if it wakes normally. Repeat without the feature write. M16 runs BC.",
+      "expected": "M09 blocks after A or CA with on intact. M10 returns test-failure JSON with exit 1 for B. M11 and M12 pass in requested order. M13 runs CD once each, maps 0 to all three criteria and preserves every starting layer. M14 blocks before any launch for the missing command. Both M15 variants log timeout and block with only T started, no normal exit line and no wakeup marker. Require a drift diagnostic and on intact for the writer. The stable timeout leaves off intact. M16 runs both despite B failing, returning test-failure JSON with exits 1 and 0.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "verify_plan_test.py", "-k", "VerifyPlanTest.test_ac03_", "-v"],
+      "capture": "Eight named controls pass on both versions. Assert requested versus actual starts, checkout state, exits and applicable diagnostics. For M11–M13 require runner and structural evidence validation exits 0. For M10 and M16 check B's raw FAIL before completing evidence. Both runner and validation must exit 1 for B's failure. Keep blocked cases free of run JSON.",
+      "bolt": 1
+    }
+  }
+}

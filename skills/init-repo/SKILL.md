@@ -41,7 +41,7 @@ Locate existing project review lessons for on-demand use. Leave creation to auth
 
 ## 4. Set up independent review in either mode
 
-Work from the project root, one selected host at a time. Global skills can use a project verifier. Leave global and plugin profiles unchanged. Antigravity and Pi ship no project verifier template and default to their read-only fallbacks.
+Work from the project root, one selected host at a time. Global skills can use a project verifier. Limit profile changes to the selected host’s project-local YADL verifier files. Leave global profiles, plugin profiles and system services unchanged. Antigravity and Pi ship no project verifier template and default to their read-only fallbacks.
 
 1. Inventory project, plugin and global reviewers, including custom agents. Respect opt-outs, disabled profiles and project preferences. Never infer ownership or suitability from a name. Reuse a compatible existing reviewer unless the user requests a separate YADL agent.
 2. Check existing project files with the [profile helper](./scripts/refresh_verifier.py) before deciding to reuse or install. Run `python3 "<installed init-repo>/scripts/refresh_verifier.py" codex` with the selected host ID. Check the original `verifier` filename too by adding `--legacy`. During inspection, report the preview and stop without writing.

@@ -32,4 +32,4 @@ See `plan.json` beside this document for the revision, status, approvals and acc
 
 ## Handoff
 
-<Phase, revision, Bolt, checkout and base, completed and remaining ACs, blockers and next action. Keep tested snapshot IDs and attempt logs outside the checkout.>
+<Phase, revision, Bolt, checkout and base, completed and remaining ACs, blockers and next action.>
