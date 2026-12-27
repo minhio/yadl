@@ -12,7 +12,7 @@ Use Python 3.12 or newer for development and testing. CI runs on 3.12 to check t
 | `skills/review/SKILL.md`, reader, report and lesson references, snapshot and report scripts | Standalone copies in ship, including `skills/ship/review.md`. Change the review sources and sync. |
 | `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/claude/verifier.md` and the Copilot, Codex and OpenCode templates |
 | `skills/spec/references/spec.template.md` and `plan.template.json` | Initializer’s narrative and plan templates |
-| `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only reminder in `ship`. Only `init-repo` includes the repair command |
+| `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only reminder in `quick`, `spec`, `ship` and `review`. Only `init-repo` includes the repair command |
 
 Sync records project verifier fingerprints in `skills/init-repo/resources/verifier-history.json`. Keep released entries in order. A new template starts with one fingerprint. Each PR can append at most one entry per active template and none for retired templates. The last entry identifies the current profile and must match the committed template.
 

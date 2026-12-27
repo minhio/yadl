@@ -13,6 +13,8 @@ When a draft is requested, write only the specification. Default to a one-page c
 
 ## 1. Ground the request
 
+From the project root run the [read-only verifier check](./scripts/check_verifier.py) once with `python3 -I -B "<installed spec>/scripts/check_verifier.py" <host>`. Use the active host (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. Relay any reminder once in chat, otherwise stay silent. Continue without editing the profile.
+
 Look up architecture, decisions and pitfalls using [project knowledge](./references/knowledge.md). Cite applicable evidence and conflicts in the draft. Leave knowledge untouched.
 
 - Read project instructions, local planning templates (`specs/_template.md` and `specs/_plan.template.json`) or the [bundled template](./references/spec.template.md), architecture, gotchas and the ADR index if present. Open relevant decisions. Use live code over archived specs.

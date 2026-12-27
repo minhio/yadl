@@ -9,6 +9,8 @@ description: >-
 
 ## 1. Check scope before editing and after every discovery
 
+From the project root run the [read-only verifier check](./scripts/check_verifier.py) once with `python3 -I -B "<installed quick>/scripts/check_verifier.py" <host>`. Use the active host (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. Relay any reminder once in chat, otherwise stay silent. Continue without editing the profile.
+
 Check applicable patterns and gotchas using [project knowledge](./references/knowledge.md) within the existing scope limits. Keep lookup read-only.
 
 Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. Use `quick` only if **all** conditions hold.

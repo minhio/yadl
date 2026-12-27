@@ -9,7 +9,7 @@ description: >-
 
 ## 1. Inventory before writing
 
-Identify the requested operation. **Inspect** is read-only. **Initialize** adds missing pieces. **Repair** fixes missing or outdated files in an existing setup. A verifier refresh is a repair limited to existing project profiles. Never initialize automatically from another skill.
+Identify the requested operation. **Inspect** is read-only. **Initialize** (the default for a bare `init-repo` invocation) adds missing pieces and automatically refreshes unmodified, outdated YADL project verifiers, even when setup is otherwise complete. **Repair** fixes missing or outdated files in an existing setup. An explicit verifier-only request limits repair to existing project profiles. Never initialize automatically from another skill.
 
 Locate the repository root and package boundaries. Inventory tracked and untracked paths, casing, symlinks, local changes, instruction files, custom skills, verifiers, decision IDs and existing templates. Check applicable rules. Report conflicts and proposed changes. Distinguish documented commands from observed results. Mark unrun checks as unverified.
 
@@ -44,8 +44,10 @@ Locate existing project review lessons for on-demand use. Leave creation to auth
 Work from the project root, one selected host at a time. Global skills can use a project verifier. Leave global and plugin profiles unchanged. Antigravity and Pi ship no project verifier template and default to their read-only fallbacks.
 
 1. Inventory project, plugin and global reviewers, including custom agents. Respect opt-outs, disabled profiles and project preferences. Never infer ownership or suitability from a name. Reuse a compatible existing reviewer unless the user requests a separate YADL agent.
-2. Check existing project files with the [profile helper](./scripts/refresh_verifier.py) before deciding to reuse or install. Run `python3 "<installed init-repo>/scripts/refresh_verifier.py" codex` with the selected host ID. For the original `verifier` filename (without `yadl-`), add `--legacy`. Preview only during inspection or initialization.
-3. **Repair only** — Leave current, customized, linked, disabled or conflicting profiles alone. If both files are YADL copies, report the duplicate and skip both. For a single `outdated` or `retired` result, rerun the same command with `--apply`. The helper matches the whole file against [known templates](./resources/verifier-history.json), updates outdated profiles in place (keeping path and agent name) and removes retired YADL Antigravity profiles. If the helper cannot run or write, report pending repair. Never substitute a manual overwrite.
+2. Check existing project files with the [profile helper](./scripts/refresh_verifier.py) before deciding to reuse or install. Run `python3 "<installed init-repo>/scripts/refresh_verifier.py" codex` with the selected host ID. Check the original `verifier` filename too by adding `--legacy`. During inspection, report the preview and stop without writing.
+3. Leave current, customized, linked, disabled or conflicting profiles alone. If both files are YADL copies, report the duplicate and skip both. The helper matches the whole file against [known templates](./resources/verifier-history.json). If it cannot run or write, report the pending action and reason. Never substitute a manual overwrite.
+   - **Initialization or repair** — For a single `outdated` result, automatically rerun the same command with `--apply` to refresh in place. Keep the path and agent name. Run the preview again to confirm `current`.
+   - **Explicit repair only** — For a single `retired` result, use `--apply` to remove the retired Antigravity profile. During initialization preserve it and explain how to request removal.
 4. During initialization or full repair, install a missing reviewer by default when allowed. Copy the template to its `yadl-verifier` path, creating missing parents. A fallback reader does not count as a registration. Preserve unrelated `verifier` files. Never duplicate an existing YADL registration, overwrite an occupied name or install a missing agent during a refresh-only request.
 5. Check discovery and read-only search capabilities where available. Report restricted paths, reload needs, undiscovered profiles and the fallback. Never grant trust or expand permissions.
 

@@ -11,7 +11,8 @@ DISTRIBUTED = {"plugin.json", "package.json"}
 PREFIXES = ("skills/", "agents/", "assets/", ".claude-plugin/", ".cursor-plugin/")
 RESOURCES = "skills/init-repo/resources"
 HISTORY = f"{RESOURCES}/verifier-history.json"
-SHIP_HISTORY = "skills/ship/resources/verifier-history.json"
+HISTORY_COPIES = {f"skills/{skill}/resources/verifier-history.json"
+                  for skill in ("quick", "spec", "ship", "review")}
 VERIFIER_TEMPLATE = re.compile(r"[a-z0-9][a-z0-9-]*-verifier(?:\.agent)?\.template\.(?:md|toml)")
 
 
@@ -32,8 +33,9 @@ def committed_bytes(ref, path):
 
 def check_verifier_history(base):
     raw_head = committed_bytes("HEAD", HISTORY)
-    if committed_bytes("HEAD", SHIP_HISTORY) != raw_head:
-        sys.exit(f"{SHIP_HISTORY} drifted from {HISTORY}. Run ./scripts/sync.sh.")
+    for copy in sorted(HISTORY_COPIES):
+        if committed_bytes("HEAD", copy) != raw_head:
+            sys.exit(f"{copy} drifted from {HISTORY}. Run ./scripts/sync.sh.")
     head_history = json.loads(raw_head)
     if not isinstance(head_history, dict):
         sys.exit(f"{HISTORY}: expected a JSON object mapping templates to digest lists.")
@@ -93,7 +95,7 @@ def main(base):
         directory == RESOURCES and VERIFIER_TEMPLATE.fullmatch(name)
         for directory, _, name in (path.rpartition("/") for path in paths)
     )
-    if HISTORY in paths or SHIP_HISTORY in paths or template_changed:
+    if HISTORY in paths or HISTORY_COPIES.intersection(paths) or template_changed:
         check_verifier_history(base)
     print(f"Version increased from {old} to {new}.")
 
