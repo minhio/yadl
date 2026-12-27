@@ -1,0 +1,34 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 2,
+  "status": "Shipped",
+  "approvals": [
+    {"revision": 2, "scope": "bolt 1", "source": "Let’s approve Spec 009 revision 2 and ship Bolt 1 using YADL, with fresh independent agents for verification and review. Stop before releasing v0.4.2 so we can assess the results."}
+  ],
+  "criteria": {
+    "AC-01": {
+      "given": "Run check_decision.py on a linked repair of deferred P3 F. Use changed contents and fresh confirmation except when testing retry. Substitute F's selection choice-1 for the intake source (M02), a one-round review extension (M03), or a one-attempt verifier extension after three failures and its matching start (M05). On recurrence use it for the round-1 retry grant and F's matching retry decision (M08). Use it for continuation after a superseded paused team, then resolve on changed contents (M12). With F and G selected separately under message7/select and message8/select, first deliver with message7/edit, then replace it with G's selection (M19). Separately use G's selection for both copies of F's retry source (M21).",
+      "expected": "Block all seven for selection reuse. Return no repair, increased allowance, continuation or delivery. Keep other inputs valid as in M01, M04, M06, M10, M11 and M22. Within M08 also replay M10's valid grant and repair event followed by fresh resolution of F on changed contents. Require delivery, then change only both historical retry references to choice-1 and require blocking.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "SelectionAuthorityTest.test_ac01_", "-v"],
+      "capture": "Seven named results checking source role, exit, stdout and blocking reason. On v0.4.1 M08 and M21 return repair, the other five deliver. Show all seven primary failures there and all checks passing after correction.",
+      "bolt": 1
+    },
+    "AC-02": {
+      "given": "Run backlog.py on the original delivery bundle with --follow and --spec. Start with M13's valid selection and closure of P3 F. Change only the supplied confirmation's intake source to choice-1 (M14). For M20 select F and G separately under message7/select and message8/select, confirm both with edit authority message7/edit and close F alone. First require F closed and G selected. Then change only the supplied intake source to message8/select. Exercise the consumer directly with intact original requests and reader proofs.",
+      "expected": "Block both conflicting closures with no rows. Within M14 also replay the clean and conflicting request lists as saved bundle.requests with an empty --follow list. Require F closed and blocking respectively. Separately omit or blank the clean intake source and require blocking. Within M20 also block a blank G selection value in the otherwise valid confirmation. Preserve M13, M15 and M17.",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "SelectionAuthorityTest.test_ac02_", "-v"],
+      "capture": "Two named results checking exit, stdout, per-item statuses and diagnostic. On v0.4.1 M14 closes F and M20 closes F while G stays selected. Show both primary failures there and all checks passing after correction.",
+      "bolt": 1
+    },
+    "AC-03": {
+      "given": "Exercise the same public commands with distinct grants and existing rejection controls. Use choice-1 for selection, edit-1 for intake, limit-1 for each separate extension scenario, retry-1 for a bound retry and continue-1 for continuation. For a frozen P3 group use F and G with message7/select and message7/edit as separate decisions in one reply. For separate selections use message7/select and message8/select with F's retry bound to message9/retry. Include ordinary unlinked delivery and linked P2 feedback without selections.",
+      "expected": "check_decision.py delivers with distinct intake (M01), review limit four after one extension (M04), zero remaining verifier attempts after a reserved last pass (M06), valid continuation (M11), shared group selection and separate edit grant (M16), ordinary delivery (M23) and P2 feedback without selections (M24). A missing retry pauses with F escalated (M07). A retry reusing edit-1 blocks (M09). A distinct retry returns repair for F alone (M10) and with G also selected (M22). backlog.py --follow closes F with valid authority (M13), blocks when only M13's original select request source differs from the unchanged confirmation (M15), closes both F and G under the valid group (M17) and blocks a frozen group listing only F when both P3 items are open (M18).",
+      "method": "test",
+      "procedure": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "review_workflow_test.py", "-k", "SelectionAuthorityTest.test_ac03_", "-v"],
+      "capture": "Fifteen named results passing on both versions. Check exits and the specified action, escalation IDs, limits, remaining attempts, per-item statuses or blocking reason as applicable. Retain the two separate decisions in one reply and the single repeated selection value across IDs.",
+      "bolt": 1
+    }
+  }
+}

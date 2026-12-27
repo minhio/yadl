@@ -190,6 +190,12 @@ def follow(decision, spec, requests):
                 row["status"] = "selected"
             elif action == "close":
                 delivery = request["confirmation"]
+                intake = delivery["intake"]
+                details(intake, ["source"])
+                choices = intake["selections"]
+                require(isinstance(choices, dict) and all(map(text, choices.values())),
+                        "Invalid advisory selection")
+                require(intake["source"] not in choices.values(), "Selection reused as repair authorization")
                 event = delivery["event"]
                 proof = delivery["confirmations"][item]
                 confirmation = proof["decision"]
@@ -207,15 +213,15 @@ def follow(decision, spec, requests):
                     require(confirmation == final and proof["readers"] == event["readers"]
                             and proof["snapshot"] == event["snapshot"], "Conflicting final confirmation")
                 require(row["status"] == "selected" and delivery["spec"] == spec
-                        and delivery["intake"]["selections"][item] == selections[item]
+                        and choices[item] == selections[item]
                         and text(delivery["cycle"]) and (item, delivery["cycle"]) not in used_cycles
                         and (item, confirmation["reader"]) not in used_readers
                         and delivery["cycle"] not in decision.get("cycles", [origin])
-                        and delivery["intake"]["cycle"] == origin
+                        and intake["cycle"] == origin
                         and ("origins" not in decision or
                              all(decision["origins"][k] == origin
-                                 for k in delivery["intake"]["selections"]))
-                        and item in delivery["intake"]["feedback"]
+                                 for k in choices))
+                        and item in intake["feedback"]
                         and delivery["action"] == event["outcome"] == "deliver"
                         and confirmation["action"] == "resolved"
                         and text(proof["snapshot"]) and confirmation["reader"] in proof["readers"],

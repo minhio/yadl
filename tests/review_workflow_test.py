@@ -906,10 +906,13 @@ class DecisionFixture:
         if extra:
             self.report["expert"] = extra[0]
 
-    def check(self, action="deliver"):
+    def write_records(self):
         for name in ("state", "target", "evidence", "receipt", "review"):
             record = self.report if name == "review" else getattr(self, name)
             (self.out / f"{name}.json").write_text(json.dumps(record))
+
+    def check(self, action="deliver"):
+        self.write_records()
         result = self.run_cli("check_decision.py", self.spec, self.out, expected=int(action != "deliver"))
         if action == "blocked":
             self.assertIsInstance(result, str)
@@ -1525,6 +1528,245 @@ class RiskDecisionTest(ProjectFixture, unittest.TestCase):
         self.close_linked(delivery)
 
 
+class SelectionAuthorityTest(ProjectFixture, unittest.TestCase):
+    """One public CLI test per row of the 24-case selection and repair matrix."""
+
+    def link(self, *, group=False, separate=False):
+        choices = {"F": "choice-1"}
+        if group or separate:
+            choices = {"F": "message7/select", "G": "message8/select" if separate else "message7/select"}
+        for key in choices:
+            self.add(key, "P3", "deferred")
+        self.original = self.check()
+        self.intake = dict(kind="intake", cycle="C", snapshot=self.target["snapshot"],
+                           source="message7/edit" if group or separate else "edit-1",
+                           selections=choices, feedback={
+                               k: dict(severity="P3", evidence="reproduced", source="owner") for k in choices})
+        self.state.update(cycle="repair", history=[self.intake])
+        self.source.write_text("corrected")
+        self.refresh(2)
+        for key in choices:
+            self.resolve(key)
+
+    def resolve(self, key, level="P3"):
+        self.state["decisions"][key] = dict(action="resolved", assessed=level, confidence="confirmed",
+            reader=self.report["readers"][0]["id"], reason="src.py:1 verified corrected delivery")
+
+    def blocked(self, reason, script="check_decision.py", *args):
+        if not args:
+            self.write_records()
+            args = (self.spec, self.out)
+        result = subprocess.run([sys.executable, SCRIPTS / script, *args], cwd=self.repo,
+                                capture_output=True, text=True)
+        self.assertEqual(result.stdout, "", result.stdout or result.stderr)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("BLOCKED: " + reason, result.stderr)
+
+    def extend(self, source, *, verifier=False):
+        events = self.state["history"]
+        if verifier:
+            events.extend(dict(kind="verifier-fail", id=f"fail{i}") for i in range(3))
+            events.append(dict(kind="verifier-extension", count=1, source=source))
+            events.append(dict(kind="verifier-start", source=source, id=self.state["verifier"]))
+        else:
+            events.append(dict(kind="extension", count=1, source=source))
+
+    def retry(self, source):
+        row = self.add("F", "P3", "accepted")
+        retry = dict(finding="F", round=1, source=source)
+        self.state["history"].append(dict(kind="retry-grant", **retry))
+        row["retry"] = retry
+
+    def continuation(self, source):
+        self.add("F", "P3", "accepted")
+        pause = self.check("pause")["event"]
+        pause.update(kind="superseded", phase="paused", source="drift", authorization=source)
+        self.state["history"].append(pause)
+        self.source.write_text("later correction")
+        self.refresh(3)
+        self.resolve("F")
+
+    def test_ac01_m02_intake(self):
+        self.link()
+        self.intake["source"] = "choice-1"
+        self.blocked("Repeated intake authorization")
+
+    def test_ac01_m03_review_extension(self):
+        self.link()
+        self.extend("choice-1")
+        self.blocked("Repeated extension authorization")
+
+    def test_ac01_m05_verifier_extension(self):
+        self.link()
+        self.extend("choice-1", verifier=True)
+        self.blocked("Repeated extension authorization")
+
+    def test_ac01_m08_retry(self):
+        self.link()
+        self.retry("choice-1")
+        with self.subTest(phase="current"):
+            self.blocked("Repeated retry authorization")
+
+        # First establish a real accepted repair, then change only its two references.
+        grant = self.state["history"][-1]
+        grant["source"] = self.state["decisions"]["F"]["retry"]["source"] = "retry-1"
+        event = self.check("repair")["event"]
+        self.state["history"].append(event)
+        self.source.write_text("repaired again")
+        self.refresh(3)
+        self.resolve("F")
+        self.check()
+        grant["source"] = event["decisions"]["F"]["retry"]["source"] = "choice-1"
+        with self.subTest(phase="history"):
+            self.blocked("Repeated retry authorization")
+
+    def test_ac01_m12_continuation(self):
+        self.link()
+        self.continuation("choice-1")
+        self.blocked("Repeated continuation authorization")
+
+    def test_ac01_m19_other_intake(self):
+        self.link(separate=True)
+        self.check()
+        self.intake["source"] = "message8/select"
+        self.blocked("Repeated intake authorization")
+
+    def test_ac01_m21_other_retry(self):
+        self.link(separate=True)
+        self.retry("message8/select")
+        self.blocked("Repeated retry authorization")
+
+    @staticmethod
+    def select(key="F", source="choice-1", **fields):
+        return dict(action="select", spec="repo", id=key, source=source, reason="chosen", **fields)
+
+    @staticmethod
+    def close(decision, key="F"):
+        return dict(action="close", spec="repo", id=key, source="close-" + key,
+                    reason="checked", confirmation=decision)
+
+    def follow(self, requests, expected, *, saved=False, single=False):
+        bundle = dict(spec="repo", order=["C"], records=[dict(history=[], decision=self.original)],
+                      requests=requests if saved else [])
+        data, steps = self.out / "original.json", self.out / "steps.json"
+        data.write_text(json.dumps(self.original if single else bundle))
+        steps.write_text(json.dumps([] if saved else requests))
+        args = ("backlog.py", data, "--follow", steps, "--spec", "repo")
+        if isinstance(expected, str):
+            self.blocked(expected, *args)
+        else:
+            rows = self.run_cli(*args)
+            self.assertEqual({k: row["status"] for k, row in rows.items()}, expected)
+
+    def test_ac02_m14_supplied_closure(self):
+        self.link()
+        decision = self.check()
+        steps = [self.select(), self.close(decision)]
+        intake = decision["intake"]
+        for mode in ({}, {"saved": True}, {"single": True}):
+            with self.subTest(mode=mode):
+                intake["source"] = "edit-1"
+                self.follow(steps, {"F": "closed"}, **mode)
+                intake["source"] = "choice-1"
+                self.follow(steps, "Selection reused as repair authorization", **mode)
+        del intake["source"]
+        with self.subTest(source="absent"):
+            self.follow(steps, "Missing source")
+        intake["source"] = " "
+        with self.subTest(source="blank"):
+            self.follow(steps, "Missing source")
+
+    def test_ac02_m20_supplied_closure_other_selection(self):
+        self.link(separate=True)
+        decision = self.check()
+        steps = [self.select("F", "message7/select"), self.select("G", "message8/select"),
+                 self.close(decision)]
+        self.follow(steps, {"F": "closed", "G": "selected"})
+        with self.subTest(source="collision"):
+            decision["intake"]["source"] = "message8/select"
+            self.follow(steps, "Selection reused as repair authorization")
+        with self.subTest(source="invalid selection"):
+            decision["intake"]["source"] = "message7/edit"
+            decision["intake"]["selections"]["G"] = " "
+            self.follow(steps, "Invalid advisory selection")
+
+    def test_ac03_m01_distinct_intake(self):
+        self.link()
+        self.check()
+
+    def test_ac03_m04_distinct_review_extension(self):
+        self.link()
+        self.extend("limit-1")
+        self.assertEqual(self.check()["review_limit"], 4)
+
+    def test_ac03_m06_distinct_verifier_extension(self):
+        self.link()
+        self.extend("limit-1", verifier=True)
+        self.assertEqual(self.check()["verifier_attempts_left"], 0)
+
+    def test_ac03_m07_missing_retry(self):
+        self.link()
+        self.add("F", "P3", "accepted")
+        self.assertEqual(self.check("pause")["escalations"], ["F"])
+
+    def test_ac03_m09_repeated_edit_grant(self):
+        self.link()
+        self.retry("edit-1")
+        self.blocked("Repeated retry authorization")
+
+    def test_ac03_m10_distinct_retry(self):
+        self.link()
+        self.retry("retry-1")
+        self.assertEqual(self.check("repair")["event"]["accepted"], {"F": "P3"})
+
+    def test_ac03_m11_distinct_continuation(self):
+        self.link()
+        self.continuation("continue-1")
+        self.check()
+
+    def test_ac03_m13_valid_closure(self):
+        self.link()
+        self.follow([self.select(), self.close(self.check())], {"F": "closed"})
+
+    def test_ac03_m15_mismatched_selection(self):
+        self.link()
+        self.follow([self.select(source="different"), self.close(self.check())],
+                    "Require independent confirmation in the linked delivery")
+
+    def test_ac03_m16_shared_selection(self):
+        self.link(group=True)
+        self.assertEqual(self.check()["intake"]["source"], "message7/edit")
+
+    def test_ac03_m17_group_closure(self):
+        self.link(group=True)
+        decision = self.check()
+        group = self.select("P3", "message7/select", group=True, ids=["F", "G"])
+        self.follow([group, self.close(decision), self.close(decision, "G")],
+                    {"F": "closed", "G": "closed"})
+
+    def test_ac03_m18_incomplete_group(self):
+        self.link(group=True)
+        group = self.select("P3", "message7/select", group=True, ids=["F"])
+        self.follow([group], "Group selection has changed")
+
+    def test_ac03_m22_separate_selection_retry(self):
+        self.link(separate=True)
+        self.retry("message9/retry")
+        self.assertEqual(self.check("repair")["event"]["accepted"], {"F": "P3"})
+
+    def test_ac03_m23_ordinary_delivery(self):
+        self.check()
+
+    def test_ac03_m24_unselected_feedback(self):
+        intake = dict(kind="intake", cycle="C", snapshot=self.target["snapshot"], source="request/edit",
+                      feedback={"F": dict(severity="P2", evidence="reproduced", source="owner")})
+        self.state.update(cycle="repair", history=[intake])
+        self.source.write_text("repaired P2")
+        self.refresh(2)
+        self.resolve("F", "P2")
+        self.check()
+
+
 class ReviewSummaryTest(ProjectFixture, unittest.TestCase):
     def record(self):
         return dict(history=list(self.state["history"]), decision=self.check())
@@ -2135,7 +2377,8 @@ class BacklogTest(unittest.TestCase):
                         reason="app.py:2 returns restored")
         proof = dict(snapshot="patched", readers=["independent"], decision=resolved)
         result = dict(action="deliver", spec="005-demo", cycle="fix", confirmations={"A":proof},
-                      intake=dict(cycle="second", selections={"A":"request-P3"}, feedback={"A":{}}),
+                      intake=dict(cycle="second", source="edit-A", selections={"A":"request-P3"},
+                                  feedback={"A":{}}),
                       event=dict(snapshot="patched", readers=["independent"], outcome="deliver",
                                  decisions={"A":resolved}))
         close.update(confirmation=result)
@@ -2295,7 +2538,7 @@ class BacklogTest(unittest.TestCase):
             step("b", "close")
             replay(False)
             delivered = dict(action="deliver", spec="001-demo", cycle="later",
-                             intake=dict(cycle="original", feedback={"b": {}},
+                             intake=dict(cycle="original", source="edit-b", feedback={"b": {}},
                                          selections={"b": "owner request"}), event=dict(snapshot="corrected",
                 outcome="deliver", decisions={"b": dict(action="resolved", reason="src:1 fix observed",
                                                         reader="fresh")}, readers=["fresh"]))
@@ -2323,6 +2566,7 @@ class BacklogTest(unittest.TestCase):
             steps[-1]["confirmation"] = fresh
             replay(False)
             fresh["cycle"] = "new delivery"
+            fresh["intake"]["source"] = "new edit-b"
             fresh["event"]["readers"] = fresh["confirmations"]["b"]["readers"] = ["reader2"]
             fresh["event"]["decisions"]["b"]["reader"] = "reader2"
             fresh["confirmations"]["b"]["decision"]["reader"] = "reader2"

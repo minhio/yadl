@@ -130,14 +130,16 @@ def decide(state, summary, inspection=None, scope=None):
             details(event, ["cycle", "source", "snapshot"])
             require(index == 0 and event["cycle"] != state["cycle"] and event["feedback"],
                     "Expected one linked intake at cycle start")
-            require(consume_grant(authorizations, event["source"]), "Repeated intake authorization")
             prior_feedback.update(feedback_items(event["feedback"]))
             pending = {key: row["severity"] for key, row in prior_feedback.items()}
+            selections = event.get("selections", {})
+            require(isinstance(selections, dict) and selections.keys() <= pending.keys()
+                    and all(map(text, selections.values())), "Invalid advisory selection")
+            # A group can share a selection, but no selection can fund a grant.
+            authorizations.update(selections.values())
+            require(consume_grant(authorizations, event["source"]), "Repeated intake authorization")
             if coverage:
                 repairing.update(pending)
-                selections = event.get("selections", {})
-                require(isinstance(selections, dict) and selections.keys() <= pending.keys()
-                        and all(map(text, selections.values())), "Invalid advisory selection")
                 selected.update(selections)
             attempted.update(pending)
             previous = event["snapshot"]
