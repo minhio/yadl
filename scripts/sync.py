@@ -62,8 +62,12 @@ def generated_files():
     for asset in ("references/reader.md", "references/report.md", "references/lessons.md",
                   "scripts/review_snapshot.py", "scripts/check_review.py"):
         yield ship / asset, read(review / asset)
-    yield ship / "resources" / history.name, encoded(known)
-    yield ship / "scripts/check_verifier.py", read(RES.parent / "scripts/check_verifier.py")
+    # Each standalone skill can report stale profiles. Only init-repo can write them.
+    checker = read(RES.parent / "scripts/check_verifier.py")
+    for name in ("quick", "spec", "ship", "review"):
+        skill = ROOT / "skills" / name
+        yield skill / "resources" / history.name, encoded(known)
+        yield skill / "scripts/check_verifier.py", checker
 
 
 def verifier_profiles():

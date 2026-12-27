@@ -173,14 +173,16 @@ class ReleaseTest(unittest.TestCase):
         self.bump_patch()
 
         init_hist = self.repo / "skills/init-repo/resources/verifier-history.json"
-        ship_hist = self.repo / "skills/ship/resources/verifier-history.json"
+        mirrors = [self.repo / f"skills/{name}/resources/verifier-history.json"
+                   for name in ("quick", "spec", "ship", "review")]
         original_history = json.loads(init_hist.read_text(encoding="utf-8"))
 
         def run_check(history_obj, *, sync_mirror=True):
             raw = json.dumps(history_obj, indent=2) + "\n"
             init_hist.write_text(raw, encoding="utf-8")
             if sync_mirror:
-                ship_hist.write_text(raw, encoding="utf-8")
+                for mirror in mirrors:
+                    mirror.write_text(raw, encoding="utf-8")
             self.commit()
             return subprocess.run(
                 [sys.executable, ROOT / "scripts/check_version.py", base],
@@ -255,15 +257,21 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("missing released verifier history", res.stderr)
 
-        # Mirror drift between init-repo and ship history files fails.
-        ship_hist.write_text(json.dumps(original_history, indent=2) + "\n", encoding="utf-8")
-        res = run_check(plus_one, sync_mirror=False)
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("drifted from", res.stderr)
-        ship_hist.unlink()
-        res = run_check(original_history, sync_mirror=False)
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("Missing skills/ship/resources/verifier-history.json", res.stderr)
+        # Drift in any standalone skill must fail even if the initializer is unchanged.
+        original = (json.dumps(original_history, indent=2) + "\n").encode()
+        for mirror in mirrors:
+            mirror.write_bytes(original)
+        for mirror in mirrors:
+            with self.subTest(mirror=mirror):
+                mirror.write_bytes(original + b"\n")
+                res = run_check(original_history, sync_mirror=False)
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn(f"{mirror.relative_to(self.repo).as_posix()} drifted from", res.stderr)
+                mirror.unlink()
+                res = run_check(original_history, sync_mirror=False)
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn(f"Missing {mirror.relative_to(self.repo).as_posix()}", res.stderr)
+                mirror.write_bytes(original)
 
     def copy_package(self):
         for folder in ("agents", "scripts", "skills", ".claude-plugin", ".cursor-plugin"):
@@ -327,6 +335,45 @@ class ReleaseTest(unittest.TestCase):
                 self.assertIn("preserved", result)
                 self.assertEqual(sibling.read_bytes(), content)
                 sibling.unlink()
+
+    def test_standalone_verifier_reminders_and_codex_refresh(self):
+        self.copy_package()
+        skills = self.repo / "skills"
+        init = skills / "init-repo"
+        template = init / "resources/codex-verifier.template.toml"
+        profile = self.repo / ".codex/agents/yadl-verifier.toml"
+        profile.parent.mkdir(parents=True)
+        previous = template.read_bytes()
+        profile.write_bytes(previous)
+        rubric = skills / "ship/references/verifier-rubric.md"
+        rubric.write_bytes(rubric.read_bytes() + b"\nNew instruction.\n")
+        self.bump_patch()
+
+        def run(script, *args):
+            return subprocess.check_output([sys.executable, script, "codex", *args],
+                                           cwd=self.repo, text=True)
+
+        refresh = init / "scripts/refresh_verifier.py"
+        self.assertIn("outdated", run(refresh))
+        for name in ("quick", "spec", "ship", "review"):
+            with self.subTest(skill=name), tempfile.TemporaryDirectory() as tmp:
+                standalone = shutil.copytree(skills / name, Path(tmp) / name)
+                check = standalone / "scripts/check_verifier.py"
+                self.assertIn("./scripts/check_verifier.py", (standalone / "SKILL.md").read_text())
+                self.assertFalse((standalone / "scripts/refresh_verifier.py").exists())
+                message = run(check)
+                self.assertIn("outdated", message)
+                self.assertIn("Run $init-repo", message)
+                self.assertEqual(profile.read_bytes(), previous)
+                self.assertIn("refreshed", run(refresh, "--apply"))
+                self.assertEqual(profile.read_bytes(), template.read_bytes())
+                self.assertEqual(run(check), "")
+                custom = previous + b"# local rule\n"
+                profile.write_bytes(custom)
+                self.assertEqual(run(check), "")
+                self.assertIn("preserved", run(refresh, "--apply"))
+                self.assertEqual(profile.read_bytes(), custom)
+                profile.write_bytes(previous)
 
     def test_refresh_only_recognized_project_verifiers(self):
         self.copy_package()

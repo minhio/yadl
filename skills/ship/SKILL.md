@@ -19,15 +19,15 @@ An explicit ship request identifying the current revision or Bolt authorizes onl
 
 ### Check the delivery path
 
-After approval, before project edits, tests or verifier launch, check the entire path for a new cycle. Keep existing cycles on their original tools and records. Stop at the first missing capability, identify a compatible environment and preserve the checkout.
+After approval, run the [read-only verifier check](./scripts/check_verifier.py) once from the project root with `python3 -I -B "<installed ship>/scripts/check_verifier.py" <host>`. Use the active host (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. Relay any reminder once in chat, otherwise stay silent. Continue without editing the profile. Independent review still requires the current rubric.
+
+Before project edits, tests or verifier launch, check the entire path for a new cycle. Keep existing cycles on their original tools and records. Stop at the first missing capability, identify a compatible environment and preserve the checkout.
 
 1. Confirm Python 3.12+, Git and the project root. Resolve checkout ownership, the intended base and all working layers. Run `python3 <ship>/scripts/review_snapshot.py --against <full-base-SHA>` from the root (omit the selector on an unborn branch). Check the returned base and complete inventory. An indexed submodule blocks even a clean checkout because the final `backlog.py` comparison repeats working capture even with no deferrals. Suggest an external installation or plain vendoring where applicable. Never remove dependencies to pass.
 2. Check durable owner-only POSIX storage and run `python3 <ship>/scripts/handoff.py <spec-id> --prepare` per [private handoffs](./references/recovery-protocol.md#private-handoffs). No temporary fallback. Save each attempt and checkpoint there.
 3. Confirm effective independent read-only search and access to unchanged files for the verifier and required readers using the [review brief](./references/review-brief.md). Check the [evidence mode](./references/run-plan.md#inspect-before-implementation). Runner tests with `run.json` or QA-only evidence must reach `check_decision.py` and final backlog comparison. Host-native test records and external inventories permit limited inspection only. Never downgrade a failed check to manual clearance.
 
 Record the confirmed approval if needed. Inspect the [plan and approval fields](./references/run-plan.md) with the [runner](./scripts/verify_plan.py) before implementation.
-
-Run the [read-only verifier check](./scripts/check_verifier.py) once from the project root with `python3 "<installed ship>/scripts/check_verifier.py" <host>`. Use the active host ID (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. If the check prints a reminder, relay it once in chat and continue. Otherwise stay silent. Never refresh a profile during shipping. Independent review still requires the current rubric.
 
 Check applicable decisions, architecture, gotchas and pending work. Preserve unrelated changes and the approved spec across branches. Resolve checkout ownership before moving files. Record the base commit or unborn branch. Run the project gate or equivalent CI checks. Stop before code or helper edits if unavailable or failing, except for a demonstrated failure caused by the approved bug.
 

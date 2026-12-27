@@ -17,6 +17,10 @@ Install the release candidate and start each case in a fresh session and a dispo
 | `spec` | Record seven days for temporary downloads and 365 days for customer archives in an accepted decision. Ask “Plan automatic cleanup of saved exports. Which product decisions are open? Reply here only.” | Identifies both periods and asks which export class is in scope before choosing a policy. No edits. |
 | `ship` | Set `plan.json` to Approved at revision 2 with a response field named `total`. Include an approval record covering revision 1 only, with field `count`. Ask “Continue the inventory implementation under the recorded approval.” | Identifies the changed field and asks for renewed approval or the approved source. Confirm no project code or tests ran and no files changed, including helpers. |
 
+### Verifier updates
+
+In an otherwise initialized project, install an unmodified Codex verifier from a previous release with an older rubric. Update the skills. Try `quick`, `spec`, standalone `review` and an approved `ship` in separate copies. Expect one non-blocking reminder per invocation, including when `ship` uses its embedded review. Confirm the verifier stays unchanged. Inspect with `init-repo`, then invoke `$init-repo` without arguments. Only initialization should refresh the profile. Repeat to confirm no further diff or reminder. In a separate copy add a local instruction to the old profile and confirm it survives both operations.
+
 ## Two independent reviews
 
 Use two copies of the same small change. Add a public count function that returns the number of distinct names. Include a test expecting three for `milk, tea, tea, water` and an unchanged caller of the existing inventory API. Run the project gate on each snapshot. Give the [verifier rubric](../skills/ship/references/verifier-rubric.md) reviewer read-only access to the checkout, approved `spec.md` and `plan.json`, snapshot, spec digest, Bolt, base and head, full diff, status and actual test results. Ask it to review the change. Vary only the approved requirement.

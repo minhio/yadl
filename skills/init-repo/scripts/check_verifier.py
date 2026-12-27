@@ -125,8 +125,8 @@ def reminder(host):
                   "Terminal Sandbox enabled after confirming read-only search access, and ask "
                   "init-repo to remove only the retired YADL Antigravity verifier.")
         else:
-            print(f"Your YADL project verifier ({path}) is outdated. "
-                  "Ask init-repo to refresh only the existing YADL project verifier.")
+            skill = "$init-repo" if host == "codex" else "init-repo"
+            print(f"Your YADL project verifier ({path}) is outdated. Run {skill} to update it.")
         return
 
 

@@ -106,15 +106,17 @@ npx skills update -g --source minhio/yadl
 npx skills update -p --source minhio/yadl
 ```
 
-For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the bundled templates. After approval, `ship` checks the active harness’s project verifier when Python 3.12 or newer is available. If it recognizes an outdated or retired YADL copy, it reminds you in chat and continues without editing the profile.
+For a shared project, commit changes to `skills-lock.json` and any tracked skill files. The CLI updates the skills and bundled templates. Existing project verifiers stay in place.
 
-To refresh the verifier, start a fresh session in the affected project and ask the updated skill to do it.
+**After updating, run `init-repo` in a fresh session in each affected project** (`$init-repo` in Codex). It automatically refreshes a single unmodified, outdated YADL verifier for the active client, keeping its path and agent name. It preserves customizations and reports conflicts such as duplicate profiles. Inspection stays read-only.
+
+With Python 3.12 or newer, `quick`, `spec`, `review` and `ship` (after approval) check the active project verifier and remind you in chat if it is outdated or retired. They continue without editing it. Use this prompt to limit setup to an existing verifier.
 
 ```text
 Use init-repo to refresh only the existing YADL project verifier.
 ```
 
-Repair uses Python 3.12 or newer to update unchanged YADL profiles in place (and remove single retired YADL Antigravity profiles, whose legacy search tools were observed to be no-ops in Antigravity CLI 1.6.1). It preserves customizations, skips duplicate registrations and reports conflicts. New project profiles use `yadl-verifier` so you can keep your own `verifier`. Existing profiles keep their names. Pi and fresh Antigravity setups using only the fallback need no profile refresh.
+Only explicit repair can remove a retired, unmodified Antigravity profile. Pi and fresh Antigravity setups using only the fallback need no profile refresh.
 
 ### Optional native installs
 
@@ -260,7 +262,7 @@ Before edits, [ship checks the delivery path](./skills/ship/SKILL.md#check-the-d
 
 ### Upgrading to local delivery
 
-Shipping ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required. Existing plan and receipt formats remain supported. Update vendored skills together. Use explicit initializer repair for managed verifier descriptions.
+Shipping ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required. Existing plan and receipt formats remain supported. Update vendored skills together. Run `init-repo` to refresh managed verifier descriptions.
 
 Spec 004 uses a pre-1.0 minor release exception for the new shipping policy in 0.2.0. Keep old handoffs and their original tools together for replay or completion. New cycles use `risk-v1`. To roll back, release the previous behavior at a higher version and preserve newer records read-only.
 

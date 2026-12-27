@@ -9,6 +9,8 @@ description: >-
 
 ## 1. Select a target
 
+Skip this check inside `ship`. For standalone review, run the [read-only verifier check](./scripts/check_verifier.py) once from the project root with `python3 -I -B "<installed review>/scripts/check_verifier.py" <host>`. Use the active host (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. Relay any reminder once in chat, otherwise stay silent. Continue without editing the profile.
+
 Keep the checkout, index and refs untouched. No publication, edits, test execution or repair authority. A spec is optional. Read project rules, applicable decisions and any supplied scope. Separate unrelated edits. From the project root run [review_snapshot.py](./scripts/review_snapshot.py) using Python 3.12+ and keep its JSON outside the repository.
 
 - Default to HEAD plus staged, unstaged and non-ignored new work. Include the entire project before the first commit.
