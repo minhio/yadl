@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
   "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons.",
   "author": {
