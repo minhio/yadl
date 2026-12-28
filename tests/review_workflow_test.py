@@ -2075,24 +2075,140 @@ class ReviewSummaryTest(ProjectFixture, unittest.TestCase):
     def test_a4_ac03_24_pause_snapshot(self):
         self.a4_bundle("wrong", block=True)
 
-    def summary(self, bundle, ok=True):
+    def summary(self, bundle, ok=True, *, case=None):
         path = self.out / "bundle.json"
         source = bundle if isinstance(bundle, bytes) else json.dumps(bundle).encode()
         path.write_bytes(source)
         # Run outside the checkout, without Git or any of the referenced evidence.
         command = [sys.executable, SCRIPTS / "review_summary.py", path]
         before = set(self.out.iterdir())
-        result = subprocess.run(command, cwd=self.out, capture_output=True, env=dict(os.environ, PATH=""))
-        self.assertEqual(result.returncode == 0, ok, result.stderr)
+
+        def run(env):
+            result = subprocess.run(command, cwd=self.out, capture_output=True, env=env)
+            unchanged = path.read_bytes() == source
+            same_entries = set(self.out.iterdir()) == before
+            if case and os.environ.get("YADL_B9_TRACE") == "1":
+                print("B9 " + json.dumps(dict(case=case, empty_path=env is not None, bundle=source.decode(),
+                                               exit=result.returncode, stdout=result.stdout.decode(),
+                                               stderr=result.stderr.decode(), unchanged=unchanged,
+                                               same_entries=same_entries)), flush=True)
+            self.assertTrue(unchanged and same_entries)
+            self.assertEqual(result.returncode == 0, ok, result.stderr)
+            return result
+
+        result = run(dict(os.environ, PATH=""))
         if ok:
-            self.assertEqual(result.stdout, subprocess.check_output(command, cwd=self.out))
+            self.assertEqual(result.stdout, run(None).stdout)
             self.assertNotIn(b"src.py", result.stdout)
-        else:
-            self.assertIn(b"unavailable", result.stderr)
-            self.assertFalse(result.stdout)
-        self.assertEqual(path.read_bytes(), source)
-        self.assertEqual(set(self.out.iterdir()), before)
-        return json.loads(result.stdout) if ok else None
+            return json.loads(result.stdout)
+        self.assertFalse(result.stdout)
+        message = b"Summary unavailable. Check the original validated bundle, histories and follow-ups."
+        self.assertIn(result.stderr, (message + b"\n", message + b"\r\n"))
+
+    def b9_deliveries(self):
+        clean = self.bundle(self.record())
+        self.add("F", "P3", "deferred")
+        first = self.record()
+        extension = dict(kind="extension", source="extra-team-1", count=1)
+        self.state["history"] = [extension]
+        extended = self.bundle(self.record())
+
+        def resolve(level):
+            self.state["decisions"]["F"] = dict(action="resolved", assessed=level, confidence="confirmed",
+                reader=self.report["readers"][0]["id"], reason="src.py:1 verified repaired delivery")
+
+        intake = dict(kind="intake", cycle="C", snapshot=first["decision"]["event"]["snapshot"],
+                      source="edit-1", selections={"F": "choice-1"},
+                      feedback={"F": dict(severity="P3", evidence="reproduced", source="owner")})
+        self.state.update(cycle="link", history=[intake])
+        self.source.write_text("modified")
+        self.refresh(2)
+        resolve("P3")
+        repaired = self.bundle(first, self.record())
+
+        retry = dict(round=1, finding="F", source="retry-1")
+        self.state["history"].append(dict(kind="retry-grant", **retry))
+        self.add("F", "P2", "accepted")["retry"] = retry
+        self.state["history"].append(self.check("repair")["event"])
+        self.source.write_text("fixed")
+        self.refresh(3)
+        resolve("P2")
+        retried = self.bundle(first, self.record())
+        self.state["history"].insert(1, extension)
+        return dict(V1=clean, V2=self.bundle(first), V3=extended, V4=repaired,
+                    V5=retried, V6=self.bundle(first, self.record()))
+
+    def test_b9_ac01_valid_repair_counts(self):
+        expected = {
+            "V1": (0, 0, 0, 1, None, None),
+            "V2": (1, 0, 0, 1, "deferred", "P3"),
+            "V3": (1, 0, 0, 1, "deferred", "P3"),
+            "V4": (2, 1, 1, 2, "repaired", "P3"),
+            "V5": (3, 2, 1, 3, "repaired", "P2"),
+            "V6": (3, 2, 1, 3, "repaired", "P2"),
+        }
+        deliveries = self.b9_deliveries()
+        reports = {}
+        for case, (observations, attempts, confirmations, teams, status, level) in expected.items():
+            with self.subTest(case=case):
+                report = reports[case] = self.summary(deliveries[case], case=case)
+                totals = report["totals"]
+                self.assertEqual((totals["repair_attempts"], totals["confirmations"]), (attempts, confirmations))
+                self.assertEqual(totals["teams"], teams)
+                self.assertEqual([(t["cycle"], t["round"]) for t in report["teams"]],
+                                 [("C", 1), ("link", 1), ("link", 2)][:teams])
+                self.assertEqual(totals["repeats"], int(level == "P2"))
+                self.assertEqual([t["new_material"] for t in report["teams"]],
+                                 [int(level == "P2")] + [0] * (teams - 1))
+                if not status:
+                    self.assertEqual(report["findings"], {})
+                    continue
+                self.assertEqual(set(report["findings"]), {"F"})
+                finding = report["findings"]["F"]
+                self.assertEqual((finding["status"], finding["assessed"]), (status, level))
+                self.assertEqual(finding["first"], dict(cycle="C", round=1))
+                self.assertEqual((finding["observations"], finding["repair_attempts"], finding["confirmations"]),
+                                 (observations, attempts, confirmations))
+        self.assertEqual(reports["V2"], reports["V3"])
+        self.assertEqual(reports["V5"], reports["V6"])
+
+    def test_b9_ac02_conflicting_intake_copies(self):
+        deliveries = self.b9_deliveries()
+        original = json.dumps(deliveries["V5"])
+        linked = deliveries["V5"]["records"][1]
+        # H is the initial history event. D is the decision copy. None removes the copy.
+        mutations = [
+            ("M1", "H", "extension"), ("M2", "D", "extension"), ("M3", "HD", "extension"),
+            ("M4", "HD", "retry-grant"), ("M5", "HD", "verifier-extension"),
+            ("M6", "HD", "verifier-start"), ("M7", "HD", "bogus"),
+            ("M8", "H", None), ("M9", "D", None), ("M10", "HD", None),
+        ]
+        for case, copies, kind in mutations:
+            with self.subTest(case=case):
+                bundle = json.loads(original)
+                record = bundle["records"][1]
+                decision = record["decision"]
+                for label, parent, key in [("H", record["history"], 0), ("D", decision, "intake")]:
+                    if label in copies:
+                        if kind is None:
+                            del parent[key]
+                        else:
+                            parent[key]["kind"] = kind
+                intake = linked["history"][0]
+                replacement = [dict(intake, kind=kind)] if kind else []
+                head = replacement if "H" in copies else [intake]
+                self.assertEqual(record["history"], head + linked["history"][1:])
+                self.assertEqual([decision["intake"]] if "intake" in decision else [],
+                                 replacement if "D" in copies else [intake])
+                self.assertEqual(decision["confirmations"], linked["decision"]["confirmations"])
+                self.summary(bundle, ok=False, case=case)
+
+        with self.subTest(case="empty-map"):
+            clean = deliveries["V1"]
+            decision = clean["records"][0]["decision"]
+            self.assertNotIn("confirmations", decision)
+            decision["confirmations"] = {}
+            self.summary(clean, ok=False, case="empty-map")
 
     def test_duplicate_reports_amended_once_and_focused_confirmation(self):
         self.team("thorough", SPECIALISTS)

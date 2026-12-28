@@ -112,7 +112,11 @@ def cycle(record, findings, teams, readers, verifiers, previous):
     prior, confirmations = {}, {}
     sessions, pending = set(), set()
     require(type(decision["review_round"]) is int, "Invalid round count")
-    for index, event in enumerate([*record["history"], decision["event"]]):
+    history = record["history"]
+    linked = bool(history) and history[0]["kind"] == "intake"
+    require(linked == ("intake" in decision) == ("confirmations" in decision),
+            "Inconsistent linked intake")
+    for index, event in enumerate([*history, decision["event"]]):
         kind = event["kind"]
         if kind == "intake":
             require(index == 0 and event == decision["intake"] and event["cycle"] in previous,
@@ -151,8 +155,7 @@ def cycle(record, findings, teams, readers, verifiers, previous):
             record_outcomes(event, findings, confirmations)
     require(type(decision["verifier_failures"]) is int and decision["verifier_failures"] == failures,
             "Inconsistent verifier count")
-    if "intake" in decision:
-        require(record["history"] and record["history"][0] == decision["intake"], "Missing intake")
+    if linked:
         intake = decision["intake"]["feedback"]
         require(decision["confirmations"] == {k: v for k, v in confirmations.items() if k in intake},
                 "Conflicting confirmations")
