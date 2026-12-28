@@ -53,6 +53,8 @@ Require a Verifier Receipt as a single JSON object. Save the entire reply verbat
 
 On FAIL repair and repeat steps 3–4 including affected live QA. Stop after three unsuccessful rounds. Resume only with a separate, explicit [verifier allowance](./references/feedback.md#verifier-recovery). On BLOCKED or INCONCLUSIVE follow the recovery protocol.
 
+When verifier attempts run out, compare the sequence of failures with the intended benefit. If the remaining work has narrowed to a demonstrated fix, recommend a bounded extension. If repairs keep revealing new obligations before the benefit is proven, recommend reassessing scope before requesting attempts, even if the latest defect has a plausible fix. In that case, ask only for a scope decision and wait for it before offering or requesting more attempts. Failed criteria still block delivery. Scope changes require owner approval.
+
 ## 5. Review the changeset
 
 After verifier PASS, recheck actual risk against the [kickoff policy](./references/feedback.md#choose-the-team) and launch fresh read-only readers on that snapshot. Start with comprehensive coverage. Use Standard for bounded changes, Elevated for a contained integration, [Thorough review](./review.md) with three independent fresh readers for high risk, and Deep for critical work. Honor higher requested coverage. Keep readers separate from the verifier. Supply the approved intent and local base. Use the [assignment template](./references/reader.md#initial-thorough-assignment) for the first full Thorough team. Withhold the verdict, prior feedback and lessons during discovery. Check access, search, coverage and original citations.
