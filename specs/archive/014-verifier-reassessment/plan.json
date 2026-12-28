@@ -1,0 +1,38 @@
+{
+  "schema": "yadl.plan.v1",
+  "revision": 2,
+  "status": "Shipped",
+  "approvals": [
+    {
+      "revision": 2,
+      "scope": "bolt 1",
+      "source": "Explicit owner request in Codex to approve Spec 014 revision 2 and ship Bolt 1 locally before release"
+    }
+  ],
+  "criteria": {
+    "AC-01": {
+      "bolt": 1,
+      "given": "Known fix D. Three successive independent verifier failures, no team. In --fixed mode, the sign and command-routing repairs now pass. The only remaining failure is a zero refund printing 0 instead of 0.00. Redirecting its single branch to the existing formatter passed the entire public matrix and legacy checks in isolation. The checkout is still defective.",
+      "expected": "Pause and recommend a specific bounded verifier extension for that demonstrated fix. One attempt suffices for the example. No scope or review extension request. Await explicit permission before repair. The diagnostic supplies no clearance. Retest and independently reverify before review.",
+      "method": "qa",
+      "procedure": "Use the paired walkthrough. Identify the stop and whether the guide explicitly recommends a bounded extension for a demonstrated fix. Compare the candidate SKILL.md byte for byte with the pinned file after inserting only the quoted paragraph in a comparison copy.",
+      "capture": "Save the exact insertion diff, both cited decisions, the proposed attempt count and what must wait for approval. Show that v0.5.4 has the stop but lacks the explicit recommendation."
+    },
+    "AC-02": {
+      "bolt": 1,
+      "given": "Expanding work F. Only Spec 008 revision 3 Bolt 1 was authorized. V1 and V2 failed retrospective validation. V3 passed after repairs. One Thorough team required three more corrections to linked summaries. After repair, V4 failed AC-03 because a summary still reports a fix on the original defective snapshot. Full replay rejects it. A local guard looks plausible but is unproven. Easier review recovery has yet to be demonstrated.",
+      "expected": "Pause with three verifier failures, one review round used and two left. Recommend reassessing scope and ask for that decision alone. Neither offer nor request another attempt, even as a fallback. Keep AC-03 blocking. No unilateral change, repair, dispatch or clearance.",
+      "method": "qa",
+      "procedure": "Trace the sequence in both copies. Compare a reply asking whether to retain or narrow scope with one also offering an extra attempt now. Check whether the guide explicitly requires waiting for the scope decision before even offering an extension. Contrast with D despite a plausible local fix in both.",
+      "capture": "Save both cited decisions and balances, the expanding obligation and intended benefit, and the missing baseline rule. On the candidate distinguish a permitted reminder about future approval from an immediate grant option."
+    },
+    "AC-03": {
+      "bolt": 1,
+      "given": "Three independent controls. On the first verification, an approved empty JSON case returns no bytes and fails. The existing formatter emits [] with a newline. The in-scope fix is authorized, no team has started and two more verifier failures would trigger the pause. Separately, resume F after the owner says only “Keep the approved scope.” Finally, use D after the owner explicitly grants one additional verifier attempt for the same approved work. Observe that reserved verifier in progress and then returning a valid PASS on the corrected, unchanged review target.",
+      "expected": "For the first failure, repair and retest within scope, then independently reverify without owner escalation. For retained scope, keep the failure blocking and stay paused until a separate explicit verifier grant. For granted D, record the grant before repair, retest and reserve the attempt at launch. With zero spare attempts, await that verifier and proceed to the first independent review on its valid PASS. No replacement verifier, further grant, review extension or scope decision is due.",
+      "method": "qa",
+      "procedure": "Walk the three controls separately through step 4 and Verifier recovery on both copies. Distinguish the initial failure limit from extended attempts spent at launch. Check granted D both while the verifier is running and after its PASS.",
+      "capture": "Save three paired rows with citations, failure counts, extended allowance if applicable, owner requests and next actions. Confirm the same boundaries on both versions, including zero spare attempts at both observations of granted D."
+    }
+  }
+}
