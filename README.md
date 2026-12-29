@@ -7,6 +7,8 @@
 
 YADL is a set of five skills for coding assistants. It helps teams choose how much planning a change needs, connect requirements to tests and review the result before delivery.
 
+**0.x maintenance** · [Current version](./plugin.json) · [Install](#installation) · [Walkthrough](#end-to-end-walkthrough) · [Reviewer permissions](#reviewer-permissions)
+
 | Skill | Use it for | Expected result |
 | --- | --- | --- |
 | [init-repo](./skills/init-repo/SKILL.md) | Inspect, initialize or repair a project | Preserved project settings, verification commands, architecture notes and templates |
@@ -33,7 +35,8 @@ flowchart TD
     Bolt --> Check["Verify, test UI and update project memory"]
     Build --> Check
     Check --> Review{"Independent two-axis verifier"}
-    Review -- FAIL --> Repair["Repair the defect"]
+    Review -- FAIL with attempts left --> Repair["Repair the defect"]
+    Review -- FAIL at limit --> Pause
     Repair --> Check
     Review -- Blocked or inconclusive --> Pause["Checkpoint and report outstanding work"]
     Review -- PASS --> Team["Choose fresh reviewers by risk and approved minimum"]
@@ -60,7 +63,9 @@ Both planning paths require approval, evidence and independent review. The plugi
 
 ## Installation
 
-**Start with the Skills CLI.** It works across all seven harnesses and installs `init-repo`, `quick`, `spec`, `ship` and `review` with their templates, verification scripts and review rubric. Choose one installation method per harness.
+**Start with the Skills CLI.** It installs all five skills, their templates, verification scripts and review rubric. Choose one installation method per client.
+
+Codex with a restricted read-only verifier is the reference workflow for 0.x. In v0.5.6 checks, the CLI installed all five skills for all seven clients below. Before shipping, confirm your independent reviewer can [search the repository without write access](#reviewer-permissions).
 
 ### Skills CLI
 
@@ -80,7 +85,7 @@ The CLI installs skills only. For reviewer setup, ask [`init-repo` to initialize
 
 | Harness | Skills CLI target | Project verifier via `init-repo` | Read-only fallback | Optional native install |
 | --- | --- | --- | --- | --- |
-| Google Antigravity | `antigravity` | No | Built-in `research` (sandboxed) | Plugin, skills only |
+| Google Antigravity | `antigravity` (IDE), `antigravity-cli` (CLI) | No | Built-in `research` (sandboxed) | Plugin, skills only |
 | Claude Code | `claude-code` | Yes | Claude Explore | Plugin with verifier |
 | OpenAI Codex | `codex` | Yes | Separate Codex CLI session | Marketplace, skills only |
 | Cursor | `cursor` | Yes | Restricted reader | Plugin with verifier, discovery unverified |
@@ -93,6 +98,8 @@ For example, with global Copilot skills, `init-repo` can add the [verifier profi
 If the Codex sandbox blocks creation of `.codex/agents/yadl-verifier.toml`, `init-repo` reports registration as pending. You can keep using the skills and use a separate read-only reviewer for `ship`.
 
 ### Updating with the Skills CLI
+
+**Update between shipments when possible.** Finish work in progress with its original tools and private handoff. Update vendored skills together. Editing tracked skills changes the reviewed snapshot. Even restoring the files in a new commit leaves the old receipt tied to a different revision. On rollback, keep newer records read-only. See [resuming a shipment](./skills/ship/references/recovery-protocol.md#resume-in-a-fresh-session).
 
 Check for updates, then run the [update command](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-update) that matches your installation.
 
@@ -197,7 +204,9 @@ Preserve our existing settings and test command.
 
 By default, `init-repo` targets the current client. Name multiple harnesses to set up a shared project. It preserves custom reviewers and reports any profiles that need a reload or a permissions check. Choose Lean Repo to use global skills or Self-Contained Repo to share copies with the team.
 
-For a new project, decide the stack, data and auth, deployment and task source. New projects get a canary test and a verification gate. YADL reuses existing guidance and adds architecture notes, decisions and gotchas only when there is useful information to record. A second run on an unchanged project should produce no diff.
+**Do I need an `AGENTS.md`?** You can use the skills without creating one first. During setup, `init-repo` preserves existing guidance and can adapt the [project template](./skills/init-repo/resources/AGENTS.template.md) with your commands, paths and terminology. Keep the workflow in the skills.
+
+For a new project, decide the stack, data and auth, deployment and task source. New projects get a canary test and a verification gate. YADL adds architecture notes, decisions and gotchas only when there is useful information to record. A second run on an unchanged project should produce no diff.
 
 ### 2. Take the quick path when all conditions hold
 
@@ -232,7 +241,12 @@ To create a specification, ask for a draft. The planner reads relevant decisions
    B) Hard-block non-admin writes at 100%
 ```
 
-Reply with choices such as `1A, 2A, 3A`. Review both files in `specs/014-quota-alerts/`. The [narrative](./skills/spec/references/spec.template.md) in `spec.md` explains outcomes, scope and rollout. The [plan](./skills/spec/references/plan.template.json) in `plan.json` holds the revision, approvals and [acceptance criteria](./skills/spec/references/verification-plan.md). Each criterion names an input, expected outcome, test command or live QA steps, evidence to capture and owning Bolt. Approve both files together.
+Reply with choices such as `1A, 2A, 3A`. The planner picks the next unused number across active and archived specs in your project. This example assumes `specs/014-quota-alerts/` and revision 1. Use your draft’s path and revision in the prompts below.
+
+Review and approve both files together.
+
+- [`spec.md`](./skills/spec/references/spec.template.md) explains outcomes, scope and rollout.
+- [`plan.json`](./skills/spec/references/plan.template.json) holds the revision, status, approvals and [acceptance criteria](./skills/spec/references/verification-plan.md). Each criterion names an input, expected outcome, test command or live QA steps, evidence to capture and owning Bolt.
 
 A compact draft omits the full-only decisions section. Ten or more files prompt a scope review. Keep tightly coupled changes together. Split into Bolts only when each can ship independently and separate review, dependencies or rollout justify the split.
 
@@ -260,15 +274,15 @@ Before edits, [ship checks the delivery path](./skills/ship/SKILL.md#check-the-d
 | [Manual inspection](./skills/ship/references/run-plan.md#inspect-before-implementation) of an independently verified external inventory or a host-native test run | `check_decision.py` requires a local target and the original runner record for tests. Manual checks cannot clear this step. |
 | Installing skills without Python or on a platform without verifiable private storage | Use a compatible environment before starting a shipment. Temporary storage cannot replace the durable handoff. |
 
-### Upgrading to local delivery
+### Independent review and local delivery
 
-Shipping ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required. Existing plan and receipt formats remain supported. Update vendored skills together. Run `init-repo` to refresh managed verifier descriptions.
+The verifier checks approved behavior and evidence. After a pass, fresh read-only reviewers look for omissions, caller impact and regressions. Choose the [review team](./skills/ship/references/feedback.md#choose-the-team) based on actual risk and honor the approved minimum for each round and any higher owner request. Bounded changes need one generalist. Contained integrations add a specialist. Shared contracts, permissions and cross-component recovery need three specialists. Critical work adds domain expertise.
 
-Spec 004 uses a pre-1.0 minor release exception for the new shipping policy in 0.2.0. Keep old handoffs and their original tools together for replay or completion. New cycles use `risk-v1`. To roll back, release the previous behavior at a higher version and preserve newer records read-only.
+The first team reviews the complete diff. After repairs, rerun the checks and verifier. Fresh readers can focus on cumulative repairs when the impact is bounded and earlier coverage still applies. Broader changes reopen full review.
 
-The verifier checks approved behavior and evidence. Fresh read-only reviewers look for omissions, caller impact and regressions. Planning sets minimum coverage. Shipping raises it for actual risk. Bounded changes need one generalist, contained integrations add a specialist, and shared contracts, authorization or recovery changes need three specialists. Critical work adds domain expertise. Missing required access or coverage blocks delivery.
+**When does `ship` pause?** It stops after three verifier failures or if the third review round leaves blocking work unresolved. Each complete team counts once. The two limits are independent and carry across sessions. Further repairs require an explicit extension of the exhausted allowance. If fixes keep revealing new requirements before the benefit is clear, reassess the scope before requesting more attempts. See [verifier recovery](./skills/ship/references/feedback.md#verifier-recovery).
 
-The first team covers the complete diff. Batch justified fixes, rerun the gate and verifier, then check cumulative repairs with fresh readers when earlier coverage still applies. Broader changes reopen full review. Each team counts once. Stop immediately when clear. After three unresolved rounds, disputed blockers or scope changes, the builder pauses for a decision. The verifier has its own failure limit.
+Shipping ends with verified local changes. Request a commit explicitly if desired. Publication and merging are separate owner actions. No remote, platform account or background service is required.
 
 ### Review independently
 
@@ -276,9 +290,9 @@ Ask “Review my local changes”, “Review this branch against main” or “R
 
 Standard uses one fresh read-only generalist. Elevated adds one specialist. Thorough requests three independent specialists. Deep adds requested specialties to Thorough. Each reader needs working search. They inspect the change before applying project lessons and revisiting earlier findings. If a required reader is unavailable, the report identifies the gap. See the [review skill](./skills/review/SKILL.md) for target selection and reporting.
 
-Reviewers challenge each claim and separate severity from confidence. Confirmed P0 and P1 defects block. Fix justified P2 issues or document bounded exposure or mitigation and when to reconsider. Log P3 inconveniences and omit P4 preferences unless supplied or requested. Safe deferrals alone never trigger another round. Try “List deferred findings from spec 014”, “Promote F7” or “Fix the P3 items in spec 014”. See [deferred work](./skills/ship/references/recovery-protocol.md#deferred-work).
+Reviewers challenge each claim and separate severity from confidence. Confirmed P0 and P1 defects block. Fix justified P2 issues or document bounded exposure or mitigation and when to reconsider. Log P3 inconveniences and omit P4 preferences unless supplied or requested. Safe deferrals alone never trigger another round. To revisit [deferred work](./skills/ship/references/recovery-protocol.md#deferred-work), try “List deferred findings from spec 014” or “Promote F7 for reassessment.”
 
-Ask “Review again” even after finalization. Read-only rounds are unlimited. “Address the findings” authorizes repairs within approved scope. “Extend the repair budget by two rounds” explicitly enlarges the current allowance. Use the [feedback guide](./skills/ship/references/feedback.md) for decisions and [recovery](./skills/ship/references/recovery-protocol.md) for archived work.
+Read-only reviews are unlimited, including after delivery. Selecting a finding alone gives no permission to edit. To authorize a repair, name the scope, for example “I authorize repairing F7 in spec 014.” Retrying a failed P3 or P4 repair needs fresh approval for that finding. See the [feedback guide](./skills/ship/references/feedback.md) for decisions and [recovery](./skills/ship/references/recovery-protocol.md#later-feedback) for archived work.
 
 Reviewers record independent discovery before applying project lessons and reconciling prior findings. A later report might reveal a miss, a failed repair or a new defect. [Compare the same trigger and a safe control](./skills/review/references/lessons.md) on recoverable contents before attributing cause. A local regression test may be enough. Only an authorized builder can refine reusable guidance during repair. No automatic global edits or telemetry.
 
@@ -286,17 +300,19 @@ Where supported, use High reasoning effort for routine work. Consider Extra High
 
 ## Verification and project memory
 
-New shipping cycles keep private attempts under `~/.yadl/handoffs/<project-key>/<spec-id>/<cycle-id>/<attempt-id>/`. The [recovery guide](./skills/ship/references/recovery-protocol.md#private-handoffs) covers owner-supplied durable storage, permission checks, listing and resume. The helper requires verifiable private POSIX access. Keep private data out of project knowledge. Finish older cycles with their original workflow and owner-provided records. No automatic migration or cleanup.
+New shipping cycles keep private attempts under `~/.yadl/handoffs/<project-key>/<spec-id>/<cycle-id>/<attempt-id>/`. The [recovery guide](./skills/ship/references/recovery-protocol.md#private-handoffs) covers owner-supplied durable storage, permission checks, listing and resume. The helper requires verifiable private POSIX access. Keep private data out of project knowledge. No automatic migration or cleanup.
 
 At final delivery, outstanding deferrals require a sanitized `review-backlog.md` beside the archived spec. Read it in any checkout. The [delivery checklist](./skills/ship/references/delivery-checklist.md) explains reconciliation across Bolts. Later linked decisions stay private. Selecting a group or reaching a revisit date gives no permission to edit.
 
-To see when findings first appeared, which repairs were confirmed and how many teams and verifier attempts were involved, run `python3 skills/ship/scripts/review_summary.py /private/path/bundle.json` with one already validated delivery bundle. This [optional private retrospective](./skills/ship/references/delivery-checklist.md#optional-private-retrospective) covers only supplied cycles. “Repaired” reflects the recorded outcome. Recover the original evidence to verify a decision. Keep later reviews separate. Existing deliveries need no conversion.
+For the commands below, replace `<ship>` with the installed `ship` skill directory, such as `skills/ship` in a YADL clone.
+
+To see when findings appeared and how many teams and verifier attempts were involved, run `python3 "<ship>/scripts/review_summary.py" /private/path/bundle.json` on a validated delivery bundle. This [optional private retrospective](./skills/ship/references/delivery-checklist.md#optional-private-retrospective) covers only supplied cycles. “Repaired” reflects the recorded outcome. If counts conflict, rerun it on the original validated bundle. Leave totals unreported if that fails or the original is unavailable.
 
 Project knowledge is optional. Start with the project's topic index or `.agents/knowledge/INDEX.md`. Use tags, aliases and file patterns to find relevant guides, decisions and review lessons. Verify claims against current evidence. Missing or stale indexes fall back to scoped search. Existing documentation and custom lesson paths stay in place.
 
-For example, run `python3 skills/ship/scripts/knowledge_index.py --find release --path scripts/sync.py` from the project root. Use `--check` to detect drift and `--render` to preview an updated index. All modes are read-only. The [knowledge guide](./skills/ship/references/knowledge.md) explains safe authoring and standalone lookup.
+For example, run `python3 "<ship>/scripts/knowledge_index.py" --find release --path scripts/sync.py` from the project root. Use `--check` to detect drift and `--render` to preview an updated index. All modes are read-only. The [knowledge guide](./skills/ship/references/knowledge.md) explains safe authoring and standalone lookup.
 
-Before review, `ship` [runs the approved plan](./skills/ship/references/run-plan.md). The runner matches each `--run` argument array, such as `["python3", "-m", "unittest"]`, against the plan and executes it directly. Perform manual QA separately.
+Before review, `ship` [runs the approved plan](./skills/ship/references/run-plan.md). The runner matches each `--run` argument array, such as `["python3", "-m", "unittest"]`, against the plan and executes it directly. For local runs it checks the Git snapshot between commands and at the end. Ignored files, external state and changes undone within one command are outside that check. Perform manual QA separately.
 
 | File | What to keep for a plan with automated tests |
 | --- | --- |
@@ -339,7 +355,7 @@ If neither option qualifies, `ship` stops with **BLOCKED** and keeps the spec ac
 
 Project and plugin skills may coexist, for example `ship` and `yadl:ship` in Codex. Check the host's available skills and name the intended one.
 
-The [contributor guide](./CONTRIBUTING.md) covers generated files, version policy and local test commands. See the [security policy](./SECURITY.md) for supported versions and private reporting.
+**Contributing to YADL itself?** Read the [maintainer rules](./.agents/rules/maintainer.md) and [contributor guide](./CONTRIBUTING.md) for branch policy, generated files, versioning and local checks. YADL keeps its maintainer guidance separate from the skills and ships no root `AGENTS.md`. See the [security policy](./SECURITY.md) for supported versions and private reporting.
 
 ## Testing and releases
 
