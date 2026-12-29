@@ -303,10 +303,7 @@ class WorkflowTest(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("sets its status to `Shipped`", readme)
         self.assertNotIn("Shipped (Pending Merge)", readme)
-        spec_001_plan = json.loads(
-            (ROOT / "specs/archive/001-accuracy-fixes/plan.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(spec_001_plan["status"], "Shipped")
+        self.assertIn("move the directory containing both files to `specs/archive/<NNN-slug>/`", delivery)
         self.assertIn('workspace: "branch"', (SHIP / "worktree-protocol.md").read_text())
         run_plan = (SHIP / "run-plan.md").read_text()
         for doc in (ship, run_plan):
