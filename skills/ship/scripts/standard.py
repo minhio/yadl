@@ -68,11 +68,20 @@ def check_runs(gate, runs):
 def unittest_run(run):
     """Only interpreter options select unittest. A runner can have its own -m."""
     args = iter(run["command"])
-    # Allow a launcher prefix such as env or poetry run.
-    for program in args:
-        if program == sys.executable or re.fullmatch(
-                r"(?:python|pypy|py)(?:\d+(?:\.\d+)*)?t?(?:\.exe)?", Path(program).name, re.I):
-            break
+    program = next(args)
+    # Unwrap simple launchers at the command boundary. A path in the test
+    # arguments (e.g. pytest tests/python) never selects the interpreter.
+    if Path(program).name == "env":
+        program = next(args, "")
+        while program.startswith("-") or "=" in program:
+            if program in ("-u", "--unset", "-C", "--chdir"):
+                next(args, None)
+            program = next(args, "")
+    if Path(program).name in ("poetry", "uv", "pipenv", "pdm") and next(args, None) == "run":
+        program = next(args, "")
+    if program != sys.executable and not re.fullmatch(
+            r"(?:python|pypy|py)(?:\d+(?:\.\d+)*)?t?(?:-dbg|_?d)?(?:\.exe)?", Path(program).name, re.I):
+        return False
     for arg in args:
         if not arg.startswith("-") or arg in ("-", "--"):
             return False  # Script or stdin, followed by application arguments.
@@ -170,7 +179,9 @@ def observed_before(run, expect):
         except ValueError:
             return False
         return run["exit"] == 0
-    if re.search(r"(?m)^(?:ERROR|FAIL): [^\n]* \(unittest\.loader\._FailedTest\.[^\n]*\)\r?$", run["log"]):
+    # Match the runner's error section, not a header quoted in an assertion.
+    if re.search(r"(?m)^=+\r?\n(?:ERROR|FAIL): [^\n]* \(unittest\.loader\._FailedTest\.[^\n]*\)\r?\n-+\r?$",
+                 run["log"]):
         return False
     if not unittest_run(run):
         return run["exit"] > 0

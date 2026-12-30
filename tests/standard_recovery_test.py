@@ -859,9 +859,11 @@ def render(target):
 
     def test_genuine_failure_can_mention_the_loader_class(self):
         with (self.repo / "test_count.py").open("a") as f:
-            f.write("    def test_message(self): self.fail('unexpected unittest.loader._FailedTest')\n")
+            f.write("    def test_message(self): self.fail('unexpected unittest.loader._FailedTest output:"
+                    "\\nERROR: missing (unittest.loader._FailedTest.missing)')\n")
         failed = self.call("prepare", self.discovered(), failed=True)
         self.assertIn("FAIL: test_message", failed["runs"][0]["log"])
+        self.assertIn("\nERROR: missing (unittest.loader._FailedTest.missing)\n", failed["runs"][0]["log"])
         confirmed = self.call("confirm", dict(reproduced_bug="test_message reported the wrong class"))
         self.assertEqual(confirmed["phase"], "build")
 
@@ -892,12 +894,21 @@ def render(target):
             "assert count.count >= 1\nprint('count passed')\n")
         silent = [sys.executable, "-c", "pass"]
         observation = dict(self.inspect, evidence="count passed")
-        for index, args in enumerate((["-m", "checks"], ["checks.py"])):
-            with self.subTest(args=args):
-                self.tool[-1] = f"manual-{index}"
+        runner = self.home / "runner"
+        runner.write_text("#!/bin/sh\ntest -s count.py && echo 'count passed'\n")
+        runner.chmod(0o700)
+        for number, command in enumerate((
+            [sys.executable, "-B", "-m", "checks", "-munittest"],
+            [sys.executable, "-B", "checks.py", "-munittest"],
+            [str(runner), "tests/python", "-munittest"],
+            [str(runner), "tests/python", "-m", "unittest"],
+        )):
+            with self.subTest(command=command):
+                self.tool[-1] = f"manual-{number}"
+                index = number % 2
                 self.source.write_text("count = 1\n")
                 self.gate[:] = [silent]
-                self.gate.insert(index, [sys.executable, "-B", *args, "-munittest"])
+                self.gate.insert(index, command)
                 baseline = self.call("prepare", self.discovered())
                 self.assertEqual(baseline["runs"][index]["log"].strip(), "count passed")
                 self.assertEqual(self.call("confirm", observation)["phase"], "build")
@@ -908,11 +919,16 @@ def render(target):
     def test_silent_or_failing_checks_cannot_substitute_for_passes(self):
         silent = [sys.executable, "-c", "pass"]
         tests, = self.gate
+        debug = self.home / "python3-dbg"
+        debug.symlink_to(sys.executable)
         (self.repo / "quiet.py").write_text("import os\nos._exit(0)\n")
         for name, gate, failed in (
             ("silent", [silent, silent], False),
             ("missing", [tests, [sys.executable, "-B", "-m", "unittest", "quiet"]], False),
             ("compact", [tests, [sys.executable, "-B", "-munittest", "quiet"]], False),
+            ("debug", [tests, [str(debug), "-B", "-m", "unittest", "quiet"]], False),
+            ("env", [tests, ["env", "PYTHONDONTWRITEBYTECODE=1", sys.executable, "-W", "ignore",
+                             "-X", "dev", "-Bmunittest", "quiet"]], False),
             ("error", [tests, [sys.executable, "-c", "exit(1)"]], True),
         ):
             with self.subTest(name=name):
