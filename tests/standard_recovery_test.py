@@ -889,16 +889,21 @@ def render(target):
             self.assertEqual(mixed["phase"], "focus")
 
     def test_genuine_failure_can_mention_the_loader_class(self):
+        captured = "=" * 70 + "\nERROR: missing (unittest.loader._FailedTest.missing)\n" + "-" * 70
         with (self.repo / "test_count.py").open("a") as f:
             f.write("    def test_message(self): self.fail('unexpected unittest.loader._FailedTest output:"
                     "\\nERROR: missing (unittest.loader._FailedTest.missing)')\n"
                     "    def test_captured(self):\n"
                     "        'A short description before the lower separator.'\n"
-                    "        self.fail('=' * 70 + "
-                    "'\\nERROR: missing (unittest.loader._FailedTest.missing)\\n' + '-' * 70)\n")
+                    "        with self.subTest('case'):\n"
+                    f"            self.fail({captured!r})\n"
+                    "    def test_ordinary(self):\n"
+                    f"        self.fail({captured!r})\n")
         failed = self.call("prepare", self.discovered(), failed=True)
         self.assertIn("FAIL: test_message", failed["runs"][0]["log"])
-        self.assertIn("AssertionError: " + "=" * 70, failed["runs"][0]["log"])
+        self.assertIn("test_captured) [case]", failed["runs"][0]["log"])
+        self.assertIn("FAIL: test_ordinary", failed["runs"][0]["log"])
+        self.assertEqual(failed["runs"][0]["log"].count("AssertionError: " + captured), 2)
         self.assertIn("\nERROR: missing (unittest.loader._FailedTest.missing)\n", failed["runs"][0]["log"])
         confirmed = self.call("confirm", dict(reproduced_bug="test_message reported the wrong class"))
         self.assertEqual(confirmed["phase"], "build")

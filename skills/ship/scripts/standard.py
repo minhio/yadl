@@ -179,10 +179,11 @@ def observed_before(run, expect):
         except ValueError:
             return False
         return run["exit"] == 0
-    # A unittest section has a test identity, an optional short description
-    # and two separators. Partial diagnostics must not consume a real header.
+    # A section has two separators and an optional short description. Match
+    # any test label (including subtests), but never swallow the next opening
+    # separator as the end of an unterminated diagnostic.
     log = run["log"]
-    sections = re.finditer(r"(?m)(?<![=])={4,}\r?\n(?:ERROR|FAIL): ([^\r\n]+\))\r?\n"
+    sections = re.finditer(r"(?m)(?<![=])={4,}\r?\n(?:ERROR|FAIL): ([^\r\n]+)(?<!====)\r?\n"
                            r"(?:[^\r\n]*\r?\n)?-{4,}\r?$", log)
     for index, section in enumerate(sections):
         # Only the first separator can follow an unterminated quiet-mode
