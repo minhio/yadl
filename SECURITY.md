@@ -8,6 +8,6 @@ Include the affected component, the host and its version, steps to reproduce the
 
 ## Supported versions
 
-Only the current major version on `main` receives security fixes. The transition to YADL `1.x` (`main`) ends support for `0.x`.
+Only YADL `0.x` (`main`) receives security fixes.
 
 See the [README](./README.md#reviewer-permissions) for verifier permissions and isolation requirements.

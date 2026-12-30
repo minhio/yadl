@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "1.5.3",
+  "version": "0.6.0",
   "type": "module",
   "description": "Ship local changes with tests and independent review. Use formal planning and deeper checks when risk requires them.",
   "author": {

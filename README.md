@@ -78,11 +78,11 @@ flowchart TD
 
 ## Upgrading from 0.5.6
 
-In [YADL 1.5.3](./plugin.json), `ship` can start a new local change directly when it meets the [Standard routing rules](./skills/ship/SKILL.md). The intervening 1.x versions were development builds. All five skill names stay the same.
+In [YADL 0.6.0](./plugin.json), `ship` can start a new local change directly when it meets the [Standard routing rules](./skills/ship/SKILL.md). All five skill names stay the same.
 
 1. **Finish active work with its original tools.** Keep the checkout, approval, private records and remaining repair allowance together. If work is paused, [resume it](#resume-interrupted-work) before replacing vendored skills.
 2. **Back up local changes, then update the installed skills together.** Follow the [instructions for your installation](#updating-skills-and-verifiers). Project guidance outside installed skill directories, verifier profiles and archived plans need no migration.
-3. **Check project policy.** The 0.x template for `AGENTS.md` required a spec and two-axis review for non-trivial changes. If your project still has that rule, those changes use Full until the project owner revises it. A matching draft also stays with Full and needs approval before implementation.
+3. **Check project policy.** The 0.5.6 template for `AGENTS.md` required a spec and two-axis review for non-trivial changes. If your project still has that rule, those changes use Full until the project owner revises it. A matching draft also stays with Full and needs approval before implementation.
 
 For automation that consumes [`risk-v1` JSON](./skills/review/references/report.md), explicitly request a structured report. A standalone `review` now defaults to a concise verdict. Full delivery continues to require structured review.
 
