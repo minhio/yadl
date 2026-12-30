@@ -31,25 +31,35 @@ def reviewer_section(path, heading):
 
 
 class WorkflowTest(unittest.TestCase):
-    def test_quick_and_review_decisions_are_distinct(self):
+    def test_readme_installs_all_skills_for_one_client(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        diagram, full = re.findall(r"```mermaid\n(.*?)```", readme, re.S)
-        self.assertIn("Prior -- Yes --> Resume", diagram)
-        self.assertIn("Risk -- Yes --> Full", diagram)
-        self.assertIn("Risk -- No --> Choice", diagram)
-        self.assertIn('Eligibility{"Meets every quick condition?"}', diagram)
-        self.assertIn("Eligibility -- Yes --> Quick", diagram)
-        self.assertIn("Eligibility -- No --> Stop", diagram)
-        self.assertIn("Quick -. Scope grows .-> Stop", diagram)
-        self.assertIn("Choice -- No --> Standard", diagram)
-        self.assertNotIn("Triage", diagram)
-        self.assertIn("Review -- PASS --> Team", full)
-        self.assertRegex(full, r'Team\["[^"]*risk')
-        self.assertIn("Team --> Triage", full)
-        self.assertIn("Triage -- Repair within budget --> Repair", full)
-        self.assertIn("Triage -- Clear --> Complete", full)
-        self.assertNotIn("Three fresh", full)
+        commands = re.findall(r"^npx skills add .+$", readme, re.M)
+        self.assertEqual(commands, ["npx skills add minhio/yadl -a codex --skill '*'"])
+        for entry in SKILLS.glob("*/SKILL.md"):
+            self.assertIn(f"](./skills/{entry.parent.name}/SKILL.md)", readme)
+
+    def test_readme_shows_ship_routes_and_outcomes(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        diagram, = re.findall(r"```mermaid\n(.*?)```", readme, re.S)
+        for edge in ("-->|Clear and reversible| Standard", "-->|Existing plan or higher risk| Full",
+                     "Standard --> Build", "Full --> Build", "Build --> Check",
+                     "Check -->|Pass| Done", "Check -->|Repair allowed| Build",
+                     "Check -->|Blocked| Stop"):
+            self.assertIn(edge, diagram)
+        self.assertIn("independent review", diagram)
+        self.assertNotIn("Quick", diagram)
+
+    def test_quick_and_review_decisions_are_distinct(self):
+        routing = (SHIP.parent / "SKILL.md").read_text(encoding="utf-8").replace("**", "")
+        self.assertIn("Resume interrupted Standard work", routing)
+        self.assertIn("Quick requires explicit opt-in and eligibility", routing)
+        self.assertIn("Stop if ineligible", routing)
+        quick = (SKILLS / "quick/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Stop editing immediately", quick.split("## If scope grows")[1])
         ship = (SHIP.parent / "full.md").read_text(encoding="utf-8").split("## 5. Review")[1]
+        self.assertIn("After verifier PASS, recheck actual risk", ship)
+        self.assertIn("Reverify repairs before any fresh review", ship)
+        self.assertIn("Stop when verified and clear", ship)
         for tier in ("Standard", "Elevated", "Thorough", "Deep"):
             self.assertIn(tier, ship)
 
@@ -224,10 +234,10 @@ class WorkflowTest(unittest.TestCase):
         kickoff = (SHIP.parent / "full.md").read_text(encoding="utf-8").split("## 2. Implement")[0]
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for text in (kickoff, readme):
-            for term in ("Python 3.12", "Git", "POSIX", "read-only search", "submodule",
-                         "backlog.py", "check_decision.py", "external", "native"):
+            for term in ("Python 3.12", "Git", "POSIX", "read-only search", "submodule"):
                 self.assertIn(term, text)
-        for term in ("review_snapshot.py", "--against", "handoff.py", "--prepare", "run.json"):
+        for term in ("review_snapshot.py", "--against", "handoff.py", "--prepare", "run.json",
+                     "backlog.py", "check_decision.py", "external", "native"):
             self.assertIn(term, kickoff)
         recovery = (SHIP / "recovery-protocol.md").read_text(encoding="utf-8")
         for term in ("run.json", "verify_plan.py", "check_decision.py", "before discarding staging"):
@@ -477,7 +487,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("Never relabel the old receipt", delivery)
         self.assertIn("both", delivery)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("sets its status to `Shipped`", readme)
+        self.assertIn("leaves changes uncommitted", readme)
         self.assertNotIn("Shipped (Pending Merge)", readme)
         self.assertIn("move the directory containing both files to `specs/archive/<NNN-slug>/`", delivery)
         self.assertIn('workspace: "branch"', (SHIP / "worktree-protocol.md").read_text())
