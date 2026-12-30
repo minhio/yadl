@@ -69,20 +69,35 @@ def unittest_run(run):
     return any(cmd[i:i+2] == ["-m", "unittest"] for i in range(len(cmd)))
 
 
+def unittest_summary(log):
+    """Only a single, standalone runner summary can establish a result."""
+    log = log.replace("\r\n", "\n")
+    headers = list(re.finditer(r"(?m)^Ran ([0-9]+) tests? in [^\n]+", log))
+    if len(headers) != 1:
+        return None
+    # With -v, flushed output can follow the test name on the same line.
+    # Reject a second result there only when it includes a complete status line.
+    if re.search(r"(?m)[^\n]\bRan [0-9]+ tests? in [0-9]+(?:\.[0-9]+)?s[ \t]*\n\s*"
+                 r"(?:OK|FAILED)(?: \([^\n]*\))?[ \t]*$", log):
+        return None
+    header, = headers
+    outcome = log[header.end():].lstrip().partition("\n")[0].rstrip()
+    return int(header[1]), outcome
+
+
 def passing_tests(runs):
     tests = 0
     for run in runs:
-        log = run["log"].replace("\r\n", "\n")
+        log = run["log"]
         require(log.strip(), "Missing gate output")
         # Check the documented unittest example directly. Other runners need human inspection.
         if unittest_run(run):
-            # Buffered stdout may follow the runner's summary on stderr.
-            summaries = re.findall(r"(?m)^Ran ([0-9]+) tests? in [^\n]+\n\s*([^\n]+)", log)
-            require(len(summaries) == 1, "Missing or conflicting unittest summaries")
-            ran, outcome = summaries[0]
-            ok = re.fullmatch(r"OK(?: \(skipped=([0-9]+)\))?", outcome.strip())
-            require(ok and int(ran) > int(ok[1] or 0), "Missing passing unittest results")
-            tests += int(ran) - int(ok[1] or 0)
+            summary = unittest_summary(log)
+            require(summary, "Missing or conflicting unittest summaries")
+            ran, outcome = summary
+            ok = re.fullmatch(r"OK(?: \(skipped=([0-9]+)\))?", outcome)
+            require(ok and ran > int(ok[1] or 0), "Missing passing unittest results")
+            tests += ran - int(ok[1] or 0)
     return tests
 
 
@@ -137,10 +152,10 @@ def observed_before(run, expect):
         return run["exit"] == 0
     if not unittest_run(run):
         return run["exit"] > 0
-    log = run["log"].replace("\r\n", "\n")
-    return (run["exit"] == 1 and "unittest.loader._FailedTest" not in log
-            and len(re.findall(r"(?m)^Ran \d+ tests? in ", log)) == 1
-            and bool(re.search(r"(?m)^Ran [1-9][0-9]* tests? in [^\n]+\n\s*FAILED \((failures|errors)=", log)))
+    summary = unittest_summary(run["log"])
+    return (run["exit"] == 1 and "unittest.loader._FailedTest" not in run["log"]
+            and summary is not None and summary[0] > 0
+            and summary[1].startswith(("FAILED (failures=", "FAILED (errors=")))
 
 
 class Record:
@@ -264,7 +279,8 @@ class Record:
                         and failed["exit"] > 0, "Only a fully observed baseline bug may proceed")
                 passing_tests(self.runs[:-1])
                 if unittest_run(failed):
-                    require(re.search(r"(?m)^Ran [1-9][0-9]* tests? in [^\n]+\n\s*FAILED \(", failed["log"]),
+                    summary = unittest_summary(failed["log"])
+                    require(summary and summary[0] > 0 and summary[1].startswith("FAILED ("),
                             "Missing failing test evidence")
             else:
                 require(phase == "inspect", "No successful gate to inspect")

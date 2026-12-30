@@ -764,14 +764,48 @@ def render(target):
 
     def test_unittest_allows_diagnostics_but_not_conflicting_summaries(self):
         test = self.repo / "test_count.py"
-        for conflict in (False, True):
-            self.tool[-1] = "conflict" if conflict else "diagnostic"
-            output = "Ran 0 tests in 0.1s\n\nOK" if conflict else "diagnostic"
-            test.write_text("import unittest\nclass Case(unittest.TestCase):\n"
-                            f"    def test_value(self): print({output!r})\n")
-            self.call("start", self.start)
-            self.call("gate", self.gate)
-            self.call("inspect", self.inspect, blocked=conflict)
+        conflict = "Ran 0 tests in 0.1s\n\nOK"
+        for name, flags, output, flush, blocked in (
+            ("diagnostic", [], "diagnostic", False, False),
+            ("progress", ["-u"], "Ran 2 tests in 0.1s\nOK to continue", False, False),
+            ("buffered", [], conflict, False, True),
+            ("unbuffered", ["-u"], conflict, False, True),
+            ("flushed", [], conflict, True, True),
+            ("failed", [], "Ran 1 test in 0.1s\n\nFAILED (errors=1)", True, True),
+        ):
+            with self.subTest(name=name):
+                self.tool[-1] = name
+                # Ignore the host's PYTHONUNBUFFERED so each case controls its own buffering.
+                self.gate[0] = [sys.executable, "-E", *flags, "-B", "-m", "unittest", "discover", "-v"]
+                test.write_text("import unittest\nclass Case(unittest.TestCase):\n"
+                                f"    def test_value(self): print({output!r}, flush={flush})\n")
+                run, = self.call("prepare", self.start)["runs"]
+                self.assertEqual(run["exit"], 0)
+                self.assertIn((" ... " if flags or flush else "\n") + output, run["log"])
+                if blocked:
+                    error = self.call("confirm", self.inspect, blocked=True)
+                    self.assertIn("conflicting unittest summaries", error)
+                else:
+                    self.assertEqual(self.call("confirm", self.inspect)["phase"], "build")
+
+    def add_conflicting_failure(self):
+        with (self.repo / "test_count.py").open("a") as f:
+            f.write("    def test_failure(self):\n"
+                    "        print('Ran 1 test in 0.1s\\n\\nOK', flush=True)\n"
+                    "        self.fail('actual failure')\n")
+
+    def test_unittest_conflict_cannot_prove_a_failing_regression(self):
+        self.begin_focus("fail")
+        self.add_conflicting_failure()
+        result = self.call("gate", self.focus, failed=True)
+        self.assertEqual(result["runs"][0]["exit"], 1)
+        self.assertEqual(result["phase"], "focus")
+        self.assertEqual(self.call("resume")["phase"], "focus")
+
+    def test_unittest_conflict_cannot_prove_a_baseline_bug(self):
+        self.add_conflicting_failure()
+        self.call("prepare", self.start, failed=True)
+        self.call("confirm", dict(reproduced_bug="actual failure"), blocked=True)
 
     def test_does_not_accept_empty_or_skipped_suites(self):
         for empty in (True, False):
