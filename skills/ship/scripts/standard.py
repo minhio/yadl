@@ -98,19 +98,34 @@ def unittest_run(run):
 
 
 def unittest_summary(log):
-    """Only a single, standalone runner summary can establish a result."""
+    """Require one standalone result and retain the verbose output preceding it."""
     log = log.replace("\r\n", "\n")
-    headers = list(re.finditer(r"(?m)^Ran ([0-9]+) tests? in [^\n]+", log))
-    if len(headers) != 1:
+    # Buffered diagnostics start a new line. Flushed ones can follow a test
+    # name. In either position only a complete outcome counts as a result.
+    summaries = list(re.finditer(
+        r"(?m)\bRan ([0-9]+) tests? in [0-9]+(?:\.[0-9]+)?s[ \t]*\n\s*"
+        r"((?:OK|FAILED|NO TESTS RAN)(?: \([^\n]*\))?)[ \t]*$", log))
+    if len(summaries) != 1:
         return None
-    # With -v, flushed output can follow the test name on the same line.
-    # Reject a second result there only when it includes a complete status line.
-    if re.search(r"(?m)[^\n]\bRan [0-9]+ tests? in [0-9]+(?:\.[0-9]+)?s[ \t]*\n\s*"
-                 r"(?:OK|FAILED)(?: \([^\n]*\))?[ \t]*$", log):
+    result, = summaries
+    if result.start() and log[result.start() - 1] != "\n":
         return None
-    header, = headers
-    outcome = log[header.end():].lstrip().partition("\n")[0].rstrip()
-    return int(header[1]), outcome
+    return int(result[1]), result[2], log[:result.start()]
+
+
+def unittest_passes(ran, skipped, output):
+    # unittest includes skipped class/module fixtures in skipped but not in
+    # testsRun. Only adjust the count when the verbose results reconcile both.
+    if not skipped:
+        return ran
+    results = re.findall(r"(?m)^(\S+) \([^\n]+\)(?:\n[^\n]*)? \.\.\. (ok|skipped [^\n]+)$", output)
+    fixtures = {"setUpClass", "tearDownClass", "setUpModule", "tearDownModule"}
+    fixture_skips = sum(name in fixtures and status != "ok" for name, status in results)
+    if not fixture_skips:
+        return ran - skipped
+    passed = sum(status == "ok" for _, status in results)
+    require(len(results) == ran + fixture_skips == passed + skipped, "Inconsistent verbose unittest results")
+    return passed
 
 
 def passing_tests(runs):
@@ -120,10 +135,11 @@ def passing_tests(runs):
         if unittest_run(run):
             summary = unittest_summary(run["log"])
             require(summary, "Missing or conflicting unittest summaries")
-            ran, outcome = summary
+            ran, outcome, output = summary
             ok = re.fullmatch(r"OK(?: \(skipped=([0-9]+)\))?", outcome)
-            require(ok and ran > int(ok[1] or 0), "Missing passing unittest results")
-            tests += ran - int(ok[1] or 0)
+            passed = unittest_passes(ran, int(ok[1] or 0), output) if ok else 0
+            require(passed > 0, "Missing passing unittest results")
+            tests += passed
     return tests
 
 

@@ -983,13 +983,16 @@ def render(target):
     def test_unittest_allows_diagnostics_but_not_conflicting_summaries(self):
         test = self.repo / "test_count.py"
         conflict = "Ran 0 tests in 0.1s\n\nOK"
+        progress = "Ran 2 tests in 0.1s\nOK to continue"
         for name, flags, output, flush, blocked in (
             ("diagnostic", [], "diagnostic", False, False),
-            ("progress", ["-u"], "Ran 2 tests in 0.1s\nOK to continue", False, False),
+            ("progress-buffered", [], progress, False, False),
+            ("progress-unbuffered", ["-u"], progress, False, False),
             ("buffered", [], conflict, False, True),
             ("unbuffered", ["-u"], conflict, False, True),
             ("flushed", [], conflict, True, True),
             ("failed", [], "Ran 1 test in 0.1s\n\nFAILED (errors=1)", True, True),
+            ("empty", [], "Ran 0 tests in 0.1s\n\nNO TESTS RAN", False, True),
         ):
             with self.subTest(name=name):
                 self.tool[-1] = name
@@ -1024,6 +1027,59 @@ def render(target):
         self.add_conflicting_failure()
         self.call("prepare", self.discovered(), failed=True)
         self.call("confirm", dict(reproduced_bug="actual failure"), blocked=True)
+
+    def add_optional_class(self):
+        with (self.repo / "test_count.py").open("a") as f:
+            f.write("\nclass Optional(unittest.TestCase):\n"
+                    "    @classmethod\n"
+                    "    def setUpClass(cls): raise unittest.SkipTest('optional service')\n"
+                    "    def test_remote(self): pass\n")
+
+    def test_optional_class_skip_preserves_named_passes(self):
+        self.add_optional_class()
+        baseline = self.call("prepare", self.discovered())
+        log = baseline["runs"][0]["log"]
+        self.assertIn("setUpClass (test_count.Optional) ... skipped", log)
+        self.assertIn("Ran 1 test in", log)
+        self.assertIn("OK (skipped=1)", log)
+        self.call("confirm", dict(self.inspect, skipped_required=1), blocked=True)
+        self.call("confirm", dict(self.inspect, passed=2), blocked=True)
+        self.assertEqual(self.call("confirm", self.inspect)["phase"], "build")
+        self.source.write_text("count = 2\n")
+        self.call("verify", self.gate)
+        self.assertEqual(self.call("confirm", self.inspect)["phase"], "review")
+        self.assertEqual(self.call("resume")["phase"], "review")
+
+    def test_class_and_method_skips_require_consistent_verbose_results(self):
+        with (self.repo / "test_count.py").open("a") as f:
+            f.write("    def test_other(self):\n"
+                    "        'A second result with a description.'\n"
+                    "        pass\n"
+                    "    @unittest.skip('optional method')\n"
+                    "    def test_skip(self): pass\n"
+                    "    @classmethod\n"
+                    "    def tearDownClass(cls): raise unittest.SkipTest('optional cleanup')\n")
+        baseline = self.call("prepare", self.discovered())
+        self.assertIn("Ran 3 tests in", baseline["runs"][0]["log"])
+        self.assertIn("OK (skipped=2)", baseline["runs"][0]["log"])
+        self.call("confirm", self.inspect, blocked=True)
+        self.assertEqual(self.call("confirm", dict(self.inspect, passed=2))["phase"], "build")
+
+    def test_class_skip_with_no_visible_pass_stays_blocked(self):
+        self.add_optional_class()
+        self.gate[0].remove("-v")
+        baseline = self.call("prepare", self.discovered())
+        self.assertIn("OK (skipped=1)", baseline["runs"][0]["log"])
+        self.call("confirm", self.inspect, blocked=True)
+
+    def test_class_skip_with_conflicting_named_results_stays_blocked(self):
+        self.add_optional_class()
+        with (self.repo / "test_count.py").open("a") as f:
+            f.write("\nimport sys\nprint('test_old (old.Case.test_old) ... ok', file=sys.stderr)\n")
+        self.call("prepare", self.discovered())
+        for passed in (1, 2):
+            error = self.call("confirm", dict(self.inspect, passed=passed), blocked=True)
+            self.assertIn("Inconsistent verbose unittest results", error)
 
     def test_does_not_accept_empty_or_skipped_suites(self):
         for empty in (True, False):

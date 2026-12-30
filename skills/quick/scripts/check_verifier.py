@@ -126,7 +126,8 @@ def reminder(host):
                   "init-repo to remove only the retired YADL Antigravity verifier.")
         else:
             skill = "$init-repo" if host == "codex" else "init-repo"
-            print(f"Your YADL project verifier ({path}) is outdated. Run {skill} to update it.")
+            print(f"Your YADL project verifier ({path}) is outdated. "
+                  f"Ask {skill} to refresh only this project verifier.")
         return
 
 
