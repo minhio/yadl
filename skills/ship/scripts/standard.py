@@ -67,7 +67,15 @@ def check_runs(gate, runs):
 
 def unittest_run(run):
     cmd = run["command"]
-    return any(cmd[i:i+2] == ["-m", "unittest"] for i in range(len(cmd)))
+    # Python accepts both -m unittest and -munittest, including grouped
+    # interpreter flags such as -Bm. Only match the complete module name.
+    for i, arg in enumerate(cmd):
+        option = re.fullmatch(r"-[bBdEiIOPqRsSuvx]*m(.*)", arg)
+        if option:
+            module = option[1] or (cmd[i + 1] if i + 1 < len(cmd) else "")
+            if module in ("unittest", "unittest.__main__"):
+                return True
+    return False
 
 
 def unittest_summary(log):
@@ -418,6 +426,10 @@ def operate(args, path, binding, data):
         elif action not in ("save", "gate") or state.phase not in ("focus", "build", "repair"):
             snapshot.confirm(state.target)
 
+    def check_identity():
+        # Branch names are separate from the working snapshot at an existing HEAD.
+        require(identity(args.id) == binding, "Project or branch changed")
+
     def record(step, value):
         nonlocal raw
         event = dict(action=step, data=value)
@@ -440,7 +452,7 @@ def operate(args, path, binding, data):
             event["proof"] = before_proof(event["target"], state.start["before"]["tests"],
                                           allow_missing=state.baseline or step == "save")
         state.apply(event)
-        require(identity(args.id) == binding, "Project or branch changed")
+        check_identity()
         raw = append(path, raw, event)
 
     if args.action == "prepare":
@@ -464,8 +476,7 @@ def operate(args, path, binding, data):
             runs = []
             for command in data:  # Explicit input only. Never execute stored commands.
                 run = dict(command=command)
-                log = delivery.run_check(command, state.target, subprocess.PIPE, run)
-                require(identity(args.id) == binding, "Project or branch changed during gate")
+                log = delivery.run_check(command, state.target, subprocess.PIPE, run, check_identity=check_identity)
                 run.update(confirmed=True, log=log.decode("utf-8"))
                 if args.action == "gate" and not state.needs_focus:
                     sys.stderr.buffer.write(log)

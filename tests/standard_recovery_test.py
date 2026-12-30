@@ -365,6 +365,23 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(self.call("prepare", detached)["snapshot"], detached["snapshot"])
         self.assertTrue(marker.exists())
 
+    def test_branch_switch_during_last_confirmation_prevents_execution(self):
+        marker = self.repo.parent / "executed"
+        self.gate[:] = [[sys.executable, "-c", "import sys; open(sys.argv[1], 'w').close()", str(marker)]]
+        self.git("branch", "another")
+        original = self.discovered()
+        # Change only the branch after the gate reservation, at the end of
+        # the installed runner's pre-command snapshot check.
+        with self.tool[-2].with_name("review_snapshot.py").open("a") as script:
+            script.write("\noriginal_confirm = confirm\n"
+                         "def confirm(target):\n"
+                         "    original_confirm(target)\n"
+                         "    git('symbolic-ref', 'HEAD', 'refs/heads/another')\n")
+        error = self.call("prepare", original, blocked=True)
+        self.assertIn("Gate reservation", error)
+        self.assertEqual(self.git("symbolic-ref", "HEAD"), "refs/heads/another")
+        self.assertFalse(marker.exists())
+
     def test_five_exchanges_keep_v1_evidence_and_legacy_replay(self):
         self.tool[-1] = "-"
         base = self.start.pop("base")
@@ -774,9 +791,9 @@ def render(target):
         self.assertIn("-original contents", report)
         self.call("confirm", self.inspect)
         self.assertEqual(self.call("finish", self.review())["decision"], "local handoff")
-        for name in (removed.name, replaced.name):
-            with self.subTest(name=name):
-                self.check_missing_blob(self.git("rev-parse", f"HEAD:{name}"))
+        for version in ("HEAD:removed", "HEAD:replaced", ":replaced"):
+            with self.subTest(version=version):
+                self.check_missing_blob(self.git("rev-parse", version))
 
     def test_missing_staged_only_blob_blocks_resume_and_handoff(self):
         note = self.repo / "note"
@@ -829,11 +846,15 @@ def render(target):
                 self.assertEqual(self.call("resume")["phase"], "build")
 
     def test_missing_suite_cannot_authorize_a_baseline_bug(self):
-        self.gate[:] = [[sys.executable, "-B", "-m", "unittest", "missing_suite"]]
-        failed = self.call("prepare", self.discovered(), failed=True)
-        self.assertIn("unittest.loader._FailedTest", failed["runs"][0]["log"])
-        self.call("confirm", dict(reproduced_bug="the requested regression"), blocked=True)
-        self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
+        for index, flags in enumerate((["-m", "unittest"], ["-munittest"], ["-Bmunittest"],
+                                       ["-Bm", "unittest"], ["-m", "unittest.__main__"])):
+            with self.subTest(flags=flags):
+                self.tool[-1] = f"missing-{index}"
+                self.gate[:] = [[sys.executable, "-B", *flags, "missing_suite"]]
+                failed = self.call("prepare", self.discovered(), failed=True)
+                self.assertIn("unittest.loader._FailedTest", failed["runs"][0]["log"])
+                self.call("confirm", dict(reproduced_bug="the requested regression"), blocked=True)
+                self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
 
     def test_silent_supporting_check_preserves_positive_test_evidence(self):
         silent = [sys.executable, "-c", "pass"]
@@ -856,6 +877,14 @@ def render(target):
                                      dict(command=silent, log="", exit=0, confirmed=True))
                     self.assertIn("test_value", result["runs"][1 - index]["log"])
 
+    def test_silent_check_beside_manually_inspected_runner(self):
+        self.gate[:] = [[sys.executable, "-c", "pass"],
+                        [sys.executable, "-B", "-c", "import count; assert count.count == 1; print('count passed')"]]
+        baseline = self.call("prepare", self.discovered())
+        self.assertEqual(baseline["runs"][1]["log"].strip(), "count passed")
+        result = self.call("confirm", dict(self.inspect, evidence="count passed"))
+        self.assertEqual(result["phase"], "build")
+
     def test_silent_or_failing_checks_cannot_substitute_for_passes(self):
         silent = [sys.executable, "-c", "pass"]
         tests, = self.gate
@@ -863,6 +892,7 @@ def render(target):
         for name, gate, failed in (
             ("silent", [silent, silent], False),
             ("missing", [tests, [sys.executable, "-B", "-m", "unittest", "quiet"]], False),
+            ("compact", [tests, [sys.executable, "-B", "-munittest", "quiet"]], False),
             ("error", [tests, [sys.executable, "-c", "exit(1)"]], True),
         ):
             with self.subTest(name=name):

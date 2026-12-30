@@ -25,13 +25,18 @@ def check_base(target, base):
         raise ValueError("Expected a working target pinned to the starting HEAD")
 
 
-def run_check(command, target, output, run):
+def run_check(command, target, output, run, *, check_identity=None):
     """Only run a caller-supplied command. Bind its result to the live target."""
-    snapshot.confirm(target)
+    def confirm():
+        snapshot.confirm(target)
+        if check_identity is not None:
+            check_identity()
+
+    confirm()
     result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output,
                             stderr=subprocess.STDOUT)
     run.update(exit=result.returncode, confirmed=False)
-    snapshot.confirm(target)
+    confirm()
     return result.stdout
 
 
