@@ -857,6 +857,23 @@ def render(target):
                 self.call("confirm", dict(reproduced_bug="the requested regression"), blocked=True)
                 self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
 
+    def test_quiet_loader_diagnostic_cannot_prove_a_failure(self):
+        (self.repo / "broken.py").write_text(
+            "import sys\nsys.stderr.write('loading')\nraise ImportError('broken import')\n")
+        quiet = [[sys.executable, "-B", "-m", "unittest", "-q", "broken"]]
+        with self.subTest(phase="baseline"):
+            failed = self.call("prepare", dict(self.discovered(), gate=quiet), failed=True)
+            log = failed["runs"][0]["log"]
+            self.assertIn("loading====", log)
+            self.assertIn("ERROR: broken (unittest.loader._FailedTest.broken)", log)
+            self.call("confirm", dict(reproduced_bug="the requested regression"), blocked=True)
+            self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
+        with self.subTest(phase="focus"):
+            self.tool[-1] = "quiet-focus"
+            self.begin_focus("fail")
+            self.assertEqual(self.call("gate", quiet, failed=True)["phase"], "focus")
+            self.assertEqual(self.call("resume")["phase"], "focus")
+
     def test_genuine_failure_can_mention_the_loader_class(self):
         with (self.repo / "test_count.py").open("a") as f:
             f.write("    def test_message(self): self.fail('unexpected unittest.loader._FailedTest output:"

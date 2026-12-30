@@ -179,8 +179,9 @@ def observed_before(run, expect):
         except ValueError:
             return False
         return run["exit"] == 0
-    # Match the runner's error section, not a header quoted in an assertion.
-    if re.search(r"(?m)^=+\r?\n(?:ERROR|FAIL): [^\n]* \(unittest\.loader\._FailedTest\.[^\n]*\)\r?\n-+\r?$",
+    # Check both separators around the error header. In quiet mode the first
+    # can follow an unterminated diagnostic, so match its suffix.
+    if re.search(r"(?m)====\r?\n(?:ERROR|FAIL): [^\n]* \(unittest\.loader\._FailedTest\.[^\n]*\)\r?\n-+\r?$",
                  run["log"]):
         return False
     if not unittest_run(run):
