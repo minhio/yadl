@@ -24,7 +24,7 @@ Successful `verify` returns the same bounded report for the tested snapshot. Onl
 
 The [inspector](../scripts/inspect_change.py) compares base to index and index to raw working files separately. It includes intent-to-add, modes, links and non-ignored new files. For each version it accepts UTF-8 without NUL up to 128 KiB and 4,096 lines. Reports stop at 256 KiB. For unsupported content use [safe inspection](./inspection.md) on the same verified target or block. Never accept a partial report or bypass failed capture.
 
-The [gate runner](../scripts/delivery.py) checks the target before and after each command. Protect ignored files, transient changes and external state separately. The helper subtracts all skips from the `unittest` total unless verbose results account for skipped class or module fixtures. Verify mixed runners and claimed counts yourself. The packet filter rejects known store paths but cannot detect arbitrary secrets.
+The [gate runner](../scripts/delivery.py) checks the target before and after each command. Protect ignored files, transient changes and external state separately. The helper distinguishes `unittest` fixture skips only in verbose mode. Verify counts and mixed runners yourself. Packet filtering blocks known store paths but can miss secrets.
 
 ## Optional host capture
 
