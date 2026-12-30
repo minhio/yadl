@@ -5,19 +5,23 @@
 [![CI](https://github.com/minhio/yadl/actions/workflows/ci.yml/badge.svg)](https://github.com/minhio/yadl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**Start with [`ship`](./skills/ship/SKILL.md) for a local feature or fix.** Describe the behavior you want and what must keep working. YADL checks the project, tests the change and asks a fresh reader to look for regressions. You get a verified local diff or a specific reason delivery stopped.
+YADL gives coding assistants five skills for planning, implementing and reviewing changes.
 
-[Install](#installation) · [Try a feature](#ship-a-local-feature) · [Choose a skill](#choose-a-skill) · [Resume](#resume-interrupted-work) · [Supported clients](#supported-clients) · [Preview version](./plugin.json)
+**Start with [`ship`](./skills/ship/SKILL.md) for a local feature or fix.** Standard is the default for clear, reversible work in one checkout. Describe the behavior you want and what must keep working. YADL tests the change and asks a fresh reader to look for regressions. You get a verified local diff or a specific reason delivery stopped.
+
+[Install](#installation) · [Try a feature](#ship-a-local-feature) · [Choose a skill](#choose-a-skill) · [Upgrade from 0.5.6](#upgrading-from-056) · [Resume](#resume-interrupted-work) · [Supported clients](#supported-clients)
 
 ## Installation
 
-This checkout previews Standard delivery. With Git, Node.js and npm installed, point the Skills CLI at **this checkout**. From your project, replace the path and [client name](#supported-clients).
+With Git, Node.js and npm installed, run the following command from your project. Replace `codex` with your [client name](#supported-clients). The standalone `ship` skill includes both Standard and Full delivery.
 
 ```sh
-npx skills add /absolute/path/to/yadl -a codex --skill ship
+npx skills add minhio/yadl -a codex --skill ship
 ```
 
-Omit `--skill ship` to select other skills. Add `-g` for a user-wide install. The command `npx skills add minhio/yadl -a codex` follows the upstream repository, which may have different defaults. Choose one installation method per client. Start a fresh session and check that the assistant actually loads `ship/SKILL.md`. See [Codex skills](https://learn.chatgpt.com/docs/build-skills) and [Claude Code skills](https://code.claude.com/docs/en/skills).
+Omit `--skill ship` to select other skills, including `spec` for drafting formal plans. Add `-g` for a user-wide install. To test a particular checkout, replace `minhio/yadl` with its absolute path.
+
+Choose one installation method per client. Start a fresh session and check that the assistant loads `ship/SKILL.md`. See [Codex skills](https://learn.chatgpt.com/docs/build-skills) and [Claude Code skills](https://code.claude.com/docs/en/skills).
 
 ### Shipping prerequisites
 
@@ -31,14 +35,14 @@ For example, in a project with a local exporter and a wrapper, ask the assistant
 
 > Use ship to add a keyword-only option to skip rows with missing counts in our internal export and its wrapper. Keep all rows by default. Keep zero counts, duplicates, order and the existing file format. Leave the changes uncommitted.
 
-[Standard delivery](./skills/ship/references/standard.md) is the default for a new, understood, reversible change in one checkout. It can span several components. No setup, spec or dedicated verifier is required.
+[Standard delivery](./skills/ship/references/standard.md) can span several components. You can start without running `init-repo`, writing a spec or installing a dedicated verifier. Existing plans, project rules and [Full delivery requirements](#when-work-needs-full-delivery) take precedence.
 
 1. The assistant checks all callers, summarizes the behavior in chat and runs the baseline. For counts `[0, missing, 0]` the new option should keep both zeroes.
 2. It demonstrates the missing behavior at both entry points, implements the change and runs the full project checks on the exact candidate. UI changes also need [live checks](./skills/ship/references/browser-qa.md).
 3. One independent reader inspects the change, tests and unchanged callers. One recorded repair is available, followed by complete verification and fresh review.
 4. The assistant checks that the evidence still matches the checkout and returns the local diff, test results, review and limitations. Commits need permission. Publishing is separate.
 
-If a caller turns out to be external, work pauses for a decision about the contract. If a check or reader is unavailable, delivery is **BLOCKED**. Existing rules and approvals stay in force.
+If a caller turns out to be external, work pauses for a decision about the contract. If a required check or reader is unavailable, delivery is **BLOCKED**. If review still finds a blocking issue after the repair, YADL preserves the work and stops without clearing it for delivery.
 
 ## Choose a skill
 
@@ -70,11 +74,21 @@ flowchart TD
 
 **Setup** adds only missing project guidance by default. Existing commands, rules and profiles stay in place. Request [templates, project copies, architecture notes or knowledge indexing](./skills/init-repo/references/setup.md) separately. For example, “Use init-repo to add local planning templates and keep our existing test command.”
 
+## Upgrading from 0.5.6
+
+In [YADL 1.5.3](./plugin.json), `ship` can start a new local change directly when it meets the [Standard routing rules](./skills/ship/SKILL.md). The intervening 1.x versions were development builds. All five skill names stay the same.
+
+1. **Finish active work with its original tools.** Keep the checkout, approval, private records and remaining repair allowance together. If work is paused, [resume it](#resume-interrupted-work) before replacing vendored skills.
+2. **Update the installed skills together.** Use the [update instructions](#updating-skills-and-verifiers) for your installation. Start a fresh session. Existing instructions, verifier profiles and archived plans need no migration.
+3. **Check project policy.** The 0.x template for `AGENTS.md` required a spec and two-axis review for non-trivial changes. If your project still has that rule, those changes use Full until the project owner revises it. A matching draft also stays with Full and needs approval before implementation.
+
+For automation that consumes [`risk-v1` JSON](./skills/review/references/report.md), explicitly request a structured report. A standalone `review` now defaults to a concise verdict. Full delivery continues to require structured review.
+
 ## Resume interrupted work
 
 Keep the original checkout, tools and private handoff. For Standard keep the latest digest separately from the record. Ask “Resume the same task with this private locator and digest. Check the evidence first.” The [recovery guide](./skills/ship/references/standard-recovery.md) explains what can continue. A restart preserves repair limits. Missing proof or unexplained changes block reuse.
 
-The private record may contain sensitive logs. Keep it out of Git. It cannot restore lost source. [Full handoffs](./skills/ship/references/recovery-protocol.md#private-handoffs) use `~/.yadl/handoffs/`. Finish active work with its original tools before upgrading. Never migrate active approvals by copying evidence between workflows.
+The private record may contain sensitive logs. Keep it out of Git. It cannot restore lost source. [Full handoffs](./skills/ship/references/recovery-protocol.md#private-handoffs) use `~/.yadl/handoffs/`. Never migrate active approvals by copying evidence between workflows.
 
 ## When work needs Full delivery
 
@@ -128,10 +142,9 @@ The [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md)
 | OpenCode 2.x | `opencode` | Yes | `@explore` | — |
 | GitHub Copilot | `github-copilot` | Yes | Restricted reader | — |
 
-<details>
-<summary>Upgrade skills or maintain a verifier</summary>
+## Updating skills and verifiers
 
-Update vendored skills together between deliveries. For an upstream Skills CLI installation, use the [update command](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-update) matching your install.
+Update vendored skills together between deliveries. For an upstream Skills CLI installation, check for updates, then run only the [update command](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-update) for your installation.
 
 ```sh
 npx skills check --source minhio/yadl
@@ -140,8 +153,6 @@ npx skills update -p --source minhio/yadl  # project
 ```
 
 Check tracked skills and `skills-lock.json` together. To update a project verifier, ask “Use init-repo to refresh only the existing YADL project verifier.” [Verifier setup](./skills/init-repo/references/verifiers.md) preserves customized or duplicate profiles. Only explicit repair can remove a retired Antigravity profile. Only approved Full delivery routinely checks for outdated profiles. Ordinary work never edits them.
-
-</details>
 
 <details>
 <summary>Native installs and team sharing</summary>

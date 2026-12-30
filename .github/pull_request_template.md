@@ -8,4 +8,5 @@
 - [ ] Distributed changes include a version bump in `plugin.json` and regenerated mirrors.
 - [ ] The Python test suite passes.
 - [ ] Skills work standalone and no always-on plugin rules were added.
-- [ ] Record any applicable host checks and known limitations. The six live smoke tests are part of release preparation.
+- [ ] Record applicable host checks, failures and untested clients.
+- [ ] For releases, run `./scripts/verify-release.sh` and the live scenarios in `tests/workflow_scenarios.md`, including Standard routing, review, repair, recovery and escalation to Full.

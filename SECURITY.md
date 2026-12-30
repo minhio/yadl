@@ -8,6 +8,6 @@ Include the affected component, the host and its version, steps to reproduce the
 
 ## Supported versions
 
-Only the current major on `main` receives security fixes. This remains `0.x` (`main`) until the Standard delivery release moves the project to `1.x` (`main`). Preview branches are outside the supported line.
+Only the current major version on `main` receives security fixes. The transition to YADL `1.x` (`main`) ends support for `0.x`.
 
 See the [README](./README.md#reviewer-permissions) for verifier permissions and isolation requirements.
