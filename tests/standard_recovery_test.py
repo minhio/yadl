@@ -860,6 +860,9 @@ def render(target):
     def test_quiet_loader_diagnostic_cannot_prove_a_failure(self):
         (self.repo / "broken.py").write_text(
             "import sys\nsys.stderr.write('loading')\nraise ImportError('broken import')\n")
+        (self.repo / "earlier.py").write_text(
+            "import unittest\nclass Earlier(unittest.TestCase):\n"
+            "    def test_real(self): raise RuntimeError('actual error')\n")
         quiet = [[sys.executable, "-B", "-m", "unittest", "-q", "broken"]]
         with self.subTest(phase="baseline"):
             failed = self.call("prepare", dict(self.discovered(), gate=quiet), failed=True)
@@ -873,13 +876,21 @@ def render(target):
             self.begin_focus("fail")
             self.assertEqual(self.call("gate", quiet, failed=True)["phase"], "focus")
             self.assertEqual(self.call("resume")["phase"], "focus")
+            # A genuine earlier error cannot hide a later loader section.
+            mixed = self.call("gate", [[*quiet[0][:-1], "earlier", "broken"]], failed=True)
+            log = mixed["runs"][0]["log"]
+            self.assertLess(log.index("ERROR: test_real"), log.index("ERROR: broken"))
+            self.assertEqual(mixed["phase"], "focus")
 
     def test_genuine_failure_can_mention_the_loader_class(self):
         with (self.repo / "test_count.py").open("a") as f:
             f.write("    def test_message(self): self.fail('unexpected unittest.loader._FailedTest output:"
-                    "\\nERROR: missing (unittest.loader._FailedTest.missing)')\n")
+                    "\\nERROR: missing (unittest.loader._FailedTest.missing)')\n"
+                    "    def test_captured(self): self.fail('=' * 70 + "
+                    "'\\nERROR: missing (unittest.loader._FailedTest.missing)\\n' + '-' * 70)\n")
         failed = self.call("prepare", self.discovered(), failed=True)
         self.assertIn("FAIL: test_message", failed["runs"][0]["log"])
+        self.assertIn("AssertionError: " + "=" * 70, failed["runs"][0]["log"])
         self.assertIn("\nERROR: missing (unittest.loader._FailedTest.missing)\n", failed["runs"][0]["log"])
         confirmed = self.call("confirm", dict(reproduced_bug="test_message reported the wrong class"))
         self.assertEqual(confirmed["phase"], "build")
