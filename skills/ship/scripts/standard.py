@@ -66,15 +66,25 @@ def check_runs(gate, runs):
 
 
 def unittest_run(run):
-    cmd = run["command"]
-    # Python accepts both -m unittest and -munittest, including grouped
-    # interpreter flags such as -Bm. Only match the complete module name.
-    for i, arg in enumerate(cmd):
-        option = re.fullmatch(r"-[bBdEiIOPqRsSuvx]*m(.*)", arg)
+    """Only interpreter options select unittest. A runner can have its own -m."""
+    args = iter(run["command"])
+    # Allow a launcher prefix such as env or poetry run.
+    for program in args:
+        if program == sys.executable or re.fullmatch(
+                r"(?:python|pypy|py)(?:\d+(?:\.\d+)*)?t?(?:\.exe)?", Path(program).name, re.I):
+            break
+    for arg in args:
+        if not arg.startswith("-") or arg in ("-", "--"):
+            return False  # Script or stdin, followed by application arguments.
+        if arg == "--check-hash-based-pycs":
+            next(args, None)
+            continue
+        # -m, -c, -W and -X consume attached or separate values, even in -Bm.
+        option = re.fullmatch(r"-[bBdEiIOPqRsSuvx]*([mcWX])(.*)", arg)
         if option:
-            module = option[1] or (cmd[i + 1] if i + 1 < len(cmd) else "")
-            if module in ("unittest", "unittest.__main__"):
-                return True
+            value = option[2] or next(args, None)
+            if option[1] in ("m", "c"):
+                return option[1] == "m" and value in ("unittest", "unittest.__main__")
     return False
 
 
@@ -160,11 +170,12 @@ def observed_before(run, expect):
         except ValueError:
             return False
         return run["exit"] == 0
+    if re.search(r"(?m)^(?:ERROR|FAIL): [^\n]* \(unittest\.loader\._FailedTest\.[^\n]*\)\r?$", run["log"]):
+        return False
     if not unittest_run(run):
         return run["exit"] > 0
     summary = unittest_summary(run["log"])
-    return (run["exit"] == 1 and "unittest.loader._FailedTest" not in run["log"]
-            and summary is not None and summary[0] > 0
+    return (run["exit"] == 1 and summary is not None and summary[0] > 0
             and summary[1].startswith(("FAILED (failures=", "FAILED (errors=")))
 
 

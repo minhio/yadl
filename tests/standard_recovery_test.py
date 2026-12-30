@@ -627,7 +627,7 @@ def render(target):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(b"BLOCKED", result.stderr)
                 self.assertFalse(result.stdout)
-                return
+                return result.stderr
             self.assertEqual(result.returncode, 0, result.stderr)
             record = json.loads(result.stdout)
             retained["sha256"] = record["sha256"]
@@ -635,9 +635,10 @@ def render(target):
                 retained["id"] = record["id"]
             return record
 
-        task = self.discovered()
+        original = self.discovered()
+        task = original.copy()
         captured = {name: task.pop(name) for name in ("builder", "request")}
-        exchange("prepare", self.start, captured, blocked=True)
+        self.assertIn(b"Conflicting session inputs", exchange("prepare", original, captured, blocked=True))
         exchange("prepare", task, captured)
         old = retained.copy()
         exchange("confirm", self.inspect)
@@ -856,6 +857,14 @@ def render(target):
                 self.call("confirm", dict(reproduced_bug="the requested regression"), blocked=True)
                 self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
 
+    def test_genuine_failure_can_mention_the_loader_class(self):
+        with (self.repo / "test_count.py").open("a") as f:
+            f.write("    def test_message(self): self.fail('unexpected unittest.loader._FailedTest')\n")
+        failed = self.call("prepare", self.discovered(), failed=True)
+        self.assertIn("FAIL: test_message", failed["runs"][0]["log"])
+        confirmed = self.call("confirm", dict(reproduced_bug="test_message reported the wrong class"))
+        self.assertEqual(confirmed["phase"], "build")
+
     def test_silent_supporting_check_preserves_positive_test_evidence(self):
         silent = [sys.executable, "-c", "pass"]
         tests, = self.gate
@@ -878,12 +887,23 @@ def render(target):
                     self.assertIn("test_value", result["runs"][1 - index]["log"])
 
     def test_silent_check_beside_manually_inspected_runner(self):
-        self.gate[:] = [[sys.executable, "-c", "pass"],
-                        [sys.executable, "-B", "-c", "import count; assert count.count == 1; print('count passed')"]]
-        baseline = self.call("prepare", self.discovered())
-        self.assertEqual(baseline["runs"][1]["log"].strip(), "count passed")
-        result = self.call("confirm", dict(self.inspect, evidence="count passed"))
-        self.assertEqual(result["phase"], "build")
+        (self.repo / "checks.py").write_text(
+            "import count, sys\nassert sys.argv[1:] == ['-munittest']\n"
+            "assert count.count >= 1\nprint('count passed')\n")
+        silent = [sys.executable, "-c", "pass"]
+        observation = dict(self.inspect, evidence="count passed")
+        for index, args in enumerate((["-m", "checks"], ["checks.py"])):
+            with self.subTest(args=args):
+                self.tool[-1] = f"manual-{index}"
+                self.source.write_text("count = 1\n")
+                self.gate[:] = [silent]
+                self.gate.insert(index, [sys.executable, "-B", *args, "-munittest"])
+                baseline = self.call("prepare", self.discovered())
+                self.assertEqual(baseline["runs"][index]["log"].strip(), "count passed")
+                self.assertEqual(self.call("confirm", observation)["phase"], "build")
+                self.source.write_text("count = 2\n")
+                self.call("verify", self.gate)
+                self.assertEqual(self.call("confirm", observation)["phase"], "review")
 
     def test_silent_or_failing_checks_cannot_substitute_for_passes(self):
         silent = [sys.executable, "-c", "pass"]
