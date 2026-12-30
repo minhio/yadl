@@ -44,6 +44,15 @@ class RecoveryTest(unittest.TestCase):
     def commit(self):
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
 
+    def discovered(self, data=None, *, repo=None):
+        inspector = self.tool[-2].with_name("inspect_change.py")
+        report = subprocess.check_output([sys.executable, "-I", "-B", inspector, "--discover"],
+                                         cwd=repo or self.repo, text=True)
+        lines = report.splitlines()
+        branch = next(line.removeprefix("branch ") for line in lines if line.startswith("branch "))
+        snapshot = next(line.removeprefix("snapshot ") for line in lines if line.startswith("snapshot "))
+        return dict(self.start if data is None else data, branch=json.loads(branch), snapshot=snapshot)
+
     def call(self, action, data=None, *, pin=None, repo=None, root=None, blocked=False, failed=False):
         args = [*self.tool, action]
         if action not in ("start", "prepare"):
@@ -67,7 +76,7 @@ class RecoveryTest(unittest.TestCase):
         return status
 
     def build(self):
-        self.call("start", self.start)
+        self.call("start", self.discovered())
         self.call("gate", self.gate)
         self.call("inspect", self.inspect)
         self.source.write_text("count = 2\n")
@@ -85,7 +94,7 @@ class RecoveryTest(unittest.TestCase):
     def begin_focus(self, expect="pass"):
         self.tests = self.repo / "test_count.py"
         self.start["before"] = dict(tests=["test_count.py"], expect=expect)
-        self.call("prepare", self.start)
+        self.call("prepare", self.discovered())
         self.assertEqual(self.call("confirm", self.inspect)["phase"], "focus")
 
     def add_test(self, value):
@@ -274,10 +283,10 @@ class RecoveryTest(unittest.TestCase):
                                       ["/tmp/file"], ["a//b"], ["."], [".git/config"])):
             self.tool[-1] = str(name)
             task = dict(self.start, before=dict(expect="pass", tests=paths))
-            self.call("prepare", task, blocked=True)
+            self.call("prepare", self.discovered(task), blocked=True)
         self.tool[-1] = "missing"
         self.start["before"] = dict(expect="pass", tests=["missing.py"])
-        self.call("prepare", self.start)
+        self.call("prepare", self.discovered())
         self.call("confirm", self.inspect)
         self.call("gate", self.focus, blocked=True)
         (self.repo / "missing.py").symlink_to("test_count.py")
@@ -321,12 +330,47 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(saved["data"], self.review())
         self.assertNotIn("report", saved["data"])
 
+    def test_discovery_required_before_any_new_baseline(self):
+        marker = self.repo.parent / "executed"
+        self.gate[:] = [[sys.executable, "-c", "import sys; open(sys.argv[1], 'w').close()", str(marker)]]
+        for action in ("prepare", "start"):
+            with self.subTest(action=action):
+                self.tool[-1] = action
+                self.call(action, self.start, blocked=True)
+                self.assertFalse(marker.exists())
+
+    def test_discovery_drift_blocks_prepare_before_execution(self):
+        marker = self.repo.parent / "executed"
+        self.gate[:] = [[sys.executable, "-c", "import sys; open(sys.argv[1], 'w').close()", str(marker)]]
+        self.start.pop("base")
+        original = self.discovered()
+        late = self.repo / "test_late.py"
+        late.touch()
+        self.assertIn("discovery", self.call("prepare", original, blocked=True))
+        self.assertFalse(marker.exists())
+        late.unlink()
+        self.git("switch", "-qc", "another")
+        self.tool[-1] = "switched"
+        self.assertEqual(self.discovered()["snapshot"], original["snapshot"])
+        self.assertIn("discovery", self.call("prepare", original, blocked=True))
+        self.assertFalse(marker.exists())
+
+        self.git("switch", "--detach", "-q")
+        detached = self.discovered()
+        self.assertIsNone(detached["branch"])
+        self.tool[-1] = "missing-branch"
+        self.call("prepare", {k: v for k, v in detached.items() if k != "branch"}, blocked=True)
+        self.assertFalse(marker.exists())
+        self.tool[-1] = "detached"
+        self.assertEqual(self.call("prepare", detached)["snapshot"], detached["snapshot"])
+        self.assertTrue(marker.exists())
+
     def test_five_exchanges_keep_v1_evidence_and_legacy_replay(self):
         self.tool[-1] = "-"
         base = self.start.pop("base")
         self.start["authority"] = "Private owner decision"
         self.start["builder"] = "Private worker"
-        first = self.call("prepare", self.start)
+        first = self.call("prepare", self.discovered())
         self.tool[-1] = first["id"]
         self.assertEqual(first["base"], base)
         self.assertEqual(first["phase"], "inspect")
@@ -415,7 +459,7 @@ def render(target):
         self.call("check", blocked=True)
 
     def test_confirm_requires_observation_and_current_target(self):
-        original = self.call("prepare", self.start)
+        original = self.call("prepare", self.discovered())
         self.call("verify", self.gate, blocked=True)
         self.call("confirm", dict(self.inspect, passed=2), blocked=True)
         self.source.write_text("count = 2\n")
@@ -436,7 +480,7 @@ def render(target):
         self.call("finish", self.review(), blocked=True)
 
     def test_packet_survives_repair_and_blocked_reader_without_prior_conclusions(self):
-        original = self.call("prepare", self.start)
+        original = self.call("prepare", self.discovered())
         self.call("confirm", self.inspect)
         self.source.write_text("count = 0\n")
         failed = self.call("verify", self.gate, failed=True)
@@ -467,7 +511,7 @@ def render(target):
     def test_existing_reproduced_baseline_and_live_qa_in_packet(self):
         self.start["ui"] = True
         self.source.write_text("count = 0\n")
-        self.call("start", self.start)
+        self.call("start", self.discovered())
         self.call("gate", self.gate, failed=True)
         self.call("inspect", dict(reproduced_bug="requested test_value error"))
         self.source.write_text("count = 3\n")
@@ -525,7 +569,7 @@ def render(target):
 
     def test_prepare_missing_executable_emits_recoverable_reservation(self):
         self.gate[:] = [[str(self.repo.parent / "missing")]]
-        err = self.call("prepare", self.start, blocked=True)
+        err = self.call("prepare", self.discovered(), blocked=True)
         initial = err.splitlines()[0].split()[-1]
         reserved = err.split("Gate reservation ")[1].splitlines()[0]
         self.call("resume", pin=initial, blocked=True)
@@ -574,7 +618,7 @@ def render(target):
                 retained["id"] = record["id"]
             return record
 
-        task = self.start.copy()
+        task = self.discovered()
         captured = {name: task.pop(name) for name in ("builder", "request")}
         exchange("prepare", self.start, captured, blocked=True)
         exchange("prepare", task, captured)
@@ -708,11 +752,31 @@ def render(target):
         marker = self.repo.parent / "unexpected"
         self.gate[:] = [[sys.executable, "-c", "open('added','w').close()"],
                         [sys.executable, "-c", f"open({str(marker)!r},'w').close()"]]
-        self.call("start", self.start)
+        self.call("start", self.discovered())
         self.call("gate", self.gate[1:], blocked=True)
         self.call("gate", self.gate, blocked=True)
         self.assertFalse(marker.exists())
         self.call("check", blocked=True)
+
+    def test_missing_staged_original_blocks_resume_and_handoff(self):
+        removed, replaced = self.repo / "removed", self.repo / "replaced"
+        removed.write_text("deleted contents\n")
+        replaced.write_text("original contents\n")
+        self.git("add", ".")
+        self.commit()
+        self.start["base"] = self.git("rev-parse", "HEAD")
+        removed.unlink()
+        replaced.write_text("replacement contents\n")
+        self.git("add", "-u")
+        self.build()
+        report = self.call("verify", self.gate)["report"]
+        self.assertIn("-deleted contents", report)
+        self.assertIn("-original contents", report)
+        self.call("confirm", self.inspect)
+        self.assertEqual(self.call("finish", self.review())["decision"], "local handoff")
+        for name in (removed.name, replaced.name):
+            with self.subTest(name=name):
+                self.check_missing_blob(self.git("rev-parse", f"HEAD:{name}"))
 
     def test_missing_staged_only_blob_blocks_resume_and_handoff(self):
         note = self.repo / "note"
@@ -723,7 +787,9 @@ def render(target):
         self.candidate()
         self.call("review", self.review())
         self.call("check")
-        oid = self.git("rev-parse", ":note")
+        self.check_missing_blob(self.git("rev-parse", ":note"))
+
+    def check_missing_blob(self, oid):
         obj = self.repo / ".git/objects" / oid[:2] / oid[2:]
         backup = self.repo / ".git/saved"
         obj.rename(backup)
@@ -756,11 +822,56 @@ def render(target):
                                "class Earlier(unittest.TestCase):\n    def test_required(self): pass\n")
             self.gate[:] = [[sys.executable, "-B", "-m", "unittest", module, "-v"]
                             for module in ("earlier", "test_count")]
-            self.call("start", self.start)
+            self.call("start", self.discovered())
             self.call("gate", self.gate, failed=True)
             self.call("inspect", dict(reproduced_bug="test_value fails at zero"), blocked=skip)
             if not skip:
                 self.assertEqual(self.call("resume")["phase"], "build")
+
+    def test_missing_suite_cannot_authorize_a_baseline_bug(self):
+        self.gate[:] = [[sys.executable, "-B", "-m", "unittest", "missing_suite"]]
+        failed = self.call("prepare", self.discovered(), failed=True)
+        self.assertIn("unittest.loader._FailedTest", failed["runs"][0]["log"])
+        self.call("confirm", dict(reproduced_bug="the requested regression"), blocked=True)
+        self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
+
+    def test_silent_supporting_check_preserves_positive_test_evidence(self):
+        silent = [sys.executable, "-c", "pass"]
+        tests, = self.gate
+        for index in (0, 1):
+            with self.subTest(index=index):
+                self.tool[-1] = f"silent-{index}"
+                self.source.write_text("count = 1\n")
+                self.gate[:] = [tests]
+                self.gate.insert(index, silent)
+                original = self.call("prepare", self.discovered())
+                self.call("confirm", dict(self.inspect, passed=2), blocked=True)
+                self.assertEqual(self.call("confirm", self.inspect)["phase"], "build")
+                self.source.write_text("count = 2\n")
+                final = self.call("verify", self.gate)
+                packet = self.call("confirm", self.inspect)["packet"]
+                for key, result in (("baseline", original), ("candidate", final)):
+                    self.assertEqual(packet[key]["runs"], result["runs"])
+                    self.assertEqual(result["runs"][index],
+                                     dict(command=silent, log="", exit=0, confirmed=True))
+                    self.assertIn("test_value", result["runs"][1 - index]["log"])
+
+    def test_silent_or_failing_checks_cannot_substitute_for_passes(self):
+        silent = [sys.executable, "-c", "pass"]
+        tests, = self.gate
+        (self.repo / "quiet.py").write_text("import os\nos._exit(0)\n")
+        for name, gate, failed in (
+            ("silent", [silent, silent], False),
+            ("missing", [tests, [sys.executable, "-B", "-m", "unittest", "quiet"]], False),
+            ("error", [tests, [sys.executable, "-c", "exit(1)"]], True),
+        ):
+            with self.subTest(name=name):
+                self.tool[-1] = name
+                self.gate[:] = gate
+                result = self.call("prepare", self.discovered(), failed=failed)
+                self.assertEqual(result["runs"][-1]["log"], "")
+                self.call("confirm", self.inspect, blocked=True)
+                self.call("confirm", dict(reproduced_bug="no output"), blocked=True)
 
     def test_unittest_allows_diagnostics_but_not_conflicting_summaries(self):
         test = self.repo / "test_count.py"
@@ -779,7 +890,7 @@ def render(target):
                 self.gate[0] = [sys.executable, "-E", *flags, "-B", "-m", "unittest", "discover", "-v"]
                 test.write_text("import unittest\nclass Case(unittest.TestCase):\n"
                                 f"    def test_value(self): print({output!r}, flush={flush})\n")
-                run, = self.call("prepare", self.start)["runs"]
+                run, = self.call("prepare", self.discovered())["runs"]
                 self.assertEqual(run["exit"], 0)
                 self.assertIn((" ... " if flags or flush else "\n") + output, run["log"])
                 if blocked:
@@ -804,7 +915,7 @@ def render(target):
 
     def test_unittest_conflict_cannot_prove_a_baseline_bug(self):
         self.add_conflicting_failure()
-        self.call("prepare", self.start, failed=True)
+        self.call("prepare", self.discovered(), failed=True)
         self.call("confirm", dict(reproduced_bug="actual failure"), blocked=True)
 
     def test_does_not_accept_empty_or_skipped_suites(self):
@@ -813,7 +924,7 @@ def render(target):
             (self.repo / "test_count.py").write_text("" if empty else
                 "import unittest\n@unittest.skip('missing')\nclass Case(unittest.TestCase):\n"
                 "    def test_required(self): pass\n")
-            self.call("start", self.start)
+            self.call("start", self.discovered())
             # Python versions differ on whether empty discovery returns 0 or 5.
             status = subprocess.run(self.gate[0], cwd=self.repo, capture_output=True)
             self.call("gate", self.gate, failed=status.returncode != 0)
@@ -836,21 +947,21 @@ def render(target):
             self.call("review", dict(self.review(), **change), blocked=True)
 
     def test_corruption_torn_save_and_incomplete_ids(self):
-        self.call("start", self.start)
-        self.call("start", self.start, blocked=True)
+        self.call("start", self.discovered())
+        self.call("start", self.discovered(), blocked=True)
         raw = self.path.read_bytes()
         for damaged in (raw.replace(b"twice", b"other"), raw[:-1], raw + b"{", raw + raw):
             self.path.write_bytes(damaged)
             self.call("resume", blocked=True)
         self.path.unlink()
         self.call("resume", blocked=True)
-        self.call("start", self.start, blocked=True)
+        self.call("start", self.discovered(), blocked=True)
 
     def test_storage_rejects_unsafe_paths_and_file_substitution(self):
-        self.call("start", self.start, root=self.repo / "out", blocked=True)
+        self.call("start", self.discovered(), root=self.repo / "out", blocked=True)
         self.assertFalse((self.repo / "out").exists())
-        self.call("start", self.start, root=self.repo.parent, blocked=True)
-        self.call("start", self.start)
+        self.call("start", self.discovered(), root=self.repo.parent, blocked=True)
+        self.call("start", self.discovered())
         self.path.chmod(0o644)
         self.call("resume", blocked=True)
         self.path.chmod(0o600)
@@ -862,7 +973,7 @@ def render(target):
         self.call("resume", blocked=True)
 
     def test_home_policy_rechecked_on_resume(self):
-        self.call("start", self.start)
+        self.call("start", self.discovered())
         raw = self.path.read_bytes()
         for node, mode in ((self.home, 0o770), (self.home / ".yadl", 0o755),
                            (self.home / ".yadl/standard", 0o755)):
@@ -884,7 +995,7 @@ def render(target):
         self.git("init", "-q", str(repo))
         self.call("start", b'{"base":null,"base":false}', repo=repo, blocked=True)
         self.tool[-1] = "initial"
-        self.call("start", dict(self.start, base=None), repo=repo)
+        self.call("start", self.discovered(dict(self.start, base=None), repo=repo), repo=repo)
         self.assertIsNone(self.call("resume", repo=repo)["base"])
         (repo / "new.py").touch()
         self.call("gate", self.gate, repo=repo, blocked=True)
@@ -893,7 +1004,7 @@ def render(target):
         # An unavailable executable leaves the durable pre-execution checkpoint.
         executable = self.repo.parent / "check"
         self.gate[:] = [[str(executable)]]
-        self.call("start", self.start)
+        self.call("start", self.discovered())
         error = self.call("gate", self.gate, blocked=True)
         reserved = error.split("Gate reservation ")[1].splitlines()[0]
         self.call("resume", blocked=True)  # Old digest cannot hide the reservation.
@@ -908,7 +1019,7 @@ def render(target):
 
     def test_authorized_baseline_bug_requires_explicit_evidence(self):
         self.source.write_text("count = 0\n")
-        self.call("start", self.start)
+        self.call("start", self.discovered())
         self.call("gate", self.gate, failed=True)
         self.call("inspect", self.inspect, blocked=True)
         self.call("inspect", dict(reproduced_bug="test_value fails at zero, confirmed requested defect"))
@@ -920,7 +1031,7 @@ def render(target):
     def test_preserves_interleaved_writer_and_owner_controls(self):
         import fcntl
         root = self.home / "custom"
-        self.call("start", self.start, root=root)
+        self.call("start", self.discovered(), root=root)
         self.assertTrue(self.path.is_relative_to(root))
         self.call("resume", blocked=True)
         fd = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)

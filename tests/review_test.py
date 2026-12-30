@@ -286,6 +286,14 @@ class SnapshotTest(Local):
         self.git("config", "diff.ignoreSubmodules", "all")
         self.assertEqual(self.snapshot("--range", "HEAD~1", "HEAD")["files"], ["vendor"])
 
+    def test_removed_gitlink_is_not_a_missing_original_blob(self):
+        oid = self.save()
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{oid},vendor")
+        self.git("commit", "-qm", "add dependency")
+        self.snapshot(error="submodules")
+        self.git("update-index", "--force-remove", "vendor")
+        self.assertEqual(self.snapshot()["files"], ["vendor"])
+
     def test_normalized_working_bytes_still_require_review(self):
         (self.repo / ".gitattributes").write_bytes(b"*.sh text eol=lf\n")
         path = self.repo / "run.sh"

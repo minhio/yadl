@@ -92,6 +92,18 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("`review`", candidate)
         self.assertIn("only `packet`", candidate)
 
+    def test_standard_reader_must_be_able_to_run_the_inspector_before_prepare(self):
+        setup = (SHIP / "standard.md").read_text(encoding="utf-8").split("## 1. `- prepare`")[0]
+        reader = setup.split("Isolated read-only reader.")[1]
+        self.assertIn("symbol search", reader)
+        self.assertIn("unchanged file", reader)
+        self.assertIn("inspector", reader)
+        self.assertIn("--help", reader)
+        self.assertIn("BLOCKED", reader)
+        profiles = (INIT / "references/verifiers.md").read_text(encoding="utf-8")
+        self.assertRegex(profiles.split("## Inspect")[0], r"Standard.*run.*inspector")
+        self.assertNotIn("with search is enough for Standard", profiles)
+
     def test_standard_plans_a_discriminating_example_in_the_existing_contract(self):
         guide = (SHIP / "standard.md").read_text(encoding="utf-8")
         prepare = guide.split("## 1. `- prepare`")[1].split("## 2. `ID confirm PIN`")[0]
@@ -99,7 +111,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("preserved caller behavior", instructions)
         self.assertRegex(instructions, r"plausible mistake.*input/output")
         request = json.loads(example.split("```")[0])
-        self.assertEqual(set(request), {"request", "authority", "contract", "builder", "ui", "gate"})
+        self.assertEqual(set(request), {"request", "authority", "contract", "builder", "ui", "gate",
+                                        "branch", "snapshot"})
         self.assertIsInstance(request["contract"], str)
 
     def test_standard_distinguishes_new_behavior_from_refactor_characterization(self):

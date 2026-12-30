@@ -1,6 +1,6 @@
 # Verifier setup
 
-A fresh restricted reader with search is enough for Standard. Dedicated profiles carry the two-axis rubric for Full. Profile maintenance is optional. Respect the selected operation and the preservation rules in [init-repo](../SKILL.md).
+Standard needs a fresh read-only reader that can search symbols, read unchanged files through Git and run the trusted ship inspector in the checkout. A reader limited to file reads and search cannot complete Standard. Dedicated profiles carry the two-axis rubric for Full. Profile maintenance is optional. Respect the selected operation and the preservation rules in [init-repo](../SKILL.md).
 
 ## Inspect or maintain a verifier
 

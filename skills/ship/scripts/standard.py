@@ -3,6 +3,7 @@
 Ordinary sequence: prepare (start fields, optional base), confirm (inspection),
 verify (literal gate, returns a checked report), confirm (inspection), finish (review). Supply JSON on
 stdin. Only the packet field of the second confirmation goes to the reader.
+For prepare and start, include branch and snapshot from inspect_change.py --discover.
 For required test chronology, declare before at prepare and use gate at focus
 in place of the direct test run. Recovery uses the same private record.
 """
@@ -88,11 +89,9 @@ def unittest_summary(log):
 def passing_tests(runs):
     tests = 0
     for run in runs:
-        log = run["log"]
-        require(log.strip(), "Missing gate output")
         # Check the documented unittest example directly. Other runners need human inspection.
         if unittest_run(run):
-            summary = unittest_summary(log)
+            summary = unittest_summary(run["log"])
             require(summary, "Missing or conflicting unittest summaries")
             ran, outcome = summary
             ok = re.fullmatch(r"OK(?: \(skipped=([0-9]+)\))?", outcome)
@@ -108,8 +107,11 @@ def inspect_results(data, runs, ui):
             "Need positive results and no skipped required checks")
     if ui:
         fields(data["qa"], "desktop 375px")
+    # A successful supporting check may be silent. It contributes no test evidence.
+    visible = [run for run in runs if run["log"].strip()]
+    require(visible, "Missing gate output")
     tests = passing_tests(runs)
-    if tests and all(map(unittest_run, runs)):
+    if tests and all(map(unittest_run, visible)):
         require(data["passed"] == tests, "Passed count differs from gate output")
 
 
@@ -275,13 +277,9 @@ class Record:
             if phase == "baseline-failed":
                 fields(data, "reproduced_bug")
                 failed = self.runs[-1]
-                require(len(self.runs) == len(self.start["gate"]) and failed["log"].strip()
-                        and failed["exit"] > 0, "Only a fully observed baseline bug may proceed")
+                require(len(self.runs) == len(self.start["gate"]) and observed_before(failed, "fail"),
+                        "Only a fully observed baseline bug may proceed")
                 passing_tests(self.runs[:-1])
-                if unittest_run(failed):
-                    summary = unittest_summary(failed["log"])
-                    require(summary and summary[0] > 0 and summary[1].startswith("FAILED ("),
-                            "Missing failing test evidence")
             else:
                 require(phase == "inspect", "No successful gate to inspect")
                 inspect_results(data, self.runs, self.start["ui"] and not self.baseline)
@@ -431,6 +429,13 @@ def operate(args, path, binding, data):
             base = state.start["base"]
         if step in ("start", "save", "gate"):
             event["target"] = snapshot.capture(against=base)
+        if step == "start":
+            # Compare before the first command. The v1 record already stores both
+            # values in the binding and target, so keep the input checks out of replay.
+            require("branch" in value and value["branch"] == binding["branch"]
+                    and value.get("snapshot") == event["target"]["snapshot"],
+                    "Missing or stale discovery. Reinspect the branch and checkout")
+            del value["branch"], value["snapshot"]
         if state.needs_proof(step):
             event["proof"] = before_proof(event["target"], state.start["before"]["tests"],
                                           allow_missing=state.baseline or step == "save")

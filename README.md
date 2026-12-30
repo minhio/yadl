@@ -54,7 +54,7 @@ YADL leaves changes uncommitted unless you ask. To [resume interrupted work](./s
 
 ## Reviewer permissions
 
-Shipping needs Python 3.12 or newer, a working project test command, private POSIX storage outside Git (by default `~/.yadl/`) and an independent reviewer with read-only search. A tracked submodule blocks verification.
+Shipping needs Python 3.12 or newer, a working project test command, private POSIX storage outside Git (by default `~/.yadl/`) and an independent reviewer with read-only search. Standard also requires the reviewer to run YADL’s inspection script with read-only permissions. A tracked submodule blocks verification.
 
 <details>
 <summary>Client-specific checks</summary>

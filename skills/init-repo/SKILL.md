@@ -13,7 +13,7 @@ YADL can work without initialization. Never run setup implicitly from another sk
 
 Locate the root and package boundaries. Read applicable rules, CI, tests and existing docs. Inventory tracked and untracked files, local edits, exact casing, links, custom skills and reviewer profiles. Use the named hosts or the current client. Ask only if unclear. Another tool's directory does not select that host.
 
-Identify the scoped test, full verification command (or equivalent CI checks) and any UI runner. Check whether a fresh independent reader can search symbols and read unchanged files with effective read-only access. Report missing capabilities, including private storage access for shipping. Never grant trust or expand permissions.
+Identify the scoped test, full verification command (or equivalent CI checks) and any UI runner. Check whether a fresh independent reader can search symbols, read unchanged files through Git and run Standard's trusted inspector with effective read-only access. Report missing capabilities, including private storage access for shipping. Never grant trust or expand permissions.
 
 - **Inspect** is read-only. Include available reviewers, fallbacks and proposed changes. Skip project execution and writes.
 - **Initialize** is the default on bare invocation. Fill gaps in project instructions only.

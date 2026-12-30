@@ -147,10 +147,17 @@ def raw_index_changes(repo=None, *, check_submodule=None):
 
 
 def check_staged_blobs(staged, repo):
-    # Raw -z --no-renames alternates headers and paths. Ignore deletions and
-    # read each new blob once, without buffering file contents or fetching.
-    oids = {header.split()[3] for header in staged.split(b"\0")[::2] if header}
-    oids = {oid for oid in oids if oid.strip(b"0")}
+    # Raw -z --no-renames alternates headers and paths. Inspection needs both
+    # sides of edits, including the original blob of a staged deletion.
+    oids = set()
+    for header in staged.split(b"\0")[::2]:
+        if not header:
+            continue
+        old_mode, new_mode, before, after, _ = header.removeprefix(b":").split()
+        for mode, oid in ((old_mode, before), (new_mode, after)):
+            # A removed gitlink identifies a submodule commit, never a file blob.
+            if mode != b"160000" and oid.strip(b"0"):
+                oids.add(oid)
     if not oids:
         return
     command, env = git_command("cat-file", "--batch")
