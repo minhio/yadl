@@ -65,8 +65,8 @@ def check_runs(gate, runs):
     return True
 
 
-def unittest_run(run):
-    """Only interpreter options select unittest. A runner can have its own -m."""
+def unittest_args(run):
+    """Return arguments after Python selects unittest, or None for other runners."""
     args = iter(run["command"])
     program = next(args)
     # Unwrap simple launchers at the command boundary. A path in the test
@@ -81,10 +81,10 @@ def unittest_run(run):
         program = next(args, "")
     if program != sys.executable and not re.fullmatch(
             r"(?:python|pypy|py)(?:\d+(?:\.\d+)*)?t?(?:-dbg|_?d)?(?:\.exe)?", Path(program).name, re.I):
-        return False
+        return None
     for arg in args:
         if not arg.startswith("-") or arg in ("-", "--"):
-            return False  # Script or stdin, followed by application arguments.
+            return None  # Script or stdin, followed by application arguments.
         if arg == "--check-hash-based-pycs":
             next(args, None)
             continue
@@ -93,8 +93,25 @@ def unittest_run(run):
         if option:
             value = option[2] or next(args, None)
             if option[1] in ("m", "c"):
-                return option[1] == "m" and value in ("unittest", "unittest.__main__")
-    return False
+                return list(args) if option[1] == "m" and value in ("unittest", "unittest.__main__") else None
+    return None
+
+
+def verbose_unittest(args):
+    # unittest uses the last verbosity flag, including in short option groups.
+    verbose = False
+    for arg in args:
+        if arg == "--":
+            break
+        if arg.startswith("--v") and "--verbose".startswith(arg):
+            verbose = True
+        elif arg.startswith("--q") and "--quiet".startswith(arg):
+            verbose = False
+        elif flags := re.match(r"-([bfvcq]+)", arg):
+            for flag in flags[1]:
+                if flag in "vq":
+                    verbose = flag == "v"
+    return verbose
 
 
 def unittest_summary(log):
@@ -113,18 +130,39 @@ def unittest_summary(log):
     return int(result[1]), result[2], log[:result.start()]
 
 
-def unittest_passes(ran, skipped, output):
+def unittest_passes(ran, skipped, output, args):
     # unittest includes skipped class/module fixtures in skipped but not in
     # testsRun. Only adjust the count when the verbose results reconcile both.
-    if not skipped:
-        return ran
-    results = re.findall(r"(?m)^(\S+) \([^\n]+\)(?:\n[^\n]*)? \.\.\. (ok|skipped [^\n]+)$", output)
+    if not skipped or not verbose_unittest(args):
+        return ran - skipped
+    label = re.compile(r"(\S+) \([^)]+\)")
     fixtures = {"setUpClass", "tearDownClass", "setUpModule", "tearDownModule"}
-    fixture_skips = sum(name in fixtures and status != "ok" for name, status in results)
+    started = passed = method_skips = fixture_skips = 0
+    pending = None
+    previous = ""
+    for line in output.splitlines():
+        prefix, separator, status = line.partition(" ... ")
+        # A description can move the separator to the next line. A complete
+        # named record always takes precedence over a possible description.
+        if separator and (name := label.fullmatch(prefix) or label.fullmatch(previous)):
+            pending = name[1]
+            started += 1
+        else:
+            status = line  # Flushed diagnostics can separate a test from its outcome.
+        previous = line
+        if pending and status == "ok":
+            passed += 1
+            pending = None
+        elif pending and status.startswith("skipped "):
+            if pending in fixtures:
+                fixture_skips += 1
+            else:
+                method_skips += 1
+            pending = None
     if not fixture_skips:
         return ran - skipped
-    passed = sum(status == "ok" for _, status in results)
-    require(len(results) == ran + fixture_skips == passed + skipped, "Inconsistent verbose unittest results")
+    require(started == passed + skipped and passed + method_skips == ran and method_skips + fixture_skips == skipped,
+            "Inconsistent verbose unittest results")
     return passed
 
 
@@ -132,12 +170,13 @@ def passing_tests(runs):
     tests = 0
     for run in runs:
         # Check the documented unittest example directly. Other runners need human inspection.
-        if unittest_run(run):
+        args = unittest_args(run)
+        if args is not None:
             summary = unittest_summary(run["log"])
             require(summary, "Missing or conflicting unittest summaries")
             ran, outcome, output = summary
             ok = re.fullmatch(r"OK(?: \(skipped=([0-9]+)\))?", outcome)
-            passed = unittest_passes(ran, int(ok[1] or 0), output) if ok else 0
+            passed = unittest_passes(ran, int(ok[1] or 0), output, args) if ok else 0
             require(passed > 0, "Missing passing unittest results")
             tests += passed
     return tests
@@ -154,7 +193,7 @@ def inspect_results(data, runs, ui):
     visible = [run for run in runs if run["log"].strip()]
     require(visible, "Missing gate output")
     tests = passing_tests(runs)
-    if tests and all(map(unittest_run, visible)):
+    if tests and all(unittest_args(run) is not None for run in visible):
         require(data["passed"] == tests, "Passed count differs from gate output")
 
 
@@ -208,7 +247,7 @@ def observed_before(run, expect):
             continue
         if re.search(r" \(unittest\.loader\._FailedTest\..+\)$", section[1]):
             return False
-    if not unittest_run(run):
+    if unittest_args(run) is None:
         return run["exit"] > 0
     summary = unittest_summary(run["log"])
     return (run["exit"] == 1 and summary is not None and summary[0] > 0

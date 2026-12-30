@@ -1058,7 +1058,10 @@ def render(target):
                     "    @unittest.skip('optional method')\n"
                     "    def test_skip(self): pass\n"
                     "    @classmethod\n"
-                    "    def tearDownClass(cls): raise unittest.SkipTest('optional cleanup')\n")
+                    "    def tearDownClass(cls):\n"
+                    "        import sys\n"
+                    "        print('Connecting (service)', file=sys.stderr)\n"
+                    "        raise unittest.SkipTest('optional cleanup')\n")
         baseline = self.call("prepare", self.discovered())
         self.assertIn("Ran 3 tests in", baseline["runs"][0]["log"])
         self.assertIn("OK (skipped=2)", baseline["runs"][0]["log"])
@@ -1071,6 +1074,69 @@ def render(target):
         baseline = self.call("prepare", self.discovered())
         self.assertIn("OK (skipped=1)", baseline["runs"][0]["log"])
         self.call("confirm", self.inspect, blocked=True)
+
+    def replay_old_results_then_skip(self):
+        (self.repo / "test_count.py").write_text(
+            "import sys, unittest\nclass Current(unittest.TestCase):\n"
+            "    def test_current(self):\n"
+            "        print(\"setUpClass (prior.Optional) ... skipped 'offline'\", file=sys.stderr)\n"
+            "        print('test_pass (prior.Case.test_pass) ... ok', file=sys.stderr)\n"
+            "        self.skipTest('unavailable')\n")
+
+    def test_skipped_only_run_cannot_claim_replayed_results(self):
+        self.replay_old_results_then_skip()
+        for number, flags in enumerate(([], ["-q"], ["--verbose", "--quiet"], ["-vq"], ["-v", "--q"])):
+            with self.subTest(flags=flags):
+                self.tool[-1] = f"copied-{number}"
+                self.gate[:] = [[sys.executable, "-B", "-m", "unittest", "discover", *flags]]
+                run, = self.call("prepare", self.discovered())["runs"]
+                self.assertIn("test_pass (prior.Case.test_pass) ... ok", run["log"])
+                self.assertIn("OK (skipped=1)", run["log"])
+                self.call("confirm", dict(self.inspect, evidence="test_pass passed"), blocked=True)
+                self.assertEqual(self.call("resume")["phase"], "inspect")
+
+    def test_skipped_only_focus_cannot_advance_from_replayed_results(self):
+        self.begin_focus()
+        self.replay_old_results_then_skip()
+        for flags in ([], ["-q"]):
+            gate = [[sys.executable, "-Bmunittest", *flags, "test_count"]]
+            result = self.call("gate", gate, failed=True)
+            self.assertEqual(result["phase"], "focus")
+            self.assertEqual(self.call("resume")["phase"], "focus")
+            self.call("verify", self.gate, blocked=True)
+
+    def test_optional_fixture_with_progress(self):
+        for name, flags, flush in (("buffered", [], False), ("unbuffered", ["-u"], False),
+                                   ("flushed", [], True)):
+            with self.subTest(name=name):
+                self.tool[-1] = name
+                self.gate[:] = [[sys.executable, "-E", *flags, "-B", "-m", "unittest", "discover", "--verbose"]]
+                (self.repo / "test_count.py").write_text(
+                    "import unittest\nclass Real(unittest.TestCase):\n"
+                    "    def test_value(self):\n"
+                    f"        print('Ran 2 tests in 0.1s\\nOK to continue', flush={flush})\n")
+                self.add_optional_class()
+                run, = self.call("prepare", self.discovered())["runs"]
+                self.assertIn("OK (skipped=1)", run["log"])
+                if flags or flush:
+                    self.assertIn("OK to continue\nok\n", run["log"])
+                self.call("confirm", dict(self.inspect, passed=2), blocked=True)
+                self.assertEqual(self.call("confirm", self.inspect)["phase"], "build")
+
+    def test_setup_diagnostic_cannot_hide_module_skip(self):
+        self.gate[:] = [[sys.executable, "-Bmunittest", "discover", "-qv"]]
+        (self.repo / "test_optional.py").write_text(
+            "import sys, unittest\ndef setUpModule():\n"
+            "    print('ok', file=sys.stderr)\n"
+            "    print('Connecting (service)', file=sys.stderr)\n"
+            "    raise unittest.SkipTest('offline')\n"
+            "class Optional(unittest.TestCase):\n    def test_remote(self): pass\n")
+        with (self.repo / "test_count.py").open("a") as f:
+            f.write("    def test_second(self): pass\n")
+        run, = self.call("prepare", self.discovered())["runs"]
+        self.assertIn("Connecting (service)\nsetUpModule (test_optional) ... skipped", run["log"])
+        self.call("confirm", self.inspect, blocked=True)
+        self.assertEqual(self.call("confirm", dict(self.inspect, passed=2))["phase"], "build")
 
     def test_class_skip_with_conflicting_named_results_stays_blocked(self):
         self.add_optional_class()
