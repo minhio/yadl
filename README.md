@@ -13,6 +13,8 @@ YADL gives coding assistants five skills for planning, implementing and reviewin
 
 ## Installation
 
+Already installed YADL? [Back up local changes before updating or reinstalling](#updating-skills-and-verifiers).
+
 With Git, Node.js and npm installed, run the following command from your project. Replace `codex` with your [client name](#supported-clients). The standalone `ship` skill includes both Standard and Full delivery.
 
 ```sh
@@ -79,7 +81,7 @@ flowchart TD
 In [YADL 1.5.3](./plugin.json), `ship` can start a new local change directly when it meets the [Standard routing rules](./skills/ship/SKILL.md). The intervening 1.x versions were development builds. All five skill names stay the same.
 
 1. **Finish active work with its original tools.** Keep the checkout, approval, private records and remaining repair allowance together. If work is paused, [resume it](#resume-interrupted-work) before replacing vendored skills.
-2. **Update the installed skills together.** Use the [update instructions](#updating-skills-and-verifiers) for your installation. Start a fresh session. Existing instructions, verifier profiles and archived plans need no migration.
+2. **Back up local changes, then update the installed skills together.** Follow the [instructions for your installation](#updating-skills-and-verifiers). Project guidance outside installed skill directories, verifier profiles and archived plans need no migration.
 3. **Check project policy.** The 0.x template for `AGENTS.md` required a spec and two-axis review for non-trivial changes. If your project still has that rule, those changes use Full until the project owner revises it. A matching draft also stays with Full and needs approval before implementation.
 
 For automation that consumes [`risk-v1` JSON](./skills/review/references/report.md), explicitly request a structured report. A standalone `review` now defaults to a concise verdict. Full delivery continues to require structured review.
@@ -144,15 +146,30 @@ The [CLI target](https://github.com/vercel-labs/skills/blob/main/docs/agents.md)
 
 ## Updating skills and verifiers
 
-Update vendored skills together between deliveries. For an upstream Skills CLI installation, check for updates, then run only the [update command](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-update) for your installation.
+> [!WARNING]
+> **Before updating or reinstalling, copy edited and untracked files from the installed skill directories to a separate location.** Skills CLI 1.12.2 can overwrite edits and delete extra files without prompting. Keep project rules outside those directories, for example in your project's `AGENTS.md`.
+
+Finish active deliveries with their original tools. If you installed from `minhio/yadl`, choose the matching commands below. Skills CLI 1.12.2 returns exit code `1` when `check` finds updates. Review its output before running [`update`](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-update).
+
+**Project install** — Run from the project root.
 
 ```sh
-npx skills check --source minhio/yadl
-npx skills update -g --source minhio/yadl  # global
-npx skills update -p --source minhio/yadl  # project
+npx skills check -p --source minhio/yadl
+npx skills update -p --source minhio/yadl
 ```
 
-Check tracked skills and `skills-lock.json` together. To update a project verifier, ask “Use init-repo to refresh only the existing YADL project verifier.” [Verifier setup](./skills/init-repo/references/verifiers.md) preserves customized or duplicate profiles. Only explicit repair can remove a retired Antigravity profile. Only approved Full delivery routinely checks for outdated profiles. Ordinary work never edits them.
+**User-wide install**
+
+```sh
+npx skills check -g --source minhio/yadl
+npx skills update -g --source minhio/yadl
+```
+
+**Local-path install** — Skills CLI 1.12.2 skips local paths during `skills update`. Check out the desired revision in your local YADL clone. From the original project, repeat [`npx skills add`](#installation) with the clone's absolute path, the same client and skill selection, and `-g` only for a user-wide install.
+
+After updating, review the installed files and start a fresh session. For a Git-tracked project install, keep all skill changes, including new files and `skills-lock.json`, in one dedicated commit so you can revert the upgrade in one step.
+
+**Optional verifier refresh** — Ask “Use init-repo to refresh only the existing YADL project verifier.” [Verifier setup](./skills/init-repo/references/verifiers.md) preserves customized or duplicate profiles. Only explicit repair can remove a retired Antigravity profile. Only approved Full delivery routinely checks for outdated profiles. Ordinary work never edits them.
 
 <details>
 <summary>Native installs and team sharing</summary>
