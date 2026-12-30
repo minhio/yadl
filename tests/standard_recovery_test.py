@@ -858,8 +858,14 @@ def render(target):
                 self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
 
     def test_quiet_loader_diagnostic_cannot_prove_a_failure(self):
+        self.check_quiet_loader("loading")
+
+    def test_quiet_loader_diagnostic_resembling_an_error_header(self):
+        self.check_quiet_loader("==== Imports ====\nERROR: loading")
+
+    def check_quiet_loader(self, diagnostic):
         (self.repo / "broken.py").write_text(
-            "import sys\nsys.stderr.write('loading')\nraise ImportError('broken import')\n")
+            f"import sys\nsys.stderr.write({diagnostic!r})\nraise ImportError('broken import')\n")
         (self.repo / "earlier.py").write_text(
             "import unittest\nclass Earlier(unittest.TestCase):\n"
             "    def test_real(self): raise RuntimeError('actual error')\n")
@@ -867,7 +873,7 @@ def render(target):
         with self.subTest(phase="baseline"):
             failed = self.call("prepare", dict(self.discovered(), gate=quiet), failed=True)
             log = failed["runs"][0]["log"]
-            self.assertIn("loading====", log)
+            self.assertIn(diagnostic + "====", log)
             self.assertIn("ERROR: broken (unittest.loader._FailedTest.broken)", log)
             self.call("confirm", dict(reproduced_bug="the requested regression"), blocked=True)
             self.assertEqual(self.call("resume", failed=True)["phase"], "baseline-failed")
@@ -886,7 +892,9 @@ def render(target):
         with (self.repo / "test_count.py").open("a") as f:
             f.write("    def test_message(self): self.fail('unexpected unittest.loader._FailedTest output:"
                     "\\nERROR: missing (unittest.loader._FailedTest.missing)')\n"
-                    "    def test_captured(self): self.fail('=' * 70 + "
+                    "    def test_captured(self):\n"
+                    "        'A short description before the lower separator.'\n"
+                    "        self.fail('=' * 70 + "
                     "'\\nERROR: missing (unittest.loader._FailedTest.missing)\\n' + '-' * 70)\n")
         failed = self.call("prepare", self.discovered(), failed=True)
         self.assertIn("FAIL: test_message", failed["runs"][0]["log"])

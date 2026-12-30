@@ -179,15 +179,17 @@ def observed_before(run, expect):
         except ValueError:
             return False
         return run["exit"] == 0
-    # Only the first separator can follow an unterminated quiet-mode diagnostic.
-    # A later one prefixed by "AssertionError: " quotes output inside a test.
+    # A unittest section has a test identity, an optional short description
+    # and two separators. Partial diagnostics must not consume a real header.
     log = run["log"]
-    sections = re.finditer(r"(?<![=])={4,}\r?\n(?:ERROR|FAIL): ([^\n]+)", log)
+    sections = re.finditer(r"(?m)(?<![=])={4,}\r?\n(?:ERROR|FAIL): ([^\r\n]+\))\r?\n"
+                           r"(?:[^\r\n]*\r?\n)?-{4,}\r?$", log)
     for index, section in enumerate(sections):
+        # Only the first separator can follow an unterminated quiet-mode
+        # diagnostic. A later prefix such as "AssertionError: " quotes output.
         if index and log[section.start() - 1] != "\n":
             continue
-        if (re.search(r" \(unittest\.loader\._FailedTest\..+\)\r?$", section[1])
-                and log.startswith("\n----", section.end())):
+        if re.search(r" \(unittest\.loader\._FailedTest\..+\)$", section[1]):
             return False
     if not unittest_run(run):
         return run["exit"] > 0
