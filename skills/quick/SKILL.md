@@ -1,42 +1,36 @@
 ---
 name: quick
 description: >-
-  Fix a typo, isolated UI issue or small bug, or apply a uniform mechanical
-  edit. Verify the result. Escalate features, contract and rollout changes.
+  On explicit quick requests, verify and deliver a tiny fix or uniform
+  mechanical edit locally. Stop when scope expands beyond quick.
 ---
 
 # Quick
 
-## 1. Check scope before editing and after every discovery
+## Check the whole request
 
-From the project root run the [read-only verifier check](./scripts/check_verifier.py) once with `python3 -I -B "<installed quick>/scripts/check_verifier.py" <host>`. Use the active host (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. Relay any reminder once in chat, otherwise stay silent. Continue without editing the profile.
+Use only for explicitly requested new work. Read project rules, pending changes and applicable gotchas first. A matching plan, including a Draft, requires Full delivery. Say so immediately and check approval there. A prior delivery, repair obligation or required independent review retains its original workflow. Stop before helpers, tests or edits in these cases. Clarify uncertain links. For new work use [topic lookup](./references/knowledge.md#read-on-demand) only for an existing knowledge store.
 
-Check applicable patterns and gotchas using [project knowledge](./references/knowledge.md) within the existing scope limits. Keep lookup read-only.
+Inventory all affected paths including tests. Require all five conditions before editing, on every discovery and before handoff.
 
-Before the first edit, read project instructions and gotchas, inspect pending work and list every file needed for the whole request, including tests. Use `quick` only if **all** conditions hold.
-
-1. Default to at most two source, test or configuration files including tests. Exempt incidental README and `.env.example` sync. Beyond two files allow only a single uniform, behavior-preserving change to prose, ordinary comments or formatting. Check every location first. Exclude directives, generated files, snapshots, semantic whitespace, renames and edits requiring per-file judgment.
-2. No new feature or change to schemas, migrations, APIs, shared signatures or external behavior contracts.
-3. No auth, permissions, tenant isolation, billing or infrastructure changes.
-4. No dependency additions, upgrades, removals or lockfile changes.
+1. At most two source, test or configuration files including tests. Exempt only incidental README and `.env.example` sync. Beyond two files allow only one uniform behavior-preserving edit to prose, ordinary comments or formatting. Inspect every occurrence first. Exclude directives, semantic whitespace, generated files, snapshots, renames and per-file judgment.
+2. No feature, schema, migration, API, shared signature or external contract change.
+3. No identity, authorization, tenancy, audience, sensitive data, billing, infrastructure, platform, integration, architecture, distributed recovery or safety changes. One checkout with no source escrow or archival requirements.
+4. No dependency, resolution or lockfile change.
 5. Unambiguous, reversible behavior with zero manual rollout actions.
 
-If any condition fails, **stop editing and reply in chat only**. Leave the checkout untouched, including specs and helper files. Preserve user work and any partial diff without resetting, stashing or committing it.
+## If scope grows
 
-Report the failed condition, affected files, partial changes and test results. Give the user a ready-to-use `spec` prompt for the full request. Never ask to waive a limit or pick a subset yourself. Offer a narrower scope only if it can ship independently and meets all five conditions. Wait for the user's choice.
+Stop editing immediately. Reply in chat with the failed condition, paths, changes and observed tests. Preserve user work and any partial diff. Never reset, stash, commit, split the task or waive a limit. Wait for the user's choice.
 
-Only switch to `spec` if the user explicitly requested planning. An implementation request alone does not authorize writing a draft.
+- For a third ordinary file, small local feature or compatible optional argument with all callers known, suggest `ship` for Standard assessment.
+- For migrations, permission changes or other consequential risks, name the trigger and suggest Full delivery. Offer a `spec` prompt if planning is needed. Draft only on explicit request.
+- Ask for a missing decision. Report unavailable required checks as BLOCKED.
 
-## 2. Make the smallest change
+## Fix and verify
 
-Follow the user's branch and delivery preferences. Isolate the work on a clean branch when appropriate. Reproduce bugs with a targeted test first and confirm the intended failure. Test both the fix and the behavior the user explicitly asks to preserve. Keep all existing assertions. Reuse UI components and tokens. For a multi-file mechanical edit, verify each diff matches the same transformation and check the affected file set against the inventory. Stop on any exception.
+Follow branch preferences. For bugs, reproduce the intended failure with a focused test first. Protect unchanged behavior and existing assertions. Reuse UI components and tokens. Check each mechanical diff against the inventory and transformation.
 
-## 3. Verify the actual result
+Run the full gate from instructions or equivalent CI checks after the last edit. Diagnose failures and stop after three unsuccessful fixes. For UI changes verify this checkout live on desktop and at 375px. Check keyboard, labels, relevant states and console or page errors. Repeat after repairs.
 
-Find the full gate in project instructions or CI. If no single command exists, run the equivalent project checks and name them. Report a missing gate or unavailable required tooling as BLOCKED. Diagnose failures before editing and stop after three unsuccessful fixes.
-
-After the last edit run the full gate. For UI changes, confirm the server serves this checkout, then exercise the affected journey on desktop and at 375px, including keyboard focus, labels, applicable empty/loading/error/unauthorized states and console/page errors. Use a native browser, browser MCP or the project's headless runner. Repeat affected checks after repairs. Record evidence or report BLOCKED if unavailable.
-
-## 4. Deliver
-
-Recheck the five conditions and the final diff. Report files, verification evidence, applicable browser results and rollout impact. Claim passing tests only from an observed run. If unable to run them, report BLOCKED and name the missing check. Leave a ready local diff. Commit only on explicit request. Publication is outside this workflow.
+Recheck scope and the final diff. Report files, observed results, browser evidence and rollout impact. Leave a local diff. Commit only on explicit request. Publication is separate.

@@ -286,6 +286,14 @@ class SnapshotTest(Local):
         self.git("config", "diff.ignoreSubmodules", "all")
         self.assertEqual(self.snapshot("--range", "HEAD~1", "HEAD")["files"], ["vendor"])
 
+    def test_removed_gitlink_is_not_a_missing_original_blob(self):
+        oid = self.save()
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{oid},vendor")
+        self.git("commit", "-qm", "add dependency")
+        self.snapshot(error="submodules")
+        self.git("update-index", "--force-remove", "vendor")
+        self.assertEqual(self.snapshot()["files"], ["vendor"])
+
     def test_normalized_working_bytes_still_require_review(self):
         (self.repo / ".gitattributes").write_bytes(b"*.sh text eol=lf\n")
         path = self.repo / "run.sh"
@@ -341,6 +349,22 @@ class SnapshotTest(Local):
         self.check(current, "changed")
         self.file.unlink()
         self.assertIn("a file", self.snapshot()["files"])
+
+    def test_review_recheck_detects_index_only_drift_behind_original_bytes(self):
+        base = self.save()
+        self.file.write_text("staged defect")
+        self.git("add", "a file")
+        self.file.write_text("first")
+        target = self.snapshot("--against", base)
+        self.assertEqual(target["files"], ["a file"])
+        self.check(target)
+        self.file.write_text("different staged defect")
+        self.git("add", "a file")
+        self.file.write_text("first")
+        self.assertEqual(self.snapshot("--against", base)["files"], target["files"])
+        self.check(target, "Review target changed")
+        self.assertEqual(self.git("show", ":a file"), "different staged defect")
+        self.assertEqual(self.file.read_text(), "first")
 
     def test_branch_must_exist_even_when_a_tag_resolves(self):
         base = self.save()
@@ -400,6 +424,35 @@ class SnapshotTest(Local):
         self.assertEqual(before["files"], ["empty"])
         self.git("add", "empty")
         self.check(before, "changed")
+
+    def test_linked_worktree_and_redirected_inventory(self):
+        self.save()
+        linked = self.folder / "linked"
+        self.git("worktree", "add", "-q", "--detach", str(linked))
+        target = self.snapshot()
+        (self.repo / "late").touch()
+        self.check(target, "changed")
+        with patch.dict(os.environ, GIT_DIR=str(self.repo / ".git"), GIT_WORK_TREE=str(linked)):
+            self.check(target, "root")
+        self.repo = linked
+        self.check(self.snapshot())
+        with patch.dict(os.environ, GIT_DIR=str(self.folder / "project/.git"), GIT_WORK_TREE=str(linked)):
+            self.snapshot(error="Git directory")
+        index = self.git("rev-parse", "--path-format=absolute", "--git-path", "index")
+        with patch.dict(os.environ, GIT_INDEX_FILE=index):
+            self.check(self.snapshot())
+        with patch.dict(os.environ, GIT_INDEX_FILE=str(self.folder / "project/.git/index")):
+            self.snapshot(error="index")
+
+    def test_staged_deletion_and_unusual_name(self):
+        self.save()
+        self.git("rm", "-q", self.file.name)
+        name = "stage" if os.name == "nt" else "stage\nwith\ttabs"
+        (self.repo / name).write_bytes(b"\0" * 1024 * 1025)
+        self.git("add", "--", name)
+        target = self.snapshot()
+        self.assertEqual(target["files"], ["a file", name])
+        self.check(target)
 
     @unittest.skipIf(os.name == "nt", "Unix modes")
     def test_tracked_permission_inventory(self):
@@ -468,6 +521,13 @@ class ReportTest(Local):
         path = self.folder / "record"
         path.write_text(json.dumps(self.record))
         return self.cli("check_review.py", self.source, path, error=error)
+
+    def test_structured_review_requires_more_than_a_concise_verdict(self):
+        self.assertEqual(self.validate()["findings"], {})
+        self.record["readers"][0] = {"id": "session-generalist", "verdict": "CLEAR"}
+        self.validate("Missing role")
+        self.record = {"verdict": "CLEAR", "target": self.target}
+        self.validate("review policy")
 
     def test_modes_conflicts_and_triggers(self):
         self.assertEqual(self.validate()["findings"], {})

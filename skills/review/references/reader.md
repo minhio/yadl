@@ -4,12 +4,7 @@ Use a fresh read-only session with working repository search. Limit tools to ins
 
 ## Safe inspection
 
-Keep all checkout access in the confirmed read-only environment. Use `git --no-optional-locks --no-replace-objects -c core.fsmonitor=false -c core.untrackedCache=false` for each Git read. Set `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0` for the process. Inspect local objects only. Active replacement refs, missing objects or unavailable isolation require a separate verified snapshot or a blocked result.
-
-- For commit pairs and cached changes only, use `diff --no-ext-diff --no-textconv --ignore-submodules=none` with both pinned endpoints or `--cached`. Check both intent-to-add states.
-- Avoid Git status and unstaged Git diffs. They can invoke configured clean filters. Compare the working bytes and modes directly with index entries from `ls-files --stage -z`. Read the stored blob with `cat-file blob <object-id>`. Read symlink targets without following them. Use direct file reads or a safe in-memory comparison. Treat missing indexed files as deletions and inspect non-ignored new files separately.
-- Avoid configured helpers, filters and external diff drivers. Use the same precautions for capture, inspection and confirmation.
-- Check exact directory-entry spelling for each path component. Stop before descending through a symlink, Windows junction or other directory reparse point. For `--from-empty` include the full HEAD tree and all local layers.
+Follow [safe inspection](./inspection.md) for every target and reader.
 
 ## Discovery
 
@@ -50,7 +45,7 @@ Record discovery before receiving or opening lesson material. Disclose any accid
 
 ## Initial Thorough assignment
 
-For the first full three-reader review of an approved ship scope, fill the message below once per role. Give each reader its own host identity. Supply the pinned inputs, unchanged-file search and approved scope. Never include verifier conclusions, previous feedback or peer observations during discovery. Fill only the mechanical fields. Replace the entire `"TARGET"` value with the pinned target object. Keep its `snapshot` a string. Copy the actual file list and verified scope, including the runner digest, revision and Bolt selector. Replace the example pass and coverage maps. Use only the assigned keys with citation placeholders. Supply [safe inspection](#safe-inspection) and the applicable project knowledge rules. Use the other modes and repair rules in the review protocol when applicable.
+For the first full three-reader review of an approved ship scope, fill the message below once per role. Give each reader its own host identity. Supply the pinned inputs, unchanged-file search and approved scope. Never include verifier conclusions, previous feedback or peer observations during discovery. Fill only the mechanical fields. Replace the entire `"TARGET"` value with the pinned target object. Keep its `snapshot` a string. Copy the actual file list and verified scope, including the runner digest, revision and Bolt selector. Replace the example pass and coverage maps. Use only the assigned keys with citation placeholders. Supply [safe inspection](./inspection.md) and the applicable project knowledge rules. Use the other modes and repair rules in the review protocol when applicable.
 
 | Role | Passes | Coverage |
 |---|---|---|

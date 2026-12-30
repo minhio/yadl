@@ -275,10 +275,36 @@ class PackageIntegrityTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "hooks"):
                 self.assert_no_hooks(root)
 
+    def test_minimal_project_guidance_and_optional_assets(self):
+        init = ROOT / "skills/init-repo"
+        default = (init / "resources/AGENTS.template.md").read_text(encoding="utf-8")
+        self.assertIn("{{CMD_VERIFY}}", default)
+        self.assertIn("{{CMD_TEST_SCOPED}}", default)
+        for path in ("specs/", "docs/", ".agents/", ".yadl/", "yadl-verifier"):
+            self.assertNotIn(path, default)
+
+        # Basic setup and discussion can run without opening advanced instructions.
+        for skill, optional, refs in [
+            ("init-repo", "## 4.", ("setup.md", "verifiers.md")),
+            ("spec", "## Draft and hand off", ("draft.md",)),
+        ]:
+            with self.subTest(skill=skill):
+                folder = ROOT / "skills" / skill
+                entry = (folder / "SKILL.md").read_text(encoding="utf-8")
+                basic, marker, advanced = entry.partition(optional)
+                self.assertTrue(marker)
+                for ref in refs:
+                    self.assertNotIn(ref, basic)
+                    self.assertIn(f"./references/{ref}", advanced)
+                    self.assertTrue((folder / "references" / ref).is_file())
+                for tool in ("refresh_verifier.py", "knowledge_index.py", "plan.template.json"):
+                    self.assertNotIn(tool, basic)
+
     def test_review_install_closure(self):
         review = ROOT / "skills/review"
-        required = {"SKILL.md", "references/reader.md", "references/report.md",
-                    "references/knowledge.md",
+        required = {"SKILL.md", "references/reader-brief.md", "references/inspection.md",
+                    "references/reader.md", "references/report.md", "references/knowledge.md",
+                    "scripts/check_verifier.py", "resources/verifier-history.json",
                     "references/lessons.md", "scripts/check_review.py", "scripts/review_snapshot.py"}
         files = {path.relative_to(review).as_posix() for path in packaged_files()
                  if review in path.parents}
@@ -289,10 +315,20 @@ class PackageIntegrityTest(unittest.TestCase):
             for rel in required:
                 (skill / rel).parent.mkdir(parents=True, exist_ok=True)
                 (skill / rel).write_bytes((review / rel).read_bytes())
+            for document in skill.rglob("*.md"):
+                with self.subTest(document=document.relative_to(skill)):
+                    self.assertFalse(list(markdown_file_errors(document, root)))
+            # The short assignment must be usable without loading formal reporting.
+            brief = skill / "references/reader-brief.md"
+            self.assertLessEqual(len(brief.read_text(encoding="utf-8").split()), 300)
             guide = skill / "references/report.md"
-            self.assertFalse(list(markdown_file_errors(guide, root)))
             (skill / "scripts/check_review.py").unlink()
             self.assertTrue(list(markdown_file_errors(guide, root)))
+            guide.unlink()
+            (skill / "references/reader.md").unlink()
+            self.assertFalse(list(markdown_file_errors(brief, root)))
+            (skill / "references/inspection.md").unlink()
+            self.assertTrue(list(markdown_file_errors(brief, root)))
             guide.write_text("[bad](../../ship/SKILL.md)")
             self.assertTrue(list(markdown_file_errors(guide, root)))
 

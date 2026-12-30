@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills/ship/scripts"
 sys.path.insert(0, str(SCRIPTS))
 try:
+    import handoff
     from backlog import compare as compare_backlog
     from check_decision import decide
     from check_lesson import assess
@@ -3216,6 +3217,87 @@ class HandoffTest(DecisionFixture, unittest.TestCase):
     def test_unverifiable_or_temporary_store(self):
         self.cli("--root", self.workspace / "unsafe", "--prepare", ok=False)
         self.assertFalse((self.workspace / "unsafe").exists())
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_trusted_home_limits_ownership_exception(self):
+        home = self.home / "developer"
+        home.mkdir(mode=0o750)
+        outside = self.home / "different-store"
+        lstat = Path.lstat
+        owners = {self.home: os.geteuid() + 1}
+
+        def masked(path):
+            info = lstat(path)
+            if path in owners:
+                fields = list(info)
+                fields[4] = owners[path]  # st_uid
+                return os.stat_result(fields)
+            return info
+
+        with chdir(self.repo), patch.dict(os.environ, HOME=str(home)), patch.object(Path, "lstat", masked):
+            _, saved = handoff.storage(None, "demo", True)
+            self.assertTrue(saved.is_relative_to(home / ".yadl/handoffs"))
+            self.assertEqual(handoff.storage(None, "demo", False)[1], saved)
+            self.assertTrue(handoff.storage(home / "custom", "demo", True)[1].is_relative_to(home))
+            with self.assertRaises(ValueError):
+                handoff.storage(outside, "demo", True)
+            self.assertFalse(outside.exists())
+            for node in (home, home / ".yadl", home / ".yadl/handoffs", saved):
+                with self.subTest(node=node):
+                    owners[node] = 0 if os.geteuid() else 1
+                    with self.assertRaises(ValueError):
+                        handoff.storage(None, "demo", False)
+                    del owners[node]
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_home_must_already_exist_and_be_safe(self):
+        base = self.home
+        self.home = base / "missing"
+        self.cli("--prepare", ok=False)
+        self.assertFalse(self.home.exists())
+        self.home = base / "link"
+        target = base / "target"
+        target.mkdir(mode=0o700)
+        self.home.symlink_to(target, target_is_directory=True)
+        self.cli("--prepare", ok=False)
+        self.home = target
+        target.chmod(0o770)
+        self.cli("--prepare", ok=False)
+        self.assertFalse((target / ".yadl").exists())
+        target.chmod(0o750)
+        marker = base / ".git"
+        marker.mkdir()
+        self.cli("--prepare", ok=False)
+        self.assertFalse((target / ".yadl").exists())
+
+    @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
+    def test_store_rejects_ordinary_git_markers(self):
+        store = self.home / ".yadl"
+        store.mkdir(mode=0o700)
+        marker = store / ".git"
+        marker.mkdir(mode=0o555)
+        self.cli("--prepare", ok=False)
+        marker.rmdir()
+        marker.write_text("gitdir: elsewhere\n")
+        self.cli("--prepare", ok=False)
+        marker.unlink()
+        marker.symlink_to(self.repo / ".git", target_is_directory=True)
+        self.cli("--prepare", ok=False)
+        self.assertFalse((store / "handoffs").exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux sandbox mounts")
+    def test_only_empty_read_only_mount_is_a_placeholder(self):
+        from types import SimpleNamespace
+        marker = self.home / ".git"
+        marker.mkdir()
+        fs = SimpleNamespace(f_flag=0)
+        with patch.object(Path, "is_mount", return_value=True), patch.object(os, "statvfs", return_value=fs):
+            self.assertTrue(handoff.git_marker(self.home, in_home=True))
+            fs.f_flag = os.ST_RDONLY
+            self.assertTrue(handoff.git_marker(self.home, in_home=False))
+            self.assertFalse(handoff.git_marker(self.home, in_home=True))
+            (marker / "HEAD").touch()
+            self.assertTrue(handoff.git_marker(self.home, in_home=True))
 
     @unittest.skipUnless(os.name == "posix", "Private POSIX storage")
     def test_worktrees_isolation_and_override(self):

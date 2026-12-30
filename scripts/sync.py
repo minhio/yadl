@@ -59,7 +59,8 @@ def generated_files():
                    review / "scripts/check_review.py", review / "scripts/review_snapshot.py"):
         yield RES.parent / "scripts" / source.name, read(source)
     yield ship / "review.md", read(review / "SKILL.md")
-    for asset in ("references/reader.md", "references/report.md", "references/lessons.md",
+    for asset in ("references/reader-brief.md", "references/inspection.md",
+                  "references/reader.md", "references/report.md", "references/lessons.md",
                   "scripts/review_snapshot.py", "scripts/check_review.py"):
         yield ship / asset, read(review / asset)
     # Each standalone skill can report stale profiles. Only init-repo can write them.

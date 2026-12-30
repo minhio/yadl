@@ -16,7 +16,7 @@ if __name__ == "__main__":
 from check_receipt import (CONDITIONAL, REQUIRED, Once, check, check_evidence, has_observation,
                            load_record, positive)
 from review_policy import review_floors
-from review_snapshot import check_replacements, git, raw_index_changes, staged_paths, working_snapshot
+from review_snapshot import check_replacements, check_root, git, raw_index_changes, staged_paths, working_snapshot
 
 
 def resolve_snapshot(identifier, repo=None):
@@ -27,8 +27,7 @@ def resolve_snapshot(identifier, repo=None):
         return current
     if re.fullmatch(r"[a-fA-F0-9]{7,64}", identifier):
         check_replacements(repo)
-        if git("rev-parse", "--show-prefix", repo=repo).strip():
-            raise ValueError("Run from the repository root")
+        check_root(repo)
         head = git("rev-parse", "--verify", "HEAD", repo=repo).decode().strip()
         if identifier.lower() != head:
             raise ValueError("Expected the full current HEAD commit")

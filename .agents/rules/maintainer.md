@@ -1,23 +1,27 @@
-# YADL Maintainer Constitution
+# Maintaining YADL
 
-This file governs agent edits when `yadl/` itself is opened as the active workspace (`main` is branch-protected—always commit on a feature/chore branch and open a PR rather than pushing directly to `main`).
+These instructions apply when editing YADL itself. Work on a feature or chore branch and use a pull request for `main`. Keep the repository root free of `AGENTS.md`, `agents.md`, `CLAUDE.md` and `rules/`. Installed workflows load on demand from `skills/`.
 
-## Package Map
-- `plugin.json`, `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `package.json` (`pi`), `.claude-plugin/marketplace.json`, `.cursor-plugin/marketplace.json` — Keep `name`, `version`, `description`, `author`, `homepage` and `license` synchronized across the four manifests. Also sync `keywords` from `plugin.json` to `package.json`. Keep versions out of marketplace entries.
-- `skills/{init-repo,quick,spec,ship,review}/SKILL.md` — Progressive-disclosure workflow skills shared across the seven supported harnesses (must remain self-contained when installed standalone via `npx skills add`).
-- `skills/ship/references/verifier-rubric.md` — canonical verifier body, generated into `agents/claude/verifier.md` and all read-only profiles. Preserve the host headers and conditional tool restrictions.
-- `scripts/sync.sh` uses `scripts/sync.py` to regenerate and check manifest metadata, reviewer profiles and the spec template. See CONTRIBUTING.md for canonical sources.
-- `tests/` covers package integrity, workflows, verification plans, receipt checks and release tooling.
-- `.github/` (`workflows/ci.yml`, `dependabot.yml`, `CODEOWNERS`, `ISSUE_TEMPLATE/`, `pull_request_template.md`), `SECURITY.md`, `CONTRIBUTING.md` — Public CI, supply-chain pinning, vulnerability reporting, and contributor governance.
+## User documentation
 
-## Canonical Verification Commands
-- **Asset & Manifest Parity Check:** `./scripts/sync.sh --check` (run `./scripts/sync.sh` after editing canonical profiles, templates or `plugin.json`)
-- **Workflow and package integrity suite:** `python3 -m unittest discover -s tests -p '*_test.py' -v`
-- **Antigravity Strict Check:** `agy plugin validate . --strict`
-- **Claude Code Strict Check:** `claude plugin validate . --strict`
+- Lead the [README](../../README.md) with one command that installs all five skills for the user's client. Quote `--skill '*'` so the shell passes the wildcard through. The CLI's `--all` also selects every client.
+- Show a realistic `ship` request, one workflow diagram and short examples for `init-repo`, `spec`, `quick` and `review`. Keep the credits. Put release procedures in the [contributor guide](../../CONTRIBUTING.md).
+- Check examples against the [routing rules](../../skills/ship/SKILL.md). Standard is the default for clear, reversible local work. Quick requires an explicit request. Existing plans, higher risk and stronger project requirements use Full. Preserve approval and repair limits on resume.
 
-## Hard Invariants
-1. **On-demand workflow loading:** Never add `rules/AGENTS.md` to this plugin—keep workflow instructions inside `skills/` to limit unrelated context.
-2. **True Cross-Harness Parity:** Every skill must remain self-contained across Google Antigravity, Claude Code, OpenAI Codex, Cursor, Pi, OpenCode 2.x and GitHub Copilot. Keep relative links inside the skill directory for standalone installs.
-3. **Strict dual validation** — Both `agy plugin validate . --strict` and `claude plugin validate . --strict` must pass.
-4. **Bump SemVer for Distributed Changes (Plugin Cache Invalidation):** Claude Code, Cursor, and Codex key local plugin caches on manifest `version` (`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`), treating unchanged versions as a no-op on update. Whenever an update touches distributed assets (`skills/`, `agents/`, `assets/`, or manifests), bump `"version"` in `plugin.json` (`PATCH` for bugfixes/prompt/asset refinements, `MINOR` for compatible capabilities, skills, agents or harnesses, `MAJOR` for breaking workflow contracts) and run `./scripts/sync.sh` (never add `"version"` to `marketplace.json` `plugins[]`, which triggers a `claude plugin validate --strict` duplicate-version warning). Skip version bumps for repo-only changes (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/`, `.agents/`, `scripts/sync.sh`, `tests/`).
+## Editing the package
+
+- Keep each skill self-contained. Use relative links within the skill and test the installed files. Preserve support for Antigravity, Claude Code, Codex, Cursor, Pi, OpenCode and GitHub Copilot.
+- Edit [review](../../skills/review/SKILL.md) and its references at the source. Sync generates the copies in `ship`. The [verifier rubric](../../skills/ship/references/verifier-rubric.md) supplies the shared verifier body. Preserve host-specific permissions and headers.
+- Use [plugin.json](../../plugin.json) for shared metadata. For distributed changes to skills, agents, assets or manifests, bump the version above the PR base so clients refresh cached copies. Use a patch for fixes, a minor release for compatible additions and a major release for breaking contracts. Repository-only changes need no bump.
+- Run `./scripts/sync.sh` after editing canonical inputs. Review generated manifests, profiles, templates and verifier history. Keep versions out of marketplace entries. See the [source map](../../CONTRIBUTING.md#edit-the-source-and-regenerate).
+
+## Verification
+
+From the repository root with Python 3.12 or newer, run the checks used by CI.
+
+```sh
+./scripts/sync.sh --check
+python3 -m unittest discover -s tests -p '*_test.py' -v
+```
+
+After committing, run `python3 scripts/check_version.py origin/main`. For releases, run `./scripts/verify-release.sh` and the [live workflow scenarios](../../tests/workflow_scenarios.md) in disposable projects. The release check includes strict validation with both Antigravity and Claude Code. Report missing capabilities and skipped checks.

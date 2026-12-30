@@ -1,24 +1,11 @@
-# System Architecture Map
+# Architecture
 
-> Concise structural map for fast orientation (~60 lines max). Do not summarize individual classes—document only entrypoints, data flow, trust boundaries, and external dependencies.
+## Entry points and data flow
 
-## 1. Entrypoints & Runtime Topology
-{{ENTRYPOINTS_SUMMARY}}
+{{ENTRY_POINTS_AND_CALLERS}}
+{{DATA_FLOW_AND_OWNERSHIP}}
 
-## 2. Core Request & Data Flow
-```mermaid
-flowchart LR
-    Client["Client / Caller"] --> Entry["Entrypoint / Router"]
-    Entry --> Domain["Domain Services"]
-    Domain --> Store["Primary Data Store"]
-```
+## Boundaries
 
-## 3. Trust, Auth & Tenancy Boundaries
-{{TRUST_BOUNDARIES}}
-
-## 4. External Services & Integrations
-{{EXTERNAL_SERVICES}}
-
-## 5. Cross-Cutting Invariants
-- Keep shared boundary contracts in one canonical module before domain logic executes.
-- Update this map in the same changeset whenever an entrypoint, data store, trust boundary, or external integration is added or removed.
+{{TRUST_BOUNDARIES_AND_EXTERNAL_DEPENDENCIES}}
+{{INVARIANTS_AND_RELEVANT_DECISIONS}}
