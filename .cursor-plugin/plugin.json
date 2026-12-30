@@ -1,6 +1,6 @@
 {
   "name": "yadl",
-  "version": "0.5.6",
+  "version": "1.5.3",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"
@@ -8,7 +8,7 @@
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
   "license": "MIT",
-  "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons.",
+  "description": "Ship local changes with tests and independent review. Use formal planning and deeper checks when risk requires them.",
   "logo": "assets/logo.svg",
   "skills": "./skills/",
   "agents": "./agents/claude/"

@@ -10,12 +10,17 @@ import subprocess
 import sys
 
 
-def git_run(*args, repo=None, check=False):
-    """Run plumbing without index refreshes, fsmonitor hooks or interactive fetches."""
+def git_command(*args):
+    """Use local plumbing without index refreshes, fsmonitor hooks or interactive fetches."""
     command = ["git", "--no-optional-locks", "--no-replace-objects",
                "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
                "-c", "diff.autoRefreshIndex=false", *args]
     env = {**os.environ, "LC_ALL": "C", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+    return command, env
+
+
+def git_run(*args, repo=None, check=False):
+    command, env = git_command(*args)
     result = subprocess.run(command, cwd=repo, env=env, capture_output=True, check=check)
     # Git can omit inaccessible subtrees and still return success. Check Git's
     # own diagnostics separately from launcher notices and tracing output.
@@ -28,6 +33,23 @@ def git_run(*args, repo=None, check=False):
 
 def git(*args, repo=None):
     return git_run(*args, repo=repo, check=True).stdout
+
+
+def check_root(repo=None):
+    root = Path(repo or ".")
+    top = git("rev-parse", "--show-toplevel", repo=root).removesuffix(b"\n")
+    if not root.samefile(os.fsdecode(top)):
+        raise ValueError("Run from the repository root used by Git")
+    if "GIT_DIR" in os.environ or "GIT_INDEX_FILE" in os.environ:
+        # A linked worktree has its own Git directory and index.
+        local = git("rev-parse", "--resolve-git-dir", ".git", repo=root).removesuffix(b"\n")
+        git_dir = root / os.fsdecode(local)
+        actual = git("rev-parse", "--absolute-git-dir", repo=root).removesuffix(b"\n")
+        if not git_dir.samefile(os.fsdecode(actual)):
+            raise ValueError("Git directory differs from this worktree")
+        if "GIT_INDEX_FILE" in os.environ:
+            if (root / os.environ["GIT_INDEX_FILE"]).resolve() != (git_dir / "index").resolve():
+                raise ValueError("Alternate Git index requires a separate inventory")
 
 
 def check_replacements(repo=None):
@@ -124,14 +146,40 @@ def raw_index_changes(repo=None, *, check_submodule=None):
             yield os.fsdecode(name)
 
 
+def check_staged_blobs(staged, repo):
+    # Raw -z --no-renames alternates headers and paths. Ignore deletions and
+    # read each new blob once, without buffering file contents or fetching.
+    oids = {header.split()[3] for header in staged.split(b"\0")[::2] if header}
+    oids = {oid for oid in oids if oid.strip(b"0")}
+    if not oids:
+        return
+    command, env = git_command("cat-file", "--batch")
+    with subprocess.Popen(command, cwd=repo, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as batch:
+        for oid in oids:
+            batch.stdin.write(oid + b"\n")
+            batch.stdin.flush()
+            header = batch.stdout.readline().split()
+            if len(header) != 3 or header[:2] != [oid, b"blob"]:
+                raise ValueError("Missing or unreadable staged blob")
+            remaining = int(header[2])
+            while remaining:
+                chunk = batch.stdout.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise ValueError("Incomplete staged blob")
+                remaining -= len(chunk)
+            if batch.stdout.read(1) != b"\n":
+                raise ValueError("Incomplete staged blob")
+    if batch.returncode:
+        raise ValueError("Cannot read staged blobs")
+
+
 def working_snapshot(repo=None, *, inventory=None):
     """Identify a local Git checkout without staging files or writing Git objects."""
     def read(*args):
         return git(*args, repo=repo)
 
     check_replacements(repo)
-    if read("rev-parse", "--show-prefix").strip():
-        raise ValueError("Run from the repository root")
+    check_root(repo)
     try:
         head = read("rev-parse", "--verify", "--quiet", "HEAD")
     except subprocess.CalledProcessError as error:
@@ -151,6 +199,7 @@ def working_snapshot(repo=None, *, inventory=None):
     staged = read("diff", "--cached", "--ita-invisible-in-index", "--no-ext-diff",
                  "--no-textconv", "--no-renames", "--ignore-submodules=none", "--raw", "--no-abbrev", "-z", "--")
     if staged:
+        check_staged_blobs(staged, repo)
         digest.update(b"staged\0" + hashlib.sha256(staged).digest())
     if inventory is not None:
         # A focused recheck needs a comparable index and per-path worktree evidence.
@@ -256,9 +305,9 @@ def inventory_digest(inventory):
 def capture(against=None, commits=None, *, from_empty=False):
     if type(from_empty) is not bool or (from_empty and (against is not None or commits is not None)):
         raise ValueError("Expected one comparison base")
-    if git("rev-parse", "--show-prefix").strip():
-        raise ValueError("Run from the repository root")
     if commits:
+        if git("rev-parse", "--show-prefix").strip():
+            raise ValueError("Run from the repository root")
         check_replacements()
         base, head = map(commit, commits)
         files = changed(base, head)

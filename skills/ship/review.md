@@ -2,48 +2,46 @@
 name: review
 description: >-
   Independently review a local diff, branch, commit range or previous fixes.
-  Report actionable findings and reusable lessons without changing the project.
+  Return concise findings or a requested structured report without changing the project.
 ---
 
 # Review a local changeset
 
+Leave the checkout, index and refs untouched. No project execution, repairs, lesson writes or publication. A spec is optional. A standalone review never clears delivery.
+
+Default to a **concise** standalone Standard review. In this format put exactly one plain word on line one, including on early stops. Apply the [short reader brief](./references/reader-brief.md) in order. Use `BLOCKED` for missing access, incomplete review, drift or material uncertainty, `REPAIR` for in-scope defects, missing required tests or material coverage gaps, otherwise `CLEAR`.
+
+Use **structured** reporting for Full delivery (even one generalist), Elevated, Thorough, Deep, manual or external inspection, or requested or required structured output. Preserve report contracts on follow-up. Standard delivery assigns its own reader directly.
+
 ## 1. Select a target
 
-Skip this check inside `ship`. For standalone review, run the [read-only verifier check](./scripts/check_verifier.py) once from the project root with `python3 -I -B "<installed review>/scripts/check_verifier.py" <host>`. Use the active host (`antigravity`, `claude-code`, `codex`, `cursor`, `github-copilot` or `opencode`). Skip Pi, disabled reviewers and unavailable checks. Relay any reminder once in chat, otherwise stay silent. Continue without editing the profile.
+Read project rules, decisions and requested scope. Separate unrelated work. From the project root run [review_snapshot.py](./scripts/review_snapshot.py) with Python 3.12+. Retain its exact JSON in memory or privately outside the checkout.
 
-Keep the checkout, index and refs untouched. No publication, edits, test execution or repair authority. A spec is optional. Read project rules, applicable decisions and any supplied scope. Separate unrelated edits. From the project root run [review_snapshot.py](./scripts/review_snapshot.py) using Python 3.12+ and keep its JSON outside the repository.
+- Default to HEAD plus staged, working and non-ignored new files. Include the entire project before the first commit. For an originally unborn base after the first commit use `--from-empty` and retain the null base.
+- Use `--against refs/heads/main` or another exact local branch ref for its merge base plus local work. Use `--against` with a verified full commit ID for direct comparison including local work, even after divergence.
+- Use `--range BASE END` for fixed trees (last three commits use `HEAD~3 HEAD`).
+- “Review again” uses the original base and scope against current contents, including after archival. Label specific fix checks focused. Clarify missing or ambiguous targets.
 
-- Default to HEAD plus staged, unstaged and non-ignored new work. Include the entire project before the first commit.
-- When the original base was unborn and the first commit now exists, use `--from-empty` for cumulative review. Retain the null base and inspect all committed paths plus local layers. Never substitute the first commit as the starting point.
-- For a branch comparison use its exact local ref, such as `--against refs/heads/main` or `--against refs/remotes/origin/main`. Ask if the requested branch is missing or ambiguous. Include work since the merge base and local changes. For a pinned base use `--against` with the verified full commit ID. Compare directly against that commit even after history diverges, including local changes.
-- For a fixed range pass `--range BASE END` (last three commits use `HEAD~3 HEAD`). Inspect unchanged files at END using Git objects, never current files in their place.
-- “Review again” reuses the prior base and scope against the latest contents. Resolve the exact earlier base from the handoff, including after archival. Ask about missing or ambiguous targets. Label a recheck of specific fixes as focused.
+Follow [safe inspection](./references/inspection.md). Stop local capture on incomplete inventory, inaccessible directories, nested repositories, spelling or case conflicts, junctions or unsupported paths. External inspection requires a separately verified inventory covering the complete boundary, including nested contents. Never bypass failed validation.
 
-Check each layer separately, including changes canceled in later layers. Follow the [safe inspection instructions](./references/reader.md#safe-inspection). Include executable changes even with core.filemode disabled on Unix. On POSIX inspect listed files whose local permissions differ from 0644 or 0755, including differences caused by a local umask. Account for mode changes, new contents, links, deleted paths, file and directory replacements, gitlinks and intent-to-add entries. Use the [report protocol](./references/report.md) for external snapshots or manual checks.
+## 2. Arrange fresh, read-only inspection
 
-When Git reports an inaccessible directory or lists a nested repository as a single directory, stop local capture and require an independently verified external inventory including the nested contents. Also stop for path spelling mismatches, ambiguous case-folded siblings, directory junctions or unsupported reparse points. Establish the exact project boundary before external inspection. Preserve the old report as historical. A fixed commit range still uses only its pinned trees.
+Assign one independent generalist by default. Honor higher requirements and requested coverage. Elevated adds a relevant specialist. Thorough requires three readers covering correctness and tests, reliability and security, and architecture and integration. Deep adds each requested specialty to Thorough. A person may request unlimited fresh reviews.
 
-## 2. Arrange independent inspection
+Prefer High effort for routine reviews and consider Extra High for consequential ambiguity, disputed severe impact or recurring material failures. Honor explicit choices. Report actual host, model and limits when known. Never automatically change effort, models, roles or budgets.
 
-The coordinator pins the target and issues a separate [reader brief](./references/reader.md) per role. Use fresh contexts, including for repeats. A person can invoke additional reviews without a limit. Choose the requested model when available. Report actual choices and limitations.
+Use fresh contexts even on repeats. Exclude builders, verifiers and prior readers. Confirm effective read-only isolation, including inherited tools, disabled escalation and working search. Verify a symbol search and access to unchanged files. A profile name alone proves nothing. Use a restricted reader or isolated CLI such as `codex exec -s read-only` or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`. Run sequentially on one target or in parallel when authorized. If required access or coverage is missing, report BLOCKED with progress, gap and next step.
 
-Where supported, recommend High reasoning effort for ordinary work. Consider Extra High for consequential ambiguity, a contested severe impact or recurring material failures. Honor explicit choices and review floors. Never automatically change models, effort, roles or budgets.
+Give readers only the pinned target, checkout, applicable instructions, requirements, focus, relevant evidence and assigned brief. Withhold builder conclusions, verifier verdict, peers' work, lessons and prior findings during discovery. A targeted check may identify the issue. Disclose unavoidable exposure.
 
-| Mode | Required readers |
-| --- | --- |
-| Standard (standalone default) | One generalist |
-| Elevated | One generalist plus one relevant specialist |
-| Thorough | Correctness and tests, reliability and security, architecture and integration |
-| Deep | Thorough plus each requested extra specialty |
+## 3. Choose one reporting path
 
-Confirm effective read-only permissions and real search in each session. Check tool grants, search for a symbol and open an unchanged caller. A label or promise is insufficient. Use a restricted reader or isolated CLI such as `codex exec -s read-only` or `pi --no-mcp --no-extensions --tools read,grep,find,ls --no-session -p`. Check inherited tools and sandbox. Disable write-capable tools and escalation. Never count a builder, verifier or prior context. Run sequentially against one pinned target or in parallel when authorized. If any required capability is missing, return BLOCKED with the limitation, completed work and next action. Never reduce coverage silently.
+**Concise** — Send the [short reader brief](./references/reader-brief.md) and safe inspection instructions. Skip JSON, pass maps and lesson proposals. Preserve independent discovery before checking applicable [project guidance](./references/knowledge.md#read-on-demand) and [lessons](./references/lessons.md). Reconcile prior findings last.
 
-## 3. Review in order
+**Structured** — Use the [structured reader](./references/reader.md) per role. Keep raw replies. Save discovery before opening separate guidance and lessons, then reconcile prior findings, fixes and disagreements. Follow the [report protocol](./references/report.md) including validation. Only `ship` can combine comprehensive coverage with a focused repair review.
 
-1. Supply each reader only the brief, target, checkout, applicable instructions, requirements and focus. Withhold prior findings, lesson prompts, peers' work, builder conversation and verifier verdict. Preserve initial observations before releasing further material. Note unavoidable exposure. Explicitly targeted checks may name the supplied issue.
-2. Look up relevant [project knowledge](./references/knowledge.md) and apply [project lessons](./references/lessons.md). Compare each check with the saved discovery. Report what changed, what it independently confirmed and what remains unknown.
-3. Reconcile prior findings and dispositions independently. Inspect fixes, regressions and disputed conclusions. Keep evidence of disagreement. In a single-turn isolated reader, require the reader to record discovery in its trace before opening separate lesson and prior report files.
+## 4. Confirm and return
 
-## 4. Hand off
+Check actual access, search, coverage, citations and verdict against the original observations. Distinguish consumers from dependencies. Resolve unsupported claims with the reader or report the gap. Recheck the original target with `review_snapshot.py --check TARGET` or compare a fresh capture using the same selectors with the entire saved object. For manual checks follow the report protocol. On drift or incomplete inspection return BLOCKED, preserve earlier findings as historical and require fresh inspection. Never substitute a new target.
 
-Follow the [report protocol](./references/report.md). Recheck target identity. Preserve stale reports as historical and request a fresh assessment on drift. Report findings first with concrete evidence, exclusions, residual uncertainty and proposed lessons. A standalone focused report cannot clear shipping. Only ship can combine earlier comprehensive coverage with a fresh bounded repair review. A request to address findings belongs to the builder under approved scope. Return the target and report for that handoff.
+Return the scope, base and snapshot with findings and limits. Keep focused results scoped. Leave repairs to an authorized builder.

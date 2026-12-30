@@ -336,7 +336,7 @@ class ReleaseTest(unittest.TestCase):
                 self.assertEqual(sibling.read_bytes(), content)
                 sibling.unlink()
 
-    def test_standalone_verifier_reminders_and_codex_refresh(self):
+    def test_optional_standalone_verifier_checks_and_codex_refresh(self):
         self.copy_package()
         skills = self.repo / "skills"
         init = skills / "init-repo"
@@ -359,7 +359,12 @@ class ReleaseTest(unittest.TestCase):
             with self.subTest(skill=name), tempfile.TemporaryDirectory() as tmp:
                 standalone = shutil.copytree(skills / name, Path(tmp) / name)
                 check = standalone / "scripts/check_verifier.py"
-                self.assertIn("./scripts/check_verifier.py", (standalone / "SKILL.md").read_text())
+                self.assertNotIn("check_verifier.py", (standalone / "SKILL.md").read_text())
+                if name == "ship":
+                    full = (standalone / "full.md").read_text()
+                    self.assertLess(full.index("After approval"), full.index("./scripts/check_verifier.py"))
+                    self.assertNotIn("check_verifier.py", (standalone / "review.md").read_text())
+                    self.assertNotIn("check_verifier.py", (standalone / "references/standard.md").read_text())
                 self.assertFalse((standalone / "scripts/refresh_verifier.py").exists())
                 message = run(check)
                 self.assertIn("outdated", message)

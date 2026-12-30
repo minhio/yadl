@@ -11,7 +11,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from check_review import require, text
-from review_snapshot import git, load
+from review_snapshot import check_root, git, load
 
 MANIFEST = "manifest.json"
 REQUIRED = {
@@ -29,7 +29,7 @@ def label(value):
 
 
 def project_key():
-    require(not git("rev-parse", "--show-prefix").strip(), "Start at the Git project root")
+    check_root()
     common = git("rev-parse", "--path-format=absolute", "--git-common-dir").removesuffix(b"\n")
     path = Path(os.fsdecode(common)).resolve(strict=True)
     return hashlib.sha256(os.fsencode(path)).hexdigest()
@@ -66,6 +66,20 @@ def directory(path, create):
     return path
 
 
+def git_marker(node, *, in_home):
+    marker = node / ".git"
+    try:
+        info = marker.lstat()
+    except FileNotFoundError:
+        return False
+    # Codex on Linux mounts an empty read-only directory here at a writable
+    # sandbox root. Files, links, ordinary directories and real Git data block.
+    placeholder = (in_home and sys.platform == "linux" and stat.S_ISDIR(info.st_mode)
+                   and marker.is_mount() and os.statvfs(marker).f_flag & os.ST_RDONLY
+                   and not any(marker.iterdir()))
+    return not placeholder
+
+
 def storage(root, spec, create):
     require(os.name == "posix", "Owner-only permissions cannot be verified on this platform")
     key = project_key()
@@ -79,26 +93,36 @@ def storage(root, spec, create):
     temporary.extend(Path(os.environ[k]).resolve() for k in ("TMPDIR", "TEMP", "TMP") if os.environ.get(k))
     require(root.anchor == "/" and not any(root.is_relative_to(p) for p in temporary),
             "Temporary storage is not durable")
+    require(not root.is_relative_to(Path.cwd()), "Keep handoffs outside the checkout")
+    home_store = root.is_relative_to(home)
+    require(not home_store or home != Path("/"), "Expected a dedicated user home")
     for node in [*reversed(root.parents), root]:
-        creating = create and not node.exists(follow_symlinks=False)
+        # Trust the machine above an existing user home. Still check every
+        # component for links, unsafe permissions, repositories and attempts.
+        above_home = home_store and node in home.parents
+        managed = not above_home and node != home
+        creating = create and managed and not node.exists(follow_symlinks=False)
         if creating:
             node.mkdir(mode=0o700, exist_ok=True)
         info = node.lstat()
-        require(stat.S_ISDIR(info.st_mode) and info.st_uid in (0, os.geteuid())
-                and not info.st_mode & 0o022, "Unsafe storage ancestor or link")
+        require(stat.S_ISDIR(info.st_mode) and not info.st_mode & 0o022, "Unsafe storage ancestor or link")
+        if node == home:
+            require(info.st_uid == os.geteuid(), "Home must belong to the current user")
+        elif not above_home:
+            require(info.st_uid in (0, os.geteuid()), "Unsafe storage ancestor owner")
         # A copied locator is not a store root. Stop at the project key even
         # for interrupted attempts without a completion manifest.
         require(not re.fullmatch(r"[0-9a-fA-F]{64}", node.name)
                 and not (node / MANIFEST).exists(follow_symlinks=False),
                 "Choose a store root outside saved attempts")
-        require(not (node / ".git").exists(follow_symlinks=False)
+        require(not git_marker(node, in_home=home_store and not above_home)
                 and not ((node / "HEAD").exists() and (node / "objects").exists()),
                 "Keep handoffs outside repositories")
-        if node == home / ".yadl" or node == root:
+        if node.is_relative_to(home / ".yadl") or node == root:
             private(node)
         # An interrupted mkdir can leave a visible entry whose parent was
         # never synced. Retry that sync on every write, including custom roots.
-        if create and node != node.parent and (creating or os.access(node.parent, os.W_OK)):
+        if create and managed and node != node.parent and (creating or os.access(node.parent, os.W_OK)):
             sync_directory(node.parent)
     project = directory(root / key, create)
     return key, directory(project / label(spec), create)

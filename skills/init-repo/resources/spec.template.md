@@ -4,32 +4,30 @@
 
 ## Outcome and scope
 
-<What changes, what stays the same and any [ADD], [MODIFY] or [REMOVE] contracts.>
+<Who does what, with one concrete input and expected result. Identify exclusions and any [ADD], [MODIFY] or [REMOVE] contracts.>
 
-<Supported use, trust assumptions, failure behavior, compatibility and explicit limits.>
+<What must stay compatible, including defaults, trust boundaries and a failure or boundary case. Mark open decisions [TBD].>
 
 Review minimum: <standard, elevated, thorough or deep>
 
 Review follow-up: <standard or a higher explicit minimum>
 
-<Why this depth, including any required specialists.>
-
-## Acceptance criteria
-
-See `plan.json` beside this document for the revision, status, approvals and acceptance checks. Review both files together.
+<Highest risk and any required specialists.>
 
 ## Implementation and verification
 
-- Base, branch and files — <base ref and SHA or unborn branch, paths and test seam>
-- Full gate — <command and expected results>
+Review the sibling `plan.json` for acceptance criteria, checks, status, revision and approvals.
+
+- Base and scope — <base ref and SHA or unborn branch, affected files and public test seam>
+- Full gate — <command, expected results and relevant live checks>
 - Rollout and rollback — <steps or None>
 
-## Decisions and delivery plan (full specs only)
+## Decisions and delivery order (expanded plans only)
 
-<Retain only relevant details. Document settled decisions, unresolved [TBD] items, ADRs, exact external versions and sources, invariants, migration, compatibility, UI states and live checks. Explain dependencies and the delivery order.>
+<Keep relevant decisions, ADRs, exact versions and sources, migration, UI states, dependencies and delivery order.>
 
-- [ ] **Bolt 1** — <deliverable, AC IDs, files, dependencies, branch and local comparison base>
+- [ ] **Bolt 1** — <deliverable, AC IDs, files, dependencies, branch and comparison base>
 
 ## Handoff
 
-<Phase, revision, Bolt, checkout and base, completed and remaining ACs, blockers and next action.>
+<Checkout, current slice, completed and remaining ACs, blockers and next action.>

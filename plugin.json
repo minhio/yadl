@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "yadl",
   "displayName": "YADL",
-  "version": "0.5.6",
+  "version": "1.5.3",
   "author": {
     "name": "Minh Nguyen",
     "url": "https://github.com/minhio"
@@ -10,7 +10,7 @@
   "repository": "https://github.com/minhio/yadl",
   "homepage": "https://github.com/minhio/yadl",
   "license": "MIT",
-  "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons.",
+  "description": "Ship local changes with tests and independent review. Use formal planning and deeper checks when risk requires them.",
   "keywords": [
     "ai-agents",
     "agent-skills",
@@ -25,8 +25,8 @@
   ],
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Initialize this repo for the YADL workflow",
-    "Use spec to resolve open decisions and write measurable acceptance criteria",
-    "Review my local changes and explain the most important findings"
+    "Use ship to implement the change we discussed. Keep the result local.",
+    "Use spec to identify open decisions for the proposed change. Reply in chat only.",
+    "Use review to check my local changes for regressions without editing files."
   ]
 }

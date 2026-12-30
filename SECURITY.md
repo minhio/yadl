@@ -8,6 +8,6 @@ Include the affected component, the host and its version, steps to reproduce the
 
 ## Supported versions
 
-Only YADL `0.x` (`main`) receives security fixes.
+Only the current major on `main` receives security fixes. This remains `0.x` (`main`) until the Standard delivery release moves the project to `1.x` (`main`). Preview branches are outside the supported line.
 
 See the [README](./README.md#reviewer-permissions) for verifier permissions and isolation requirements.

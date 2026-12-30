@@ -9,10 +9,10 @@ Use Python 3.12 or newer for development and testing. CI runs on 3.12 to check t
 | Canonical input | Generated output |
 | --- | --- |
 | `plugin.json` | Name, version, author, description, homepage and license across the other manifests (plus keywords in `package.json`), and owner and entry metadata in both catalogs |
-| `skills/review/SKILL.md`, reader, report and lesson references, snapshot and report scripts | Standalone copies in ship, including `skills/ship/review.md`. Change the review sources and sync. |
+| `skills/review/SKILL.md`, both reader briefs, safe inspection, report and lesson references, snapshot and report scripts | Standalone copies in ship, including `skills/ship/review.md`. Change the review sources and sync. |
 | `skills/ship/references/verifier-rubric.md` | Body of every verifier. Edit host headers in `agents/claude/verifier.md` and the Copilot, Codex and OpenCode templates |
 | `skills/spec/references/spec.template.md` and `plan.template.json` | Initializer’s narrative and plan templates |
-| `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only reminder in `quick`, `spec`, `ship` and `review`. Only `init-repo` includes the repair command |
+| `skills/init-repo/scripts/check_verifier.py` and verifier history | Standalone read-only checker retained for compatibility in `quick`, `spec`, `ship` and `review`. Only approved Full delivery runs the reminder routinely. Only `init-repo` includes repair. |
 
 Sync records project verifier fingerprints in `skills/init-repo/resources/verifier-history.json`. Keep released entries in order. A new template starts with one fingerprint. Each PR can append at most one entry per active template and none for retired templates. The last entry identifies the current profile and must match the committed template.
 

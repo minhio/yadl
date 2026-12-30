@@ -9,7 +9,7 @@
     {
       "name": "yadl",
       "source": "./",
-      "description": "Plan, verify and review local changes with independent readers, bounded repairs and reusable project lessons."
+      "description": "Ship local changes with tests and independent review. Use formal planning and deeper checks when risk requires them."
     }
   ]
 }
